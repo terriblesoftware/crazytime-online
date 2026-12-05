@@ -128,7 +128,7 @@
     </button>
     <button
       class="key lay"
-      title="Say and lay card (Enter)"
+      title="Say the typed time and lay card (Enter)"
       aria-label="Say and lay card"
       onclick={() => submit(true)}
       style:background-image="url({cardBack})"

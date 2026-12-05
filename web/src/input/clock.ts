@@ -16,7 +16,10 @@ export type ClockEvent =
   | { readonly type: "backspace" }
   /** say "the name of this rule" instead of a time */
   | { readonly type: "phrase" }
-  /** `lay`: also reveal the top card (Enter / card button); otherwise only say (Shift+Enter / megaphone) */
+  /**
+   * `lay`: also reveal the top card (Enter / card button); otherwise only say (Shift+Enter /
+   * megaphone). Needs something typed: laying without a word is only a click on your pile.
+   */
   | { readonly type: "submit"; readonly lay: boolean }
   /** your own pile was clicked: lay the card, saying the typed time if it is a valid one */
   | { readonly type: "pile" };
@@ -60,8 +63,8 @@ export function clockStep(state: ClockState, event: ClockEvent): ClockStep {
 }
 
 function submit(state: ClockState, lay: boolean): ClockStep {
-  // with the clock off there is nothing to say: lay only, or refuse a say-only
-  if (!state.on) return lay ? { state, action: { Move: "LayCard" } } : { state, rejected: true };
+  // with the clock off there is nothing to say (laying without a word is a pile click)
+  if (!state.on) return { state, rejected: true };
   let count: Count | null = null;
   if (state.phrase) {
     count = "NameOfThisRule";
@@ -70,10 +73,8 @@ function submit(state: ClockState, lay: boolean): ClockStep {
     if (typed.kind === "invalid") return { state, rejected: true };
     if (typed.kind === "valid") count = typed.count;
   }
-  if (count === null) {
-    // nothing typed: lay only, or nothing to say
-    return lay ? { state: CLOCK_OFF, action: { Move: "LayCard" } } : { state, rejected: true };
-  }
+  // nothing typed: nothing to say (laying without a word is a pile click)
+  if (count === null) return { state, rejected: true };
   return {
     state: CLOCK_OFF,
     action: { Move: lay ? { CountAndLayCard: count } : { Count: count } },

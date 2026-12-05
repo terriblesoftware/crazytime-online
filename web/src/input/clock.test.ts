@@ -32,8 +32,8 @@ describe("clock", () => {
     expect(play(on, digit("7"), sayOnly).action).toEqual({ Move: { Count: "Seven" } });
   });
 
-  it("lays only when nothing is typed", () => {
-    expect(play(on, enter).action).toEqual({ Move: "LayCard" });
+  it("Enter with nothing typed does nothing (laying without a word is a pile click)", () => {
+    expect(play(on, enter)).toMatchObject({ rejected: true, state: { on: true, digits: "" } });
     expect(play(on, sayOnly)).toMatchObject({ rejected: true });
   });
 
@@ -72,8 +72,8 @@ describe("clock", () => {
     });
   });
 
-  it("with the clock off, Enter or the card button lays only; say-only is refused", () => {
-    expect(play(enter)).toEqual({ state: CLOCK_OFF, action: { Move: "LayCard" } });
+  it("with the clock off, Enter and say-only are refused", () => {
+    expect(play(enter)).toEqual({ state: CLOCK_OFF, rejected: true });
     expect(play(sayOnly)).toMatchObject({ rejected: true });
   });
 

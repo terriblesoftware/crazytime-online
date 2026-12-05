@@ -145,8 +145,8 @@ export const en = {
   controls: [
     ["0-9", "Type the time (13 = 01:30, 130 = 13:00)"],
     ["N", "“the name of this rule”"],
-    ["ENTER", "Say and lay card (just lay if nothing typed)"],
-    ["CLICK PILE", "Lay card, saying the typed time"],
+    ["ENTER", "Say and lay card"],
+    ["CLICK PILE", "Lay card (saying the typed time, if any)"],
     ["⇧ ENTER", "Say only"],
     ["ESC", "Turn off the clock"],
     ["F", "Hit, one hand"],

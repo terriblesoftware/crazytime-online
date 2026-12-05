@@ -95,6 +95,8 @@ export class TableScene {
   #inFlight = new Map<PlayerId, () => void>();
   /** cards gathered in the middle after a round, waiting to be handed out */
   #gathered: Sprite[] = [];
+  /** each player's hand(s) on the stop card this round, and where their fingertips landed */
+  readonly #hitHands = new Map<PlayerId, { tip: Point; sprites: Sprite[] }>();
   /** resolves once the round's cards have gathered in the middle */
   #gatherReady: Promise<void> = Promise.resolve();
   #portalAngle = 0;
@@ -666,14 +668,27 @@ export class TableScene {
       });
   }
 
+  /**
+   * A hand (or two) slaps the stop card. Each player has one place on the card: hitting again
+   * (e.g. switching from one hand to palm up) swaps their hand in that same spot and stacking
+   * position instead of adding more hands. Judging stays with the server.
+   */
   #hit(player: PlayerId, hit: HitType): void {
     const index = this.#seatIndex(player);
     if (index < 0) return;
     const g = this.#geometry;
     const angle = seatAngle(index, g.seats);
     const rotation = seatRotation(index, g.seats);
+    const previous = this.#hitHands.get(player);
     const jitter = () => (Math.random() - 0.5) * g.card * 0.35;
-    const tip = { x: 50 + jitter(), y: 50 + jitter() };
+    const tip = previous?.tip ?? { x: 50 + jitter(), y: 50 + jitter() };
+    let layer = this.#hits.children.length;
+    if (previous) {
+      const live = previous.sprites.filter((sprite) => !sprite.destroyed);
+      const first = live[0];
+      if (first) layer = this.#hits.getChildIndex(first);
+      for (const sprite of live) sprite.destroy();
+    }
     const hands: [HandKind, number][] =
       hit === "Double"
         ? [
@@ -681,6 +696,7 @@ export class TableScene {
             ["right", 0.42],
           ]
         : [[hit === "UpsideDown" ? "palm" : "right", 0]];
+    const sprites: Sprite[] = [];
     for (const [kind, offset] of hands) {
       const sprite = new Sprite(this.#handTexture(kind));
       sprite.anchor.set(0.5, HAND_TIP_Y / HAND_H);
@@ -690,12 +706,24 @@ export class TableScene {
       sprite.rotation = rotation;
       const ox = Math.cos(angle) * offset * g.card;
       const oy = -Math.sin(angle) * offset * g.card;
-      const start = polar(angle, g.apothem + 14);
+      // a new hand flies in from the seat; a switched hand lifts back a little and slaps again
+      const seat = polar(angle, 1);
+      const back = { x: seat.x - 50, y: seat.y - 50 };
+      const start = previous
+        ? { x: tip.x + back.x * g.card * 0.5, y: tip.y + back.y * g.card * 0.5 }
+        : polar(angle, g.apothem + 14);
       sprite.position.set(start.x + ox, start.y + oy);
-      this.#hits.addChild(sprite);
-      void this.#tweens.to(sprite, { x: tip.x + ox, y: tip.y + oy }, { ms: 140, ease: ease.inCubic });
+      this.#hits.addChildAt(sprite, Math.min(layer, this.#hits.children.length));
+      layer++;
+      sprites.push(sprite);
+      void this.#tweens.to(
+        sprite,
+        { x: tip.x + ox, y: tip.y + oy },
+        { ms: previous ? 90 : 140, ease: ease.inCubic },
+      );
     }
-    void this.#tweens.wait(140).then(() => {
+    this.#hitHands.set(player, { tip, sprites });
+    void this.#tweens.wait(previous ? 90 : 140).then(() => {
       this.#bump();
     });
   }
@@ -716,6 +744,7 @@ export class TableScene {
     this.#hits.removeChildren().forEach((child) => {
       child.destroy();
     });
+    this.#hitHands.clear();
   }
 
   /**

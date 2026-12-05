@@ -62,10 +62,13 @@
       repeating-linear-gradient(-45deg, #f2c418 0 1.7cqmin, #1d1b21 1.7cqmin 3.4cqmin);
     background-blend-mode: overlay, normal, normal;
     box-shadow:
-      inset 0 0.3cqmin 0 rgb(255 255 255 / 35%),
-      inset 0 -0.4cqmin 0 rgb(0 0 0 / 45%),
+      inset 0 0.35cqmin 0 rgb(255 255 255 / 40%),
+      inset 0.3cqmin 0 0 rgb(255 255 255 / 15%),
+      inset 0 -0.6cqmin 0 rgb(0 0 0 / 50%),
+      inset -0.3cqmin 0 0 rgb(0 0 0 / 30%),
       0 0 0 0.35cqmin #0b090d,
-      0 1.2cqmin 1.8cqmin rgb(0 0 0 / 55%);
+      0 0.8cqmin 0 #0b090d,
+      0 1.6cqmin 1.8cqmin rgb(0 0 0 / 60%);
     perspective: 40cqmin;
   }
   /* Phillips screws */
@@ -104,9 +107,13 @@
     inset: 2.4cqmin;
     border-radius: 50%;
     background: linear-gradient(145deg, #fbfbfe, #a6a6b2 30%, #55555f 55%, #2c2c33 75%, #c4c4cc);
+    /* a raised ring: lit top edge, shaded bottom edge, a shadow on the plate */
     box-shadow:
+      inset 0 0.25cqmin 0 rgb(255 255 255 / 70%),
+      inset 0 -0.35cqmin 0.2cqmin rgb(0 0 0 / 55%),
       0 0 0 0.3cqmin #121015,
-      0 0.4cqmin 0.6cqmin rgb(0 0 0 / 60%);
+      0 0.7cqmin 0 #121015,
+      0 1cqmin 1cqmin rgb(0 0 0 / 65%);
   }
   /* the dark gap between ring and cap */
   .bezel::before {
@@ -128,11 +135,14 @@
       radial-gradient(ellipse 34% 20% at 34% 22%, rgb(255 255 255 / 70%), transparent 70%),
       radial-gradient(ellipse 16% 9% at 74% 80%, rgb(255 210 200 / 35%), transparent 70%),
       radial-gradient(circle at 45% 40%, #ff5a46, #e8291d 48%, #b5160e 82%, #7c0b06);
+    /* a thick cap standing out of the ring: a short side wall, a dark rim, a cast shadow */
     box-shadow:
-      inset 0 0 0 0.3cqmin rgb(255 120 100 / 45%),
-      inset 0 -0.6cqmin 0.8cqmin rgb(90 0 0 / 55%),
-      0 0.25cqmin 0.4cqmin rgb(0 0 0 / 70%);
-    transform: scale(1);
+      inset 0 0.3cqmin 0.2cqmin rgb(255 170 150 / 55%),
+      inset 0 -0.7cqmin 1cqmin rgb(90 0 0 / 60%),
+      0 0.75cqmin 0 #9c1a11,
+      0 1cqmin 0 #4f0904,
+      0 1.4cqmin 0.9cqmin rgb(0 0 0 / 70%);
+    transform: translateY(-0.55cqmin);
     transition:
       transform 70ms cubic-bezier(0.3, 0, 0.6, 1),
       box-shadow 70ms,
@@ -153,12 +163,13 @@
   /* pressed: the cap sinks into the bezel, shaded by its rim */
   .cap:active:not(:disabled),
   .slamming .cap {
-    transform: scale(0.93);
+    transform: translateY(0.35cqmin) scale(0.96);
     filter: brightness(0.86);
     box-shadow:
       inset 0 0 0 0.3cqmin rgb(255 120 100 / 25%),
       inset 0 0.9cqmin 1.2cqmin rgb(60 0 0 / 70%),
-      0 0 0.1cqmin rgb(0 0 0 / 90%);
+      0 0.1cqmin 0 #4f0904,
+      0 0.15cqmin 0.15cqmin rgb(0 0 0 / 90%);
     transition-duration: 40ms;
   }
   /* the clear acrylic cover, hinged along the top */

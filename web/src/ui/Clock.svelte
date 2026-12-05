@@ -92,7 +92,7 @@
     bind:this={lcd}
     onclick={() => (clock.on ? undefined : turnOn())}
     aria-label="Count clock"
-    title={clock.on ? "" : "Click, Space or your pile to turn on the clock"}
+    title={clock.on ? "" : "Just type a time, or click your pile to lay a card"}
   >
     {#if display.kind === "phrase"}
       <span class="phrase">the name<br />of this rule</span>

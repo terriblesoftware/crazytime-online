@@ -29,8 +29,10 @@ await page.waitForFunction(() => !globalThis.__session.model.lobby?.game?.match?
 await page.waitForFunction(() => globalThis.__session.model.lobby?.game?.match?.round, null, { timeout: 15000 });
 await page.evaluate(() => document.activeElement?.blur());
 await page.mouse.move(10, 10);
-await page.keyboard.press("Space");
+// no Space needed: typing a digit opens the clock
 await page.keyboard.press("1");
+const opened = await page.locator(".clock").getAttribute("class");
+console.log(opened.includes("on") ? "PASS" : "FAIL", "typing a digit opens the clock");
 const before = await page.evaluate(() => globalThis.__session.log.filter((e) => e.text.startsWith("Player #1: hit")).length);
 await page.keyboard.press("f");
 await page.waitForTimeout(400);

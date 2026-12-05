@@ -2,7 +2,10 @@ import type { Count } from "$protocol/generated/Count";
 import type { InputPlayerAction } from "$protocol/generated/InputPlayerAction";
 import { MAX_TYPED_DIGITS, readTypedDigits } from "$protocol/counts";
 
-/** The digital count clock (docs/PLAN.md D47): off, or on with what has been typed so far. */
+/**
+ * The digital count clock (docs/PLAN.md D47): off, or on with what has been typed so far.
+ * Typing a digit or N switches it on (no separate "turn on" step, user feedback 2026-12-05).
+ */
 export type ClockState =
   { readonly on: false } | { readonly on: true; readonly digits: string; readonly phrase: boolean };
 
@@ -14,7 +17,9 @@ export type ClockEvent =
   /** say "the name of this rule" instead of a time */
   | { readonly type: "phrase" }
   /** `lay`: also reveal the top card (Enter / card button); otherwise only say (Shift+Enter / megaphone) */
-  | { readonly type: "submit"; readonly lay: boolean };
+  | { readonly type: "submit"; readonly lay: boolean }
+  /** your own pile was clicked: lay the card, saying the typed time if it is a valid one */
+  | { readonly type: "pile" };
 
 export interface ClockStep {
   readonly state: ClockState;
@@ -34,8 +39,8 @@ export function clockStep(state: ClockState, event: ClockEvent): ClockStep {
     case "off":
       return { state: CLOCK_OFF };
     case "digit": {
-      if (!state.on || !/^[0-9]$/.test(event.digit)) return { state };
-      const digits = state.phrase ? "" : state.digits;
+      if (!/^[0-9]$/.test(event.digit)) return { state };
+      const digits = !state.on || state.phrase ? "" : state.digits;
       if (digits.length >= MAX_TYPED_DIGITS) return { state, rejected: true };
       return { state: { on: true, digits: digits + event.digit, phrase: false } };
     }
@@ -46,12 +51,17 @@ export function clockStep(state: ClockState, event: ClockEvent): ClockStep {
       return { state: { on: true, digits: "", phrase: true } };
     case "submit":
       return submit(state, event.lay);
+    case "pile": {
+      const said = submit(state, true);
+      // nothing sayable typed: just lay the card
+      return said.action ? said : { state: CLOCK_OFF, action: { Move: "LayCard" } };
+    }
   }
 }
 
 function submit(state: ClockState, lay: boolean): ClockStep {
-  // the buttons double as "turn on" while the clock is off
-  if (!state.on) return { state: READY };
+  // with the clock off there is nothing to say: lay only, or refuse a say-only
+  if (!state.on) return lay ? { state, action: { Move: "LayCard" } } : { state, rejected: true };
   let count: Count | null = null;
   if (state.phrase) {
     count = "NameOfThisRule";

@@ -1,17 +1,16 @@
 import type { HitType } from "$protocol/generated/HitType";
 
 /**
- * Global game keys (docs/PLAN.md D41). Kept as data so rebinding can come later. They also work
- * while the clock is on, for every key the clock doesn't use (so F still hits mid-typing).
+ * Global game keys (docs/PLAN.md D41). Kept as data so rebinding can come later. The clock takes
+ * digits, N, Enter, Backspace and Esc directly (it needs no turning on); these work at any time,
+ * even mid-typing.
  */
 export type GameCommand =
-  | { readonly type: "clock-on" }
   | { readonly type: "hit"; readonly hit: HitType }
   | { readonly type: "report" }
   | { readonly type: "declare-win" };
 
 export const GAME_KEYS: Readonly<Record<string, GameCommand>> = {
-  " ": { type: "clock-on" },
   f: { type: "hit", hit: "Single" },
   d: { type: "hit", hit: "Double" },
   g: { type: "hit", hit: "UpsideDown" },

@@ -61,14 +61,30 @@ export type TypedTime =
   | { readonly kind: "invalid"; readonly text: string };
 
 /**
- * Interprets digits typed on the clock: `1`→01:00, `10`→10:00, `13`→13:00 (a real mistake, still
- * sendable), `123`→12:30, `013`→01:30, `1230`→12:30.
+ * Interprets digits typed on the clock the way people type times. Nobody means 23:00 or 93:00
+ * (counts stop at 19:30), so a typed 3 after a single hour digit is the half hour:
+ * `1`→01:00, `13`→01:30, `130`→13:00, `23`→02:30, `230`→02:30, `10`→10:00, `15`→15:00,
+ * `123`→12:30, `013`→01:30, `1230`→12:30.
  */
 export function readTypedDigits(digits: string): TypedTime {
   if (digits === "") return { kind: "empty" };
-  const hourDigits = digits.length <= 2 ? digits : digits.slice(0, 2);
-  const minuteDigits =
-    digits.length === 3 ? `${digits[2] ?? ""}0` : digits.length >= 4 ? digits.slice(2, 4) : "00";
+  let hourDigits: string;
+  let minuteDigits: string;
+  if (digits.length === 2 && digits[1] === "3" && digits[0] !== "0") {
+    // "13", "23" … "93": that hour and a half
+    hourDigits = digits.slice(0, 1);
+    minuteDigits = "30";
+  } else if (digits.length <= 2) {
+    hourDigits = digits;
+    minuteDigits = "00";
+  } else if (digits.length === 3 && Number(digits.slice(0, 2)) > 19) {
+    // "230" … "930": one hour digit, then the minutes
+    hourDigits = digits.slice(0, 1);
+    minuteDigits = digits.slice(1, 3);
+  } else {
+    hourDigits = digits.slice(0, 2);
+    minuteDigits = digits.length === 3 ? `${digits[2] ?? ""}0` : digits.slice(2, 4);
+  }
   const hours = Number(hourDigits);
   const text = `${hourDigits.padStart(2, "0")}:${minuteDigits}`;
   const half = minuteDigits === "30";

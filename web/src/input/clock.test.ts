@@ -16,8 +16,9 @@ const enter = { type: "submit", lay: true } as const;
 const sayOnly = { type: "submit", lay: false } as const;
 
 describe("clock", () => {
-  it("ignores digits while off", () => {
-    expect(play(digit("1")).state).toEqual(CLOCK_OFF);
+  it("typing a digit switches the clock on", () => {
+    expect(play(digit("1")).state).toEqual({ on: true, digits: "1", phrase: false });
+    expect(play(digit("7"), enter).action).toEqual({ Move: { CountAndLayCard: "Seven" } });
   });
 
   it("says and lays a typed time", () => {
@@ -43,7 +44,9 @@ describe("clock", () => {
   });
 
   it("allows representable mistakes like 13:00", () => {
-    expect(play(on, digit("1"), digit("3"), enter).action).toEqual({ Move: { CountAndLayCard: "Thirteen" } });
+    expect(play(digit("1"), digit("3"), digit("0"), enter).action).toEqual({
+      Move: { CountAndLayCard: "Thirteen" },
+    });
   });
 
   it("says the name of this rule, with or without a card", () => {
@@ -69,7 +72,20 @@ describe("clock", () => {
     });
   });
 
-  it("submit buttons turn the clock on when off", () => {
-    expect(play(enter)).toEqual({ state: { on: true, digits: "", phrase: false } });
+  it("with the clock off, Enter or the card button lays only; say-only is refused", () => {
+    expect(play(enter)).toEqual({ state: CLOCK_OFF, action: { Move: "LayCard" } });
+    expect(play(sayOnly)).toMatchObject({ rejected: true });
+  });
+
+  it("clicking your pile lays the card with whatever valid time is typed", () => {
+    const pile = { type: "pile" } as const;
+    expect(play(digit("2"), pile)).toEqual({
+      state: CLOCK_OFF,
+      action: { Move: { CountAndLayCard: "Two" } },
+    });
+    expect(play(pile)).toEqual({ state: CLOCK_OFF, action: { Move: "LayCard" } });
+    // an unsayable time is dropped, the card is still laid
+    expect(play(digit("2"), digit("0"), pile)).toEqual({ state: CLOCK_OFF, action: { Move: "LayCard" } });
+    expect(play({ type: "phrase" }, pile).action).toEqual({ Move: { CountAndLayCard: "NameOfThisRule" } });
   });
 });

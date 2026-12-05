@@ -222,7 +222,7 @@
     color: var(--ok);
   }
   .tag.because {
-    color: var(--gold);
+    color: var(--star);
   }
   .tag.note {
     color: var(--accent);

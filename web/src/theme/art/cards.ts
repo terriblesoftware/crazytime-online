@@ -87,11 +87,11 @@ export function drawCardFace(card: Card): HTMLCanvasElement {
   return c;
 }
 
-/** pixel emblem on a navy field with a gold frame */
+/** pixel emblem on a navy field with a starlight frame */
 export function drawCardBack(): HTMLCanvasElement {
   const px = 32;
   const [c, ctx] = canvas(px);
-  ctx.fillStyle = PALETTE.gold;
+  ctx.fillStyle = PALETTE.star;
   ctx.fillRect(0, 0, px, px);
   ctx.fillStyle = PALETTE.cardBackDeep;
   ctx.fillRect(2, 2, px - 4, px - 4);
@@ -123,7 +123,7 @@ export function drawCardBack(): HTMLCanvasElement {
     "..XX....XX..",
     "....XXXX....",
   ];
-  ctx.fillStyle = PALETTE.gold;
+  ctx.fillStyle = PALETTE.star;
   ring.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) {
       if (row.charAt(x) === "X") ctx.fillRect(10 + x, 10 + y, 1, 1);

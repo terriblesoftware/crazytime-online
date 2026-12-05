@@ -32,7 +32,7 @@
   .dot {
     width: 8px;
     height: 8px;
-    background: var(--gold);
+    background: var(--star);
     animation: blink 800ms steps(2) infinite;
   }
   @keyframes blink {

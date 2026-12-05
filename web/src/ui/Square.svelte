@@ -477,7 +477,7 @@
     z-index: 8;
     padding: 1.2cqmin 2.6cqmin;
     border: 0.5cqmin solid #6e5414;
-    background: var(--gold);
+    background: var(--star);
     color: #2a1d05;
     font: 700 2.4cqmin var(--font-pix);
     box-shadow: inset 0 -0.6cqmin 0 #b48b2a;
@@ -509,9 +509,9 @@
     z-index: 20;
     transform: translateX(-50%);
     font: 700 4cqmin var(--font-pix);
-    color: var(--gold);
+    color: var(--star);
     text-shadow:
-      0.4cqmin 0.4cqmin 0 var(--gold-deep),
+      0.4cqmin 0.4cqmin 0 var(--star-deep),
       0 0 3cqmin rgb(230 195 92 / 40%);
     white-space: nowrap;
     pointer-events: none;
@@ -606,8 +606,8 @@
     font: 700 3.4cqmin var(--font-pix);
   }
   .winner {
-    color: var(--gold);
-    text-shadow: 0.4cqmin 0.4cqmin 0 var(--gold-deep);
+    color: var(--star);
+    text-shadow: 0.4cqmin 0.4cqmin 0 var(--star-deep);
   }
   .box p {
     margin: 0;

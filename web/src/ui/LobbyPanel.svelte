@@ -67,7 +67,7 @@
       <span class="who">
         {player.name}
         {#if player.id === lobby.you}<em>{t.lobby.you}</em>{/if}
-        {#if player.id === lobby.host}<small class="tagline gold">{t.lobby.host}</small>{/if}
+        {#if player.id === lobby.host}<small class="tagline star">{t.lobby.host}</small>{/if}
         {#if player.bot && !host}<small class="tagline">
             {t.lobby.bot} · {player.bot.toUpperCase()}
           </small>{/if}
@@ -231,8 +231,8 @@
     font: 8px var(--font-pix);
     color: var(--muted);
   }
-  .tagline.gold {
-    color: var(--gold);
+  .tagline.star {
+    color: var(--star);
   }
   .level {
     font: 9px var(--font-pix);
@@ -316,7 +316,7 @@
     margin-left: 6px;
   }
   .swatch.on {
-    outline: 2px solid var(--gold);
+    outline: 2px solid var(--star);
     outline-offset: 1px;
   }
   .invite {
@@ -333,7 +333,7 @@
     width: 26px;
     text-align: center;
     font: 30px / 1.1 var(--font-term);
-    color: var(--gold);
+    color: var(--star);
     border-radius: 0;
     background: linear-gradient(#2a2433 0 50%, #15111b 50% 100%);
     box-shadow: 0 2px 0 #07050a;

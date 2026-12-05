@@ -408,7 +408,7 @@ export class TableScene {
     return polar(seatAngle(index, this.#geometry.seats), this.#geometry.revealedRadius);
   }
 
-  /** a gold frame with a soft halo around a pile, covering the card and its stacked edges */
+  /** a starlight frame with a soft halo around a pile, covering the card and its stacked edges */
   #starterGlow(card: number): Graphics {
     const glow = new Graphics();
     const x = -card / 2;
@@ -416,8 +416,8 @@ export class TableScene {
     const w = card;
     const h = card + 2.4;
     for (const [pad, width, alpha, color] of [
-      [2.4, 1.5, 0.14, PALETTE.gold],
-      [1.6, 1.1, 0.32, PALETTE.gold],
+      [2.4, 1.5, 0.14, PALETTE.star],
+      [1.6, 1.1, 0.32, PALETTE.star],
       [0.85, 0.65, 1, "#fff4c2"],
     ] as const) {
       glow
@@ -534,7 +534,7 @@ export class TableScene {
       style: {
         fontFamily: "Silkscreen",
         fontSize: 40,
-        fill: seat.ghost ? 0x8a7fb0 : seat.isYou ? 0xe6c35c : 0xece6f7,
+        fill: seat.ghost ? 0x8a7fb0 : seat.isYou ? 0x8ce8ff : 0xece6f7,
         stroke: { color: 0x0a0714, width: 8 },
       },
     });

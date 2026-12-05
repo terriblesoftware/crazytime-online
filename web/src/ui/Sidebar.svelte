@@ -479,8 +479,8 @@
     font: 9px var(--font-pix);
     color: var(--muted);
   }
-  .tagline.gold {
-    color: var(--gold);
+  .tagline.star {
+    color: var(--star);
   }
   .kebab {
     border: 0;
@@ -533,7 +533,7 @@
     border-top: 2px solid var(--frame);
     padding-top: 6px;
     font: 10px var(--font-pix);
-    color: var(--gold);
+    color: var(--star);
   }
   .settings,
   fieldset {

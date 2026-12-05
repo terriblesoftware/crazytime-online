@@ -22,8 +22,9 @@
   --gem: #c46cf0;
   --danger: #e2463b;
   --danger-deep: #8e2f29;
-  --gold: #e6c35c;
-  --gold-deep: #7a3d12;
+  /* highlights: pale starlight cyan on a deep space blue (no gold: it does not fit space) */
+  --star: #8ce8ff;
+  --star-deep: #1d3a6e;
   --ok: #8fe69e;
   --face: #f1eee6;
   --ink: #1d1826;
@@ -184,13 +185,6 @@ button {
 }
 .pbtn.danger:hover:not(:disabled) {
   --face: #e04436;
-}
-.pbtn.gold {
-  --face: #e0b23c;
-  --light: #f6d77a;
-  --edge: #7a5414;
-  color: #2a1d05;
-  text-shadow: 0 var(--px) 0 #f6d77a;
 }
 .pbtn.small {
   padding: 5px 10px 4px;

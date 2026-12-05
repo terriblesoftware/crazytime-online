@@ -95,7 +95,7 @@
   }
   .title {
     font: 700 2.4cqmin var(--font-pix);
-    color: var(--gold);
+    color: var(--star);
   }
   .text {
     font-size: 2.1cqmin;

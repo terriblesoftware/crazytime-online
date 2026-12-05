@@ -688,7 +688,7 @@
     z-index: 2;
   }
   .reader.over {
-    outline: 3px solid var(--gold);
+    outline: 3px solid var(--star);
     outline-offset: -3px;
   }
   .reader .card {

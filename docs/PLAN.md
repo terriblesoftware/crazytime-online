@@ -78,9 +78,12 @@ Enter / card button = say + lay; Shift+Enter / megaphone = say only; empty + lay
 ### Hit gesture (D16, D48, D56, D65, D66)
 Hidden by default. Cursor enters the bottom trigger strip (~6.5 % of the square) → hands rise at fixed
 positions. Zones by x: left (to the edge) = **both hands**, middle = **one hand**, right = **palm up**
-(right hand rolls 180° around its pinky edge, ending one hand-width further right). Click = hit; rising
-above the bottom 30 % closes. Priorities: ERROR button always wins (hands step aside over it); palm-up
-wins over the clock; clicking your own pile wins over a hit.
+(right hand rolls 180° around its pinky edge, ending one hand-width further right). The hands only open in
+the left/middle zones; palm up is reached only by sliding right from an open hand, so reaching down for the
+clock never raises them (user feedback, 2026-12-05). Click = hit; rising above the top of your own pile
+closes. Priorities: ERROR button always wins (hands step aside over it); palm-up wins over the clock once
+open; clicking your own pile wins over a hit. In-game, LEAVE LOBBY (with confirm) sits at the bottom of the
+sidebar.
 
 ### Round end (D13, D53, D61, D62, D67)
 Any report → full-screen red **ERROR!** splash (~1 s) for everyone → verdict panel: title (Error reported

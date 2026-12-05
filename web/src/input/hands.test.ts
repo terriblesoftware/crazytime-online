@@ -33,8 +33,27 @@ describe("hand menu", () => {
     expect(handsOnMove(HANDS_CLOSED, at(0.05, 0.98, true), true)).toEqual(HANDS_CLOSED);
   });
 
+  it("never opens straight into palm up (the count clock sits there)", () => {
+    expect(handsOnMove(HANDS_CLOSED, at(0.8, 0.99), true)).toEqual(HANDS_CLOSED);
+    expect(handsOnMove(HANDS_CLOSED, at(0.95, 0.97), true)).toEqual(HANDS_CLOSED);
+  });
+
+  it("reaches palm up by sliding right from an open hand, and back", () => {
+    const single = handsOnMove(HANDS_CLOSED, at(0.55, 0.97), true);
+    const palm = handsOnMove(single, at(0.8, 0.9), true);
+    expect(palm).toEqual({ kind: "open", hit: "UpsideDown" });
+    expect(handsOnMove(palm, at(0.55, 0.9), true)).toEqual({ kind: "open", hit: "Single" });
+  });
+
+  it("closes when rising above your own pile", () => {
+    const open = handsOnMove(HANDS_CLOSED, at(0.5, 0.97), true);
+    const pile = { closeAt: 0.76 };
+    expect(handsOnMove(open, { ...at(0.5, 0.8), ...pile }, true)).toEqual({ kind: "open", hit: "Single" });
+    expect(handsOnMove(open, { ...at(0.5, 0.74), ...pile }, true)).toEqual(HANDS_CLOSED);
+  });
+
   it("hits on click unless the click is on your own pile", () => {
-    const open = handsOnMove(HANDS_CLOSED, at(0.8, 0.97), true);
+    const open = handsOnMove(handsOnMove(HANDS_CLOSED, at(0.55, 0.97), true), at(0.8, 0.9), true);
     expect(handsOnClick(open, false)).toEqual({ menu: HANDS_CLOSED, hit: "UpsideDown" });
     expect(handsOnClick(open, true).hit).toBeNull();
   });

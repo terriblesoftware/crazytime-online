@@ -3,7 +3,10 @@ import type { HitType } from "$protocol/generated/HitType";
 /**
  * The hit gesture (docs/PLAN.md D16, D48, D65, D66). Hands stay hidden until the cursor dips into
  * the bottom strip. The bottom edge has three zones: left (all the way to the edge) = both hands,
- * middle = right hand, right = palm up. Over the ERROR button the hands step aside.
+ * middle = right hand, right = palm up. Palm up is never entered directly: the hands only open in
+ * the left or middle zone, and palm up is reached by sliding right from there, so reaching for the
+ * count clock (which sits in the palm-up zone) cannot raise the hands by accident.
+ * Rising above your own pile closes them. Over the ERROR button the hands step aside.
  */
 export type HandMenu =
   | { readonly kind: "closed" }
@@ -15,7 +18,7 @@ export const HANDS_CLOSED: HandMenu = { kind: "closed" };
 
 /** fraction of the square's height (from the bottom) that opens the menu */
 export const TRIGGER_STRIP = 0.065;
-/** rising above this fraction (from the bottom) closes it */
+/** rising above this fraction (from the bottom) closes it, when the pile position is unknown */
 export const CLOSE_HEIGHT = 0.3;
 export const ZONE_DOUBLE_END = 0.475;
 export const ZONE_SINGLE_END = 0.665;
@@ -26,6 +29,8 @@ export interface Pointer {
   /** 0 = top, 1 = bottom */
   readonly y: number;
   readonly overErrorButton: boolean;
+  /** rising above this y (0 = top, usually the top of your own pile) closes the hands */
+  readonly closeAt?: number;
 }
 
 export function zoneAt(x: number): HitType {
@@ -36,9 +41,10 @@ export function handsOnMove(menu: HandMenu, pointer: Pointer, canHit: boolean): 
   if (!canHit) return HANDS_CLOSED;
   const hit = zoneAt(pointer.x);
   if (menu.kind === "closed") {
-    return pointer.y > 1 - TRIGGER_STRIP && !pointer.overErrorButton ? { kind: "open", hit } : menu;
+    const opens = pointer.y > 1 - TRIGGER_STRIP && !pointer.overErrorButton && hit !== "UpsideDown";
+    return opens ? { kind: "open", hit } : menu;
   }
-  if (pointer.y < 1 - CLOSE_HEIGHT) return HANDS_CLOSED;
+  if (pointer.y < (pointer.closeAt ?? 1 - CLOSE_HEIGHT)) return HANDS_CLOSED;
   return pointer.overErrorButton ? { kind: "aside", hit } : { kind: "open", hit };
 }
 

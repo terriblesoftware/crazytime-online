@@ -6,6 +6,7 @@ export interface TableHandle {
   setModel(lobby: LobbyModel | null): void;
   setUrgency(urgency: number): void;
   isOverOwnPile(clientX: number, clientY: number): boolean;
+  ownPileTop(): number | null;
   destroy(): void;
 }
 
@@ -31,6 +32,7 @@ export async function mountTable(
       scene.setUrgency(urgency);
     },
     isOverOwnPile: (x, y) => scene.isOverOwnPile(x, y),
+    ownPileTop: () => scene.ownPileTop(),
     destroy: () => {
       stop();
       scene.destroy();

@@ -224,6 +224,7 @@
         x: (event.clientX - rect.left) / rect.width,
         y: (event.clientY - rect.top) / rect.height,
         overErrorButton: overError,
+        closeAt: table?.ownPileTop() ?? undefined,
       },
       canAct,
     );

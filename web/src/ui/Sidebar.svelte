@@ -13,6 +13,7 @@
   let chosen: Tab | null = $state(null);
   let menuFor: number | null = $state(null);
   let renaming = $state(false);
+  let confirmLeave = $state(false);
 
   const tabs = $derived<Tab[]>(
     inGame ? ["match", "log", "lobby", "settings", "client"] : ["lobby", "settings", "client"],
@@ -333,6 +334,24 @@
       </div>
     {/if}
   </div>
+  {#if inGame}
+    <footer class="leave">
+      {#if confirmLeave}
+        <span class="ask">{t.sidebar.leaveAsk}</span>
+        <button class="pbtn small danger" onclick={() => session.send("LeaveLobby")}>
+          {t.sidebar.leaveYes}
+        </button>
+        <button class="pbtn small" onclick={() => (confirmLeave = false)}>{t.sidebar.leaveNo}</button>
+      {:else}
+        <button class="pbtn small exit" title={t.sidebar.leave} onclick={() => (confirmLeave = true)}>
+          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+            <path fill="currentColor" d="M2 2h7v2H4v8h5v2H2zM10 5h2v2h3v2h-3v2h-2v-2H7V7h3z" />
+          </svg>
+          <span>{t.sidebar.leave}</span>
+        </button>
+      {/if}
+    </footer>
+  {/if}
 </aside>
 
 {#if renaming && me}
@@ -344,7 +363,7 @@
     width: 300px;
     margin: 8px;
     display: grid;
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto 1fr auto;
     min-height: 0;
     overflow: hidden;
     transition: width 200ms ease;
@@ -390,8 +409,33 @@
     height: 18px;
   }
   .collapsed .tab span,
-  .collapsed .body {
+  .collapsed .body,
+  .collapsed .leave span {
     display: none;
+  }
+  .leave {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    padding: 8px;
+    border-top: 2px solid var(--frame-lo);
+  }
+  .leave .exit {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    width: 100%;
+    justify-content: center;
+  }
+  .leave svg {
+    width: 14px;
+    height: 14px;
+  }
+  .ask {
+    flex: 1 0 100%;
+    font: 9px var(--font-pix);
+    color: var(--muted);
   }
   .body {
     overflow: auto;

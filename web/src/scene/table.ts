@@ -168,6 +168,12 @@ export class TableScene {
     return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
   }
 
+  /** top edge of your own hidden pile as a fraction of the canvas height (0 = top), if seated */
+  ownPileTop(): number | null {
+    const b = this.#ownPileBounds;
+    return b && this.#size > 0 ? b.y / this.#size : null;
+  }
+
   /** steady state from the model */
   setModel(lobby: LobbyModel | null): void {
     this.#lobby = lobby;

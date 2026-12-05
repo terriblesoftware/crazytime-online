@@ -6,9 +6,11 @@
     BEAM_ON,
     CRT_H,
     CRT_W,
+    bakeSteady,
     beamAt,
     paintCrt,
     paintRuleCard,
+    paintSteady,
     readSource,
   } from "$theme/art/crt";
   import { drawScannedExtra } from "$theme/art/scans";
@@ -48,6 +50,10 @@
     let frame = 0;
     let last = 0;
     let darkPainted = false;
+    // the switched-on picture, baked once per card (see bakeSteady)
+    let steady: HTMLCanvasElement | null = null;
+    let steadyFor: ImageData | null = null;
+    let stillFor: ImageData | null = null;
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
       if (now - last < 33) return;
@@ -58,6 +64,18 @@
       if (dark && darkPainted) return;
       darkPainted = dark;
       const beam = moving ? beamAt(on, since) : on ? BEAM_ON : BEAM_OFF;
+      if (beam === BEAM_ON && source) {
+        // steady: no pixel loop, just the baked picture with flicker and band laid over it
+        if (steadyFor !== source) {
+          steady = bakeSteady(source);
+          steadyFor = source;
+        }
+        if (!moving && stillFor === source) return;
+        stillFor = moving ? null : source;
+        if (steady) paintSteady(ctx, steady, moving ? now / 1000 : 0);
+        return;
+      }
+      stillFor = null;
       paintCrt(ctx, { source, beam, time: moving ? now / 1000 : 0 });
     };
     frame = requestAnimationFrame(draw);

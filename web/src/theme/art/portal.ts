@@ -87,10 +87,9 @@ const DRIP: readonly number[] = Array.from({ length: PORTAL_W }, (_, x) => {
   return droop + extra;
 });
 
-/** paints the calm clock (ring, face, numerals, crack, hands) into an S×S RGBA buffer */
-function paintClock(minute: number, hour: number, time: number): Uint8ClampedArray {
-  const buf = new Uint8ClampedArray(S * S * 4);
-  const put = (x: number, y: number, c: RGB, a = 1) => {
+/** a pixel plotter with alpha blending into an S×S RGBA buffer */
+function plotter(buf: Uint8ClampedArray) {
+  return (x: number, y: number, c: RGB, a = 1) => {
     const xi = Math.round(x);
     const yi = Math.round(y);
     if (xi < 0 || yi < 0 || xi >= S || yi >= S) return;
@@ -101,6 +100,12 @@ function paintClock(minute: number, hour: number, time: number): Uint8ClampedArr
     buf[i + 2] = (buf[i + 2] ?? 0) * keep + c[2] * a;
     buf[i + 3] = Math.max(buf[i + 3] ?? 0, 255 * Math.min(1, a * 1.2));
   };
+}
+
+/** the parts of the clock that never change (ring, face, numerals, gems), painted once */
+function paintStaticClock(): Uint8ClampedArray {
+  const buf = new Uint8ClampedArray(S * S * 4);
+  const put = plotter(buf);
   const light = (-3 * Math.PI) / 4; // from the top left
 
   for (let y = 0; y < S; y++) {
@@ -166,26 +171,6 @@ function paintClock(minute: number, hour: number, time: number): Uint8ClampedArr
     }
   }
 
-  // the lightning crack: a soft glow, then a bright flickering core
-  const flicker = 0.75 + 0.25 * Math.sin(time * 9) * Math.sin(time * 2.3);
-  for (const [glow, colour, alpha] of [
-    [1, [160, 110, 255], 0.35 * flicker],
-    [0, [246, 236, 255], flicker],
-  ] as const) {
-    for (let k = 0; k + 1 < CRACK.length; k++) {
-      const [ax, ay] = CRACK[k] ?? [0, 0];
-      const [bx, by] = CRACK[k + 1] ?? [0, 0];
-      const steps = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
-      for (let s = 0; s <= steps; s++) {
-        const px = ax + ((bx - ax) * s) / steps;
-        const py = ay + ((by - ay) * s) / steps;
-        if (Math.hypot(px - SC, py - SC) > RING_IN - 1) continue;
-        for (let oy = -glow; oy <= glow; oy++)
-          for (let ox = -glow; ox <= glow; ox++) put(px + ox, py + oy, colour, alpha);
-      }
-    }
-  }
-
   // gem studs on the ring: four small ones, one big one at the lower left
   const gem = (angle: number, size: number) => {
     const gx = SC + Math.cos(angle) * ((RING_IN + RING_OUT) / 2);
@@ -208,6 +193,37 @@ function paintClock(minute: number, hour: number, time: number): Uint8ClampedArr
   };
   for (const a of [-Math.PI / 2, 0, Math.PI / 2, Math.PI]) gem(a, 2.2);
   gem((3 * Math.PI) / 4, 3.6);
+
+  return buf;
+}
+
+let staticClock: Uint8ClampedArray | null = null;
+const faceBuffer = new Uint8ClampedArray(S * S * 4);
+
+/** the clock for this frame: the cached static part, then the crack, hands and jewel on top */
+function paintClock(minute: number, hour: number, time: number): Uint8ClampedArray {
+  staticClock ??= paintStaticClock();
+  faceBuffer.set(staticClock);
+  const put = plotter(faceBuffer);
+  // the lightning crack: a soft glow, then a bright flickering core
+  const flicker = 0.75 + 0.25 * Math.sin(time * 9) * Math.sin(time * 2.3);
+  for (const [glow, colour, alpha] of [
+    [1, [160, 110, 255], 0.35 * flicker],
+    [0, [246, 236, 255], flicker],
+  ] as const) {
+    for (let k = 0; k + 1 < CRACK.length; k++) {
+      const [ax, ay] = CRACK[k] ?? [0, 0];
+      const [bx, by] = CRACK[k + 1] ?? [0, 0];
+      const steps = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+      for (let s = 0; s <= steps; s++) {
+        const px = ax + ((bx - ax) * s) / steps;
+        const py = ay + ((by - ay) * s) / steps;
+        if (Math.hypot(px - SC, py - SC) > RING_IN - 1) continue;
+        for (let oy = -glow; oy <= glow; oy++)
+          for (let ox = -glow; ox <= glow; ox++) put(px + ox, py + oy, colour, alpha);
+      }
+    }
+  }
 
   // ornate hands: a dark outline, a cream-gold body, a diamond tip
   const hand = (angle: number, length: number, width: number) => {
@@ -236,8 +252,40 @@ function paintClock(minute: number, hour: number, time: number): Uint8ClampedArr
       put(SC + ox, SC + oy, d > 2.2 ? [214, 176, 96] : ox < 0 && oy < 0 ? [200, 230, 255] : [70, 130, 255]);
     }
   }
-  return buf;
+  return faceBuffer;
 }
+
+/** the glow ring's pixels: where they are, how strong at full pulse, and their dither threshold */
+const GLOW: readonly { x: number; y: number; a: number; h: number }[] = (() => {
+  const pixels = [];
+  for (let y = 0; y < PORTAL_H; y++) {
+    for (let x = 0; x < PORTAL_W; x++) {
+      const r = Math.hypot(x - CX, y - CY);
+      if (r < RING_OUT || r > RING_OUT + 9) continue;
+      pixels.push({ x, y, a: (1 - (r - RING_OUT) / 9) ** 2 * 0.55, h: hash(x, y) });
+    }
+  }
+  return pixels;
+})();
+
+/** the orbit ellipse, traced once */
+const ORBIT_TILT = -0.35;
+const orbitPoint = (t: number) => {
+  const ex = Math.cos(t) * 44;
+  const ey = Math.sin(t) * 11;
+  return {
+    x: CX + ex * Math.cos(ORBIT_TILT) - ey * Math.sin(ORBIT_TILT),
+    y: CY + 4 + ex * Math.sin(ORBIT_TILT) + ey * Math.cos(ORBIT_TILT),
+    front: Math.sin(t) > 0,
+  };
+};
+const ORBIT = Array.from({ length: 220 }, (_, k) => orbitPoint((k / 220) * Math.PI * 2));
+
+/** beyond this distance from the centre no pixel can land on the clock, however much it wobbles */
+const REACH = (RING_OUT + 2.5) * 1.12;
+
+/** the output buffer, reused every frame */
+let frameImage: ImageData | null = null;
 
 export function paintPortal(ctx: CanvasRenderingContext2D, s: PortalState): void {
   const u = Math.max(0, Math.min(1, s.urgency));
@@ -255,8 +303,10 @@ export function paintPortal(ctx: CanvasRenderingContext2D, s: PortalState): void
   const bob = spin < 0.5 && sinceTick < 0.12 ? 1 : 0;
   const face = paintClock(minute, minute / 12, s.time);
 
-  const out = ctx.createImageData(PORTAL_W, PORTAL_H);
+  frameImage ??= ctx.createImageData(PORTAL_W, PORTAL_H);
+  const out = frameImage;
   const d = out.data;
+  d.fill(0);
   const blend = (x: number, y: number, c: RGB, a: number) => {
     const xi = Math.round(x);
     const yi = Math.round(y);
@@ -271,34 +321,17 @@ export function paintPortal(ctx: CanvasRenderingContext2D, s: PortalState): void
 
   // a strong purple glow behind everything, pulsing faster as time runs out
   const pulse = 0.7 + 0.3 * Math.sin(s.time * (2 + u * 10));
-  for (let y = 0; y < PORTAL_H; y++) {
-    for (let x = 0; x < PORTAL_W; x++) {
-      const r = Math.hypot(x - CX, y - CY);
-      if (r < RING_OUT || r > RING_OUT + 9) continue;
-      const a = (1 - (r - RING_OUT) / 9) ** 2 * 0.55 * pulse;
-      if (hash(x, y) < a * 1.6) blend(x, y, [150, 70, 240], a);
-    }
+  for (const g of GLOW) {
+    const a = g.a * pulse;
+    if (g.h < a * 1.6) blend(g.x, g.y, [150, 70, 240], a);
   }
 
   // the orbit (the astrolabe ring): back half behind the clock, front half over it
   const orbit = 1 - smooth(0.45, 0.75, u);
-  const tilt = -0.35;
-  const orbitPoint = (t: number) => {
-    const ex = Math.cos(t) * 44;
-    const ey = Math.sin(t) * 11;
-    return {
-      x: CX + ex * Math.cos(tilt) - ey * Math.sin(tilt),
-      y: CY + 4 + ex * Math.sin(tilt) + ey * Math.cos(tilt),
-      front: Math.sin(t) > 0,
-    };
-  };
   const orb = s.time * 1.1;
   const drawOrbit = (front: boolean) => {
     if (orbit <= 0) return;
-    for (let k = 0; k < 220; k++) {
-      const p = orbitPoint((k / 220) * Math.PI * 2);
-      if (p.front === front) blend(p.x, p.y, [190, 150, 240], 0.75 * orbit);
-    }
+    for (const p of ORBIT) if (p.front === front) blend(p.x, p.y, [190, 150, 240], 0.75 * orbit);
     const o = orbitPoint(orb);
     if (o.front !== front) return;
     for (let oy = -4; oy <= 4; oy++) {
@@ -314,25 +347,44 @@ export function paintPortal(ctx: CanvasRenderingContext2D, s: PortalState): void
   drawOrbit(false);
 
   // the clock, warped: soften (wobble), melt (sag and drips), distort and spin (swirl)
+  // a twist that is stronger towards the middle (it wobbles as it spins), and the whole clock
+  // turning; bounded, so numerals, ring and hands stay recognisable
+  const wobble = 1 + 0.35 * Math.sin(s.time * 7);
+  const reach2 = REACH * REACH;
+  const calm = soften === 0 && distort === 0 && spin === 0 && s.swirl === 0;
   for (let y = 0; y < PORTAL_H; y++) {
     for (let x = 0; x < PORTAL_W; x++) {
       const dx = x - CX;
       let dy = y - CY - bob;
-      const below = Math.max(0, Math.min(1, (dy + 8) / 34));
-      dy -= melt * (DRIP[x] ?? 0) * below ** 1.4;
-      let r = Math.hypot(dx, dy);
-      let theta = Math.atan2(dy, dx);
-      r /=
-        1 +
-        soften * 0.07 * Math.sin(theta * 3 + s.time * 2.2) +
-        soften * 0.04 * Math.sin(theta * 5 - s.time * 1.3);
-      const inward = Math.max(0, 1 - r / (RING_OUT + 2));
-      // a twist that is stronger towards the middle (it wobbles as it spins), and the whole clock
-      // turning; bounded, so numerals, ring and hands stay recognisable
-      const wobble = 1 + 0.35 * Math.sin(s.time * 7);
-      theta += distort * 1.5 * inward ** 2 + spin * 0.9 * wobble * inward ** 1.4 - s.swirl;
-      const sx = Math.round(SC + Math.cos(theta) * r);
-      const sy = Math.round(SC + Math.sin(theta) * r);
+      if (melt > 0) {
+        const below = Math.max(0, Math.min(1, (dy + 8) / 34));
+        dy -= melt * (DRIP[x] ?? 0) * below ** 1.4;
+      }
+      // too far out to land on the clock at all: skip the trigonometry
+      if (dx * dx + dy * dy > reach2) continue;
+      let sx: number;
+      let sy: number;
+      let inward = 0;
+      if (calm) {
+        // nothing warps: a straight copy (no trigonometry)
+        sx = Math.round(SC + dx);
+        sy = Math.round(SC + dy);
+      } else {
+        let r = Math.hypot(dx, dy);
+        let theta = Math.atan2(dy, dx);
+        if (soften > 0)
+          r /=
+            1 +
+            soften * 0.07 * Math.sin(theta * 3 + s.time * 2.2) +
+            soften * 0.04 * Math.sin(theta * 5 - s.time * 1.3);
+        inward = Math.max(0, 1 - r / (RING_OUT + 2));
+        theta +=
+          distort * 1.5 * inward * inward + (spin > 0 ? spin * 0.9 * wobble * inward ** 1.4 : 0) - s.swirl;
+        // samples fall on half pixels (SC is x.5): a tiny bias rounds them all the same way, as
+        // the straight copy does, instead of jittering with floating-point error
+        sx = Math.round(SC + Math.cos(theta) * r + 1e-6);
+        sy = Math.round(SC + Math.sin(theta) * r + 1e-6);
+      }
       if (sx < 0 || sy < 0 || sx >= S || sy >= S) continue;
       const i = (sy * S + sx) * 4;
       const a = (face[i + 3] ?? 0) / 255;

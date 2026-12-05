@@ -136,6 +136,68 @@ export interface CrtFrame {
 
 const BARREL = 0.09;
 
+/**
+ * Everything about a tube pixel that never changes, computed once: where on the curved glass it
+ * samples (-1..1 before the beam's scaling), how much the vignette and scanlines darken it, the
+ * glare added on top, and whether it is on the glass at all.
+ */
+interface Geometry {
+  readonly glass: Uint8Array;
+  readonly su: Float32Array;
+  readonly sv: Float32Array;
+  readonly vignette: Float32Array;
+  /** vignette × scanline */
+  readonly shade: Float32Array;
+  readonly glare: Uint8Array;
+  /** each row's v (-1 top .. 1 bottom), for the rolling band */
+  readonly rowV: Float32Array;
+}
+
+let geometry: Geometry | null = null;
+
+function tube(): Geometry {
+  if (geometry) return geometry;
+  const n = CRT_W * CRT_H;
+  const g = {
+    glass: new Uint8Array(n),
+    su: new Float32Array(n),
+    sv: new Float32Array(n),
+    vignette: new Float32Array(n),
+    shade: new Float32Array(n),
+    glare: new Uint8Array(n),
+    rowV: new Float32Array(CRT_H),
+  };
+  for (let y = 0; y < CRT_H; y++) {
+    const v = (y / (CRT_H - 1)) * 2 - 1;
+    g.rowV[y] = v;
+    for (let x = 0; x < CRT_W; x++) {
+      const u = (x / (CRT_W - 1)) * 2 - 1;
+      const r2 = u * u + v * v;
+      const i = y * CRT_W + x;
+      const su = u * (1 + BARREL * r2);
+      const sv = v * (1 + BARREL * r2);
+      g.su[i] = su;
+      g.sv[i] = sv;
+      g.glass[i] = Math.abs(su) <= 1 && Math.abs(sv) <= 1 ? 1 : 0;
+      const vignette = 1 - 0.5 * r2 ** 1.4;
+      g.vignette[i] = vignette;
+      g.shade[i] = vignette * (y % 3 === 2 ? 0.8 : 1);
+      // glare on the glass, top left, in hard steps (there even when the tube is off)
+      const gx = (u + 0.52) / 0.36;
+      const gy = (v + 0.62) / 0.12;
+      const glare = gx * gx + gy * gy;
+      g.glare[i] = glare < 0.35 ? 26 : glare < 1 ? 13 : 0;
+    }
+  }
+  geometry = g;
+  return g;
+}
+
+const flickerAt = (t: number) => 0.96 + 0.04 * Math.sin(t * 47) * Math.sin(t * 13);
+const bandAt = (t: number) => ((t * 0.35) % 1.5) * 2 - 1.5;
+/** how much the rolling band brightens a row */
+const bandGain = (v: number, band: number) => 0.07 * Math.max(0, 1 - Math.abs(v - band) * 4);
+
 function bilinear(src: Uint8ClampedArray, x: number, y: number, c: number): number {
   const x0 = Math.max(0, Math.min(CRT_W - 1, Math.floor(x)));
   const y0 = Math.max(0, Math.min(CRT_H - 1, Math.floor(y)));
@@ -150,32 +212,46 @@ function bilinear(src: Uint8ClampedArray, x: number, y: number, c: number): numb
   return (a + (b - a) * fx) * (1 - fy) + (d + (e - d) * fx) * fy;
 }
 
+/** the output buffer, reused every frame */
+let frameImage: ImageData | null = null;
+
+/** one frame of the tube, pixel by pixel: used while the beam switches on or off */
 export function paintCrt(ctx: CanvasRenderingContext2D, frame: CrtFrame): void {
-  const out = ctx.createImageData(CRT_W, CRT_H);
+  ctx.putImageData(renderTube(ctx, frame, flickerAt(frame.time), bandAt(frame.time)), 0, 0);
+}
+
+function renderTube(
+  ctx: CanvasRenderingContext2D,
+  frame: CrtFrame,
+  flicker: number,
+  band: number | null,
+): ImageData {
+  const g = tube();
+  frameImage ??= ctx.createImageData(CRT_W, CRT_H);
+  const out = frameImage;
   const d = out.data;
   const src = frame.source?.data;
   const { level, scaleX, scaleY, flash } = frame.beam;
-  const t = frame.time;
-  const flicker = 0.96 + 0.04 * Math.sin(t * 47) * Math.sin(t * 13);
-  const band = ((t * 0.35) % 1.5) * 2 - 1.5;
   for (let y = 0; y < CRT_H; y++) {
-    const v = (y / (CRT_H - 1)) * 2 - 1;
+    const rowGain = (1 + (band === null ? 0 : bandGain(g.rowV[y] ?? 0, band))) * flicker * level;
     for (let x = 0; x < CRT_W; x++) {
-      const u = (x / (CRT_W - 1)) * 2 - 1;
-      const r2 = u * u + v * v;
-      const su = u * (1 + BARREL * r2);
-      const sv = v * (1 + BARREL * r2);
-      const i = (y * CRT_W + x) * 4;
+      const p = y * CRT_W + x;
+      const i = p * 4;
       d[i + 3] = 255;
       // outside the curved glass: the black of the bezel's throat
-      if (Math.abs(su) > 1 || Math.abs(sv) > 1) continue;
-      const vignette = 1 - 0.5 * r2 ** 1.4;
+      if (!g.glass[p]) {
+        d[i] = 0;
+        d[i + 1] = 0;
+        d[i + 2] = 0;
+        continue;
+      }
+      const vignette = g.vignette[p] ?? 1;
       // the dead tube: dark grey-green glass
       let r = 15 * vignette;
-      let g = 18 * vignette;
+      let gg = 18 * vignette;
       let b = 17 * vignette;
-      const pu = su / scaleX;
-      const pv = sv / scaleY;
+      const pu = (g.su[p] ?? 0) / scaleX;
+      const pv = (g.sv[p] ?? 0) / scaleY;
       if (level > 0 && Math.abs(pu) <= 1 && Math.abs(pv) <= 1) {
         let cr = 0;
         let cg = 0;
@@ -190,29 +266,54 @@ export function paintCrt(ctx: CanvasRenderingContext2D, frame: CrtFrame): void {
         cr += (235 - cr) * flash;
         cg += (240 - cg) * flash;
         cb += (255 - cb) * flash;
-        // scanlines (every third row), vignette, the rolling band, flicker
-        let k = y % 3 === 2 ? 0.8 : 1;
-        k *= vignette;
-        k *= 1 + 0.07 * Math.max(0, 1 - Math.abs(v - band) * 4);
-        k *= flicker * level;
+        const k = (g.shade[p] ?? 1) * rowGain;
         r = Math.max(r, cr * k);
-        g = Math.max(g, cg * k * 1.01);
+        gg = Math.max(gg, cg * k * 1.01);
         b = Math.max(b, cb * k * 1.03);
       }
-      // glare on the glass, top left, in hard steps (there even when the tube is off)
-      const gx = (u + 0.52) / 0.36;
-      const gy = (v + 0.62) / 0.12;
-      const glare = gx * gx + gy * gy;
-      if (glare < 1) {
-        const add = glare < 0.35 ? 26 : 13;
-        r += add;
-        g += add;
-        b += add;
-      }
-      d[i] = r;
-      d[i + 1] = g;
-      d[i + 2] = b;
+      const glare = g.glare[p] ?? 0;
+      d[i] = r + glare;
+      d[i + 1] = gg + glare;
+      d[i + 2] = b + glare;
     }
   }
-  ctx.putImageData(out, 0, 0);
+  return out;
+}
+
+/**
+ * The switched-on picture without flicker or the rolling band, rendered once per card: in steady
+ * state those two are laid over it by `paintSteady`, so no pixel loop runs per frame.
+ */
+export function bakeSteady(source: ImageData): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = CRT_W;
+  canvas.height = CRT_H;
+  const ctx = canvas.getContext("2d");
+  if (ctx) ctx.putImageData(renderTube(ctx, { source, beam: BEAM_ON, time: 0 }, 1, null), 0, 0);
+  return canvas;
+}
+
+/** a steady frame: the baked picture, brightened along the rolling band, dimmed by the flicker */
+export function paintSteady(ctx: CanvasRenderingContext2D, steady: HTMLCanvasElement, time: number): void {
+  const g = tube();
+  const band = bandAt(time);
+  ctx.save();
+  ctx.globalCompositeOperation = "copy";
+  ctx.drawImage(steady, 0, 0);
+  // the band adds a few percent of the picture to itself, a few rows at a time
+  ctx.globalCompositeOperation = "lighter";
+  const STRIP = 3;
+  for (let y = 0; y < CRT_H; y += STRIP) {
+    const gain = bandGain(g.rowV[Math.min(CRT_H - 1, y + 1)] ?? 0, band);
+    if (gain <= 0) continue;
+    ctx.globalAlpha = gain;
+    ctx.drawImage(steady, 0, y, CRT_W, STRIP, 0, y, CRT_W, STRIP);
+  }
+  // the flicker scales everything a little
+  const f = Math.round(flickerAt(time) * 255);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "multiply";
+  ctx.fillStyle = `rgb(${String(f)} ${String(f)} ${String(f)})`;
+  ctx.fillRect(0, 0, CRT_W, CRT_H);
+  ctx.restore();
 }

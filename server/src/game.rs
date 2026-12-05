@@ -361,7 +361,7 @@ impl GameState {
                 current_round.move_timeout_task = Some(
                     tokio::spawn({
                         let lobby_tx = self.lobby_tx.clone();
-                        let action_timeout_rate = self.settings.action_timeout_rate.clone();
+                        let action_timeout_rate = self.settings.action_timeout_rate;
                         async move {
                             sleep(action_timeout_rate).await;
                             lobby_tx
@@ -378,13 +378,13 @@ impl GameState {
         }
     }
 
-    pub fn handle_auto_message(&mut self, message: AutoMessage, broadcaster: &LobbyBroadcaster) {
+    pub fn handle_auto_message(&mut self, message: AutoMessage, _broadcaster: &LobbyBroadcaster) {
         match message {
             AutoMessage::ActionTimeout => {
                 if let Some(ref mut current_match) = self.current_match
                     && let Some(ref mut current_round) = current_match.current_round
                 {
-                    let guilty = match &current_round.action_chain {
+                    let _guilty = match &current_round.action_chain {
                         ActionChain::Moves {
                             turn_manager,
                             previous_moves,

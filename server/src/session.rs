@@ -76,7 +76,7 @@ pub async fn lobby_coordinator_task(
                                         .inspect_err(|e| tracing::error!(error = %e)).ok();
                                     continue 'runtime;
                                 };
-                                sender.send(InternalLobbyMessage::SessionConnected{session_id: session_id, connection_tx: connection_tx.clone()}).inspect_err(|e| tracing::error!(error = %e)).ok();
+                                sender.send(InternalLobbyMessage::SessionConnected{session_id, connection_tx: connection_tx.clone()}).inspect_err(|e| tracing::error!(error = %e)).ok();
 
                                 session_lobby_map.insert(session_id, lobby_code.clone());
                             },

@@ -130,7 +130,6 @@ impl Lobby {
                     &player_id,
                     ServerMessage::ConnectedToLobby(self.info(player_id)),
                 );
-                return;
             }
         }
     }
@@ -320,16 +319,14 @@ impl Lobby {
                         self.settings = lobby_settings.clone();
                         self.broadcaster
                             .broadcast(ServerMessage::LobbySettingsUpdated(lobby_settings.clone()));
-                        if let Some(ref mut game_state) = self.game_state {
-                            if let Some(new_active_game_settings) =
+                        if let Some(ref mut game_state) = self.game_state
+                            && let Some(new_active_game_settings) =
                                 game_state.lobby_settings_updated(lobby_settings)
-                            {
-                                self.broadcaster.broadcast(
-                                    ServerMessage::ActiveGameSettingsUpdated(
-                                        new_active_game_settings,
-                                    ),
-                                );
-                            }
+                        {
+                            self.broadcaster
+                                .broadcast(ServerMessage::ActiveGameSettingsUpdated(
+                                    new_active_game_settings,
+                                ));
                         }
                     }
                     // HostMessage::AddBot => {
@@ -355,7 +352,7 @@ impl Lobby {
 
     pub fn session_offline(&mut self, session_id: SessionId) {
         if let Some(player_id) = self.players.get_player_id(&session_id) {
-            self.broadcaster.remove_player_tx(&player_id);
+            self.broadcaster.remove_player_tx(player_id);
             self.broadcaster
                 .broadcast(ServerMessage::PlayerOffline(*player_id));
         } else {
@@ -494,6 +491,12 @@ impl LobbyCode {
     }
 }
 
+impl Default for LobbyCode {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// stores all online players and their connection
 #[derive(Debug, Default)]
 pub struct LobbyBroadcaster {
@@ -565,6 +568,9 @@ impl LobbyPlayers {
     }
     pub fn len(&self) -> usize {
         self.session_player.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.session_player.is_empty()
     }
     /// returns Err if the session already exists, and its corresponding player_id
     pub fn add_player(&mut self, session_id: SessionId) -> Result<PlayerId, PlayerId> {

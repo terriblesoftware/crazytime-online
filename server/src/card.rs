@@ -8,6 +8,12 @@ use crate::game::round::{Count, TimeInterval};
 #[derive(Debug)]
 pub struct CardPool(VecDeque<Card>);
 
+impl Default for CardPool {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl CardPool {
     /// with fixed card pool
     pub fn new() -> Self {
@@ -306,18 +312,15 @@ pub struct Card {
 
 impl Card {
     pub fn is_right_angle(&self) -> bool {
-        let time_is_right = match self.time {
-            Time::Three | Time::Nine => true,
-            _ => false,
-        };
-        let clock_is_right = match self.clock {
+        let time_is_right = matches!(self.time, Time::Three | Time::Nine);
+        let clock_is_right = matches!(
+            self.clock,
             ClockType::Yellow
-            | ClockType::Purple
-            | ClockType::Watch
-            | ClockType::Atomic
-            | ClockType::TimeMachine => true,
-            _ => false,
-        };
+                | ClockType::Purple
+                | ClockType::Watch
+                | ClockType::Atomic
+                | ClockType::TimeMachine
+        );
 
         time_is_right && clock_is_right
     }
@@ -421,21 +424,21 @@ impl Time {
     }
 
     pub fn is_thirty(&self) -> bool {
-        match self {
+        matches!(
+            self,
             Self::OneThirty
-            | Self::TwoThirty
-            | Self::ThreeThirty
-            | Self::FourThirty
-            | Self::FiveThirty
-            | Self::SixThirty
-            | Self::SevenThirty
-            | Self::EightThirty
-            | Self::NineThirty
-            | Self::TenThirty
-            | Self::ElevenThirty
-            | Self::TwelveThirty => true,
-            _ => false,
-        }
+                | Self::TwoThirty
+                | Self::ThreeThirty
+                | Self::FourThirty
+                | Self::FiveThirty
+                | Self::SixThirty
+                | Self::SevenThirty
+                | Self::EightThirty
+                | Self::NineThirty
+                | Self::TenThirty
+                | Self::ElevenThirty
+                | Self::TwelveThirty
+        )
     }
     pub fn plus(&self, time_interval: &TimeInterval) -> Self {
         let index = self.get_index();

@@ -100,6 +100,10 @@ impl Description {
     }
 }
 
+/// no more criteria or rule effects left to combine into a new rule
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RulePoolExhausted;
+
 #[derive(Debug)]
 pub struct RuleManager {
     game_rules: BTreeMap<usize, (Criteria, Rule)>,
@@ -499,8 +503,8 @@ impl RuleManager {
                          game_ctx| {
                             let highest_time = game_ctx
                                 .revealed_card_stacks
-                                .iter()
-                                .flat_map(|(_player, stack)| stack.last())
+                                .values()
+                                .flat_map(|stack| stack.last())
                                 .fold(None, |acc, candidate| {
                                     if acc.is_some_and(|best_time| best_time >= candidate.time) {
                                         acc
@@ -1088,12 +1092,14 @@ impl RuleManager {
         new_rule_effect
     }
 
-    /// returns Err if there are no more rules
-    pub fn add_rule(&mut self) -> Result<RuleInfo, ()> {
-        let (criteria, rule) = (
-            self.criteria_pool.pop().ok_or(())?,
-            self.rule_pool.pop().ok_or(())?,
-        );
+    /// returns Err if either pool is exhausted (nothing is consumed in that case)
+    pub fn add_rule(&mut self) -> Result<RuleInfo, RulePoolExhausted> {
+        if self.criteria_pool.is_empty() || self.rule_pool.is_empty() {
+            return Err(RulePoolExhausted);
+        }
+        let (Some(criteria), Some(rule)) = (self.criteria_pool.pop(), self.rule_pool.pop()) else {
+            return Err(RulePoolExhausted);
+        };
         let (criteria_desc, rule_desc) = (criteria.description.clone(), rule.description.clone());
         let id = self.next_game_rule_id;
         self.next_game_rule_id += 1;
@@ -1131,5 +1137,11 @@ impl RuleManager {
                 rule: rule.description.clone(),
             })
             .collect()
+    }
+}
+
+impl Default for RuleManager {
+    fn default() -> Self {
+        Self::new()
     }
 }

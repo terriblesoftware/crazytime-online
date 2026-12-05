@@ -22,12 +22,18 @@ pub struct MatchState {
     pub match_termination: Option<MatchTerminationType>,
 }
 
+/// the card pool cannot deal the requested number of cards to every player
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotEnoughCards;
+
 impl MatchState {
-    /// returns Err(()) if too many cards per player
-    pub fn new(lobby_players: &LobbyPlayers, n_cards_per_player: usize) -> Result<Self, ()> {
+    pub fn new(
+        lobby_players: &LobbyPlayers,
+        n_cards_per_player: usize,
+    ) -> Result<Self, NotEnoughCards> {
         let mut card_pool = CardPool::new();
         if card_pool.n_cards() < n_cards_per_player * lobby_players.len() {
-            return Err(());
+            return Err(NotEnoughCards);
         }
         let player_hands = lobby_players
             .players()
@@ -238,7 +244,7 @@ impl MatchPlayers {
     /// don't exist in the set
     pub fn remove_player(&mut self, player: &PlayerId) -> Option<Vec<Card>> {
         self.players.retain(|i_player| i_player != player);
-        self.hands.remove(&player)
+        self.hands.remove(player)
     }
 
     /// get the index of a player

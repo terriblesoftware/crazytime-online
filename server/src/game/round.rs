@@ -180,11 +180,7 @@ impl TurnManager {
         match_players: &MatchPlayers,
     ) -> bool {
         if let Some(allowed_players) = self.next_player.take() {
-            if allowed_players.contains(&player) {
-                return true;
-            } else {
-                return false;
-            }
+            return allowed_players.contains(&player);
         }
         let next_players = self.get_expected_players(previous_player, match_players);
 
@@ -214,7 +210,7 @@ impl TurnManager {
                 .rev()
                 .position(|prev_player| prev_player.id == *previous_player)
             {
-                let players_that_left_since = &players_that_left[player_left_index..];
+                let _players_that_left_since = &players_that_left[player_left_index..];
             }
 
             let previous_player_idx = match_players.get_index(previous_player).unwrap();
@@ -498,15 +494,13 @@ impl ActionChain {
                         }
                         // validate if the win declaration is correct
                         if !match_players.get_hand(&player_id).unwrap().is_empty() {
-                            return Some(RoundTerminationType::FaultyWinDeclaration(player_id));
+                            Some(RoundTerminationType::FaultyWinDeclaration(player_id))
                         } else {
-                            return Some(RoundTerminationType::PlayerWonMatch(player_id));
+                            Some(RoundTerminationType::PlayerWonMatch(player_id))
                         }
                     }
                     // maybe update state, but definitely dont need to add this to the error pile i think
-                    _ => {
-                        return Some(RoundTerminationType::FaultyWinDeclaration(player_id));
-                    }
+                    _ => Some(RoundTerminationType::FaultyWinDeclaration(player_id)),
                 }
             }
             InputPlayerAction::ReportError => {
@@ -516,7 +510,7 @@ impl ActionChain {
                         errors: errors.clone(),
                     });
                 }
-                return Some(RoundTerminationType::FaultyErrorReport(player_id));
+                Some(RoundTerminationType::FaultyErrorReport(player_id))
             }
         }
     }

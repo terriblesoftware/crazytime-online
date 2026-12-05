@@ -1091,6 +1091,41 @@ impl RuleManager {
         new_rule_effect
     }
 
+    /// Effects a confused player might apply after this move, for bots (never the real outcome):
+    /// - two or more criteria match (they cancel out), but someone notices only one of them;
+    /// - one criteria matches, but someone mixes up which effect belongs to it;
+    /// - someone misreads the card or the call (`misread`), and a criteria matches the misreading.
+    pub fn tempting_effects(&self, real: &GameContext, misread: &[GameContext]) -> Vec<RuleEffect> {
+        let met = |ctx: &GameContext| -> Vec<usize> {
+            self.game_rules
+                .iter()
+                .filter(|(_, (criteria, _))| (criteria.handler)(ctx))
+                .map(|(id, _)| *id)
+                .collect()
+        };
+        let effect = |id: &usize| self.game_rules.get(id).map(|(_, rule)| rule.effect.clone());
+        let really = met(real);
+        let mut tempting: Vec<RuleEffect> = Vec::new();
+        match really.as_slice() {
+            [] => {}
+            [only] => tempting.extend(
+                self.game_rules
+                    .iter()
+                    .filter(|(id, _)| *id != only)
+                    .map(|(_, (_, rule))| rule.effect.clone()),
+            ),
+            several => tempting.extend(several.iter().filter_map(effect)),
+        }
+        for ctx in misread {
+            if let [one] = met(ctx).as_slice()
+                && !really.contains(one)
+            {
+                tempting.extend(effect(one));
+            }
+        }
+        tempting
+    }
+
     /// returns Err if either pool is exhausted (nothing is consumed in that case)
     pub fn add_rule(&mut self) -> Result<RuleInfo, RulePoolExhausted> {
         if self.criteria_pool.is_empty() || self.rule_pool.is_empty() {

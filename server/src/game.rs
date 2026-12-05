@@ -8,12 +8,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     ErrorMessage, ServerMessage,
-    card::Card,
+    card::{Card, ClockType, Time},
     game::{
         r#match::{MatchInfo, MatchState, MatchTerminationType, NotEnoughCards, RoundOutcome},
         round::{
-            ActionChain, ActionChainMoves, Count, Expectation, InputPlayerAction, InputPlayerMove,
-            PlayerAction, PlayerActionType, PlayerMove, RoundState, RoundTerminationType,
+            ActionChain, ActionChainMoves, Count, Expectation, HitType, InputPlayerAction,
+            InputPlayerMove, PlayerAction, PlayerActionType, PlayerMove, RoundState,
+            RoundTerminationType, TimeInterval,
         },
     },
     lobby::{Ctx, PlayerId},
@@ -550,6 +551,39 @@ impl GameState {
                 previous_moves: &previous_moves,
                 revealed_card_stacks: &current_round.revealed_card_stacks,
             };
+            // what a confused player might hit now (bots only; computed before the real effects run)
+            let tempting_hits = {
+                let readings = misreadings(&previous_moves, &current_round.revealed_card_stacks);
+                let misread: Vec<GameContext> = readings
+                    .iter()
+                    .map(|(moves, stacks)| GameContext {
+                        previous_moves: moves,
+                        revealed_card_stacks: stacks,
+                        ..game_ctx
+                    })
+                    .collect();
+                let mut hits: Vec<HitType> = Vec::new();
+                for effect in self.rule_manager.tempting_effects(&game_ctx, &misread) {
+                    if let ActionChain::Moves {
+                        previous_moves,
+                        turn_manager,
+                        move_manager,
+                    } = current_round.action_chain.clone()
+                        && let ActionChain::Hit { hit_type, .. } = (*effect.handler)(
+                            ActionChainMoves {
+                                previous_moves,
+                                turn_manager,
+                                move_manager,
+                            },
+                            &game_ctx,
+                        )
+                        && !hits.contains(&hit_type)
+                    {
+                        hits.push(hit_type);
+                    }
+                }
+                hits
+            };
             if let Some(rule_effect) = self.rule_manager.get_new_active_effect(&game_ctx) {
                 current_round.active_effects.push(rule_effect);
             }
@@ -583,11 +617,129 @@ impl GameState {
                 kept_effects.reverse();
                 kept_effects
             });
+            current_round.tempting_hits = tempting_hits;
         }
 
         // every action restarts the clock for the next one
         ctx.timers
             .set(TimerKey::ActionTimeout, self.settings.action_timeout_rate);
+    }
+}
+
+/// the moves and revealed piles of one way of (mis)reading the table
+type Reading = (Vec<(PlayerId, PlayerMove)>, HashMap<PlayerId, Vec<Card>>);
+
+/// The table as a person might misread it right after a move: the new card's time off by half an
+/// hour, its clock type taken for a similar-looking one, or the call misheard by half an
+/// hour. Feeds the bots' plausible mistakes; never used for judging.
+fn misreadings(
+    previous_moves: &[(PlayerId, PlayerMove)],
+    stacks: &HashMap<PlayerId, Vec<Card>>,
+) -> Vec<Reading> {
+    let Some(&(player, last)) = previous_moves.last() else {
+        return Vec::new();
+    };
+    let near = [
+        TimeInterval::MINUSTHIRTYMINUTES,
+        TimeInterval::THIRTYMINUTES,
+    ];
+    let lookalike = |clock: ClockType| match clock {
+        ClockType::Yellow => ClockType::Purple,
+        ClockType::Purple => ClockType::Yellow,
+        ClockType::Atomic => ClockType::TimeMachine,
+        ClockType::TimeMachine => ClockType::Atomic,
+        ClockType::Watch => ClockType::Hourglass,
+        ClockType::Hourglass => ClockType::Watch,
+        ClockType::Sun => ClockType::Watch,
+        ClockType::Chinese => ClockType::Purple,
+    };
+    let (card, count) = match last {
+        PlayerMove::CountAndLayCard { card, count } => (Some(card), Some(count)),
+        PlayerMove::LayCard(card) => (Some(card), None),
+        PlayerMove::Count(count) => (None, Some(count)),
+    };
+    let mut cards: Vec<Card> = Vec::new();
+    if let Some(card) = card {
+        cards.extend(near.iter().map(|i| Card {
+            time: card.time.plus(i),
+            ..card
+        }));
+        cards.push(Card {
+            clock: lookalike(card.clock),
+            ..card
+        });
+    }
+    let counts: Vec<Count> = count
+        .and_then(|count| Time::try_from(&count).ok())
+        .map(|time| {
+            [
+                TimeInterval::MINUSTHIRTYMINUTES,
+                TimeInterval::THIRTYMINUTES,
+            ]
+            .iter()
+            .map(|i| Count::from(time.plus(i)))
+            .collect()
+        })
+        .unwrap_or_default();
+    let with = |new_move: PlayerMove, new_card: Option<Card>| {
+        let mut moves = previous_moves.to_vec();
+        if let Some(slot) = moves.last_mut() {
+            slot.1 = new_move;
+        }
+        let mut stacks = stacks.clone();
+        if let (Some(new_card), Some(top)) = (
+            new_card,
+            stacks.get_mut(&player).and_then(|pile| pile.last_mut()),
+        ) {
+            *top = new_card;
+        }
+        (moves, stacks)
+    };
+    let mut out = Vec::new();
+    for misread in cards {
+        let new_move = match last {
+            PlayerMove::CountAndLayCard { count, .. } => PlayerMove::CountAndLayCard {
+                card: misread,
+                count,
+            },
+            _ => PlayerMove::LayCard(misread),
+        };
+        out.push(with(new_move, Some(misread)));
+    }
+    for misheard in counts {
+        let new_move = match last {
+            PlayerMove::CountAndLayCard { card, .. } => PlayerMove::CountAndLayCard {
+                card,
+                count: misheard,
+            },
+            _ => PlayerMove::Count(misheard),
+        };
+        out.push(with(new_move, None));
+    }
+    out
+}
+
+/// what a confused player at this table might hit right now (bots only)
+impl GameState {
+    /// moves made in the current round (bots use it to notice a fresh move)
+    pub fn moves_this_round(&self) -> usize {
+        self.current_match
+            .as_ref()
+            .and_then(|m| m.current_round.as_ref())
+            .map_or(0, |round| {
+                round
+                    .player_actions
+                    .iter()
+                    .filter(|action| matches!(action.r#type, PlayerActionType::Move(_)))
+                    .count()
+            })
+    }
+
+    pub fn tempting_hits(&self) -> &[HitType] {
+        self.current_match
+            .as_ref()
+            .and_then(|m| m.current_round.as_ref())
+            .map_or(&[], |round| round.tempting_hits.as_slice())
     }
 }
 

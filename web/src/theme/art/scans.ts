@@ -72,35 +72,72 @@ function blank(size = SCAN_PX): [HTMLCanvasElement, CanvasRenderingContext2D] | 
 
 /** where the four plates sit (centre as a fraction of the card, rotation), like the real cards */
 const PLATES: readonly { x: number; y: number; turn: number }[] = [
-  { x: 0.162, y: 0.064, turn: 0 },
-  { x: 0.936, y: 0.162, turn: Math.PI / 2 },
-  { x: 0.064, y: 0.838, turn: -Math.PI / 2 },
-  { x: 0.838, y: 0.936, turn: Math.PI },
+  { x: 0.172, y: 0.074, turn: 0 },
+  { x: 0.926, y: 0.172, turn: Math.PI / 2 },
+  { x: 0.074, y: 0.828, turn: -Math.PI / 2 },
+  { x: 0.828, y: 0.926, turn: Math.PI },
 ];
-const PLATE_LENGTH = 0.31;
-const PLATE_THICKNESS = 0.118;
+const PLATE_LENGTH = 0.335;
+const PLATE_THICKNESS = 0.138;
+
+/**
+ * A 5×7 pixel digit font made to stay apart when tiny: the 3 has a flat top and is open on the
+ * left, the 2 has a straight base, the 8 has two closed loops, so none of them blur into an 8.
+ */
+const DIGITS: Readonly<Record<string, readonly string[]>> = {
+  "0": [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+  "1": ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
+  "2": [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"],
+  "3": ["#####", "...#.", "..#..", "...#.", "....#", "#...#", ".###."],
+  "4": ["...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."],
+  "5": ["#####", "#....", "####.", "....#", "....#", "#...#", ".###."],
+  "6": ["..##.", ".#...", "#....", "####.", "#...#", "#...#", ".###."],
+  "7": ["#####", "....#", "...#.", "..#..", ".#...", ".#...", ".#..."],
+  "8": [".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."],
+  "9": [".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##.."],
+};
+
+/** one digit, stretched to fill a w×h box whose top left is (x, y) */
+function glyph(
+  ctx: CanvasRenderingContext2D,
+  digit: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  const rows = DIGITS[digit];
+  if (!rows) return;
+  const cw = w / 5;
+  const ch = h / 7;
+  rows.forEach((row, r) => {
+    for (let c = 0; c < 5; c++) {
+      if (row.charAt(c) !== "#") continue;
+      // cells snap to whole canvas pixels so strokes stay crisp and even
+      const x0 = Math.round(x + c * cw);
+      const y0 = Math.round(y + r * ch);
+      ctx.fillRect(x0, y0, Math.round(x + (c + 1) * cw) - x0, Math.round(y + (r + 1) * ch) - y0);
+    }
+  });
+}
 
 /** four dark digit tiles "HH MM", centred on (0, 0) in a horizontal frame */
 function plate(ctx: CanvasRenderingContext2D, digits: string, s: number): void {
   const length = PLATE_LENGTH * s;
   const height = PLATE_THICKNESS * s;
-  const tile = length * 0.215;
-  const gap = length * 0.02;
-  const middle = length * 0.09;
+  const tile = length * 0.232;
+  const gap = length * 0.012;
+  const middle = length * 0.048;
   let x = -length / 2;
-  ctx.font = `700 ${Math.round(height * 0.98)}px "Pixelify Sans", sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
   for (let i = 0; i < 4; i++) {
-    ctx.fillStyle = "#1b1a1f";
+    ctx.fillStyle = "#16151a";
     ctx.beginPath();
-    ctx.roundRect(x, -height / 2, tile, height, height * 0.16);
+    ctx.roundRect(x, -height / 2, tile, height, height * 0.14);
     ctx.fill();
-    // the split-flap line
-    ctx.fillStyle = "rgb(255 255 255 / 14%)";
-    ctx.fillRect(x, -0.5, tile, 1);
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(digits.charAt(i), x + tile / 2, height * 0.04);
+    const padX = tile * 0.16;
+    const padY = height * 0.12;
+    glyph(ctx, digits.charAt(i), x + padX, -height / 2 + padY, tile - padX * 2, height - padY * 2);
     x += tile + (i === 1 ? middle : gap);
   }
 }

@@ -27,6 +27,10 @@ pub struct RoundState {
 
     pub action_chain: ActionChain,
 
+    /// hits a confused player might make after the latest move (misread card, mixed-up rules, an
+    /// unnoticed double rule), never the correct one. Only bots read this.
+    pub tempting_hits: Vec<HitType>,
+
     // for when a round is finished
     pub round_termination: Option<RoundTerminationType>,
 }
@@ -38,6 +42,7 @@ impl RoundState {
             player_actions: Vec::new(),
             revealed_card_stacks: HashMap::new(),
             active_effects: Vec::new(),
+            tempting_hits: Vec::new(),
             action_chain: ActionChain::Moves {
                 previous_moves: Vec::new(),
                 turn_manager: TurnManager {
@@ -88,7 +93,7 @@ impl RoundState {
 // deterministic action is, but insert a fixed move set in front of it that inverts it, and continue doing
 // this constantly (since the effect lasts forever)
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct MoveManager {
     pub count_interval: TimeInterval,
     // im thinking if it might be not the best idea to make this a VecDeque, maybe it should only be
@@ -161,7 +166,7 @@ impl MoveManager {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct TurnManager {
     starting_player: PlayerId,
     pub direction: PlayerDirection,
@@ -223,7 +228,7 @@ pub struct ActionChainMoves {
 }
 
 /// The correct chain of actions in a state
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum ActionChain {
     Moves {
         previous_moves: Vec<ValidInputPlayerMove>,
@@ -671,7 +676,7 @@ pub enum InputPlayerMove {
     Count(Count),
     LayCard,
 }
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ValidInputPlayerMove {
     pub player: PlayerId,
     pub r#type: ValidInputPlayerMoveType,

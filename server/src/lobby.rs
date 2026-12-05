@@ -110,8 +110,15 @@ pub struct Lobby {
     dev_bots: bool,
     /// sessions that stopped belonging to this lobby; the coordinator stops routing them here
     released_sessions: Vec<SessionId>,
-    /// what each autopilot player intends to do when its think-timer fires
-    bot_plans: HashMap<PlayerId, BotPlan>,
+    /// what each autopilot player intends to do when its think-timer fires, and when that is
+    bot_plans: HashMap<PlayerId, (BotPlan, DateTime<Utc>)>,
+    /// moves made this round when the bots last looked, to spot a fresh move
+    bot_moves_seen: Option<usize>,
+}
+
+/// `now + delay` (saturating, for bookkeeping only)
+fn after(now: DateTime<Utc>, delay: std::time::Duration) -> DateTime<Utc> {
+    now + chrono::Duration::from_std(delay).unwrap_or(chrono::Duration::zero())
 }
 
 impl Lobby {
@@ -130,6 +137,7 @@ impl Lobby {
             dev_bots: config.dev_bots,
             released_sessions: Vec::new(),
             bot_plans: HashMap::new(),
+            bot_moves_seen: None,
         }
     }
 
@@ -194,7 +202,7 @@ impl Lobby {
             }
         };
         if status == LobbyStatus::Open {
-            self.drive_bots();
+            self.drive_bots(now);
         }
         status
     }
@@ -470,41 +478,58 @@ impl Lobby {
     }
 
     /// schedules a think-timer for every autopilot player that wants to act on the current table
-    fn drive_bots(&mut self) {
+    fn drive_bots(&mut self, now: DateTime<Utc>) {
         let Some(game) = self.game.as_ref() else {
             return;
         };
         let Some(expectation) = game.expectation() else {
+            self.bot_moves_seen = None;
             return;
         };
         let active_rules = game.rule_manager.active_rules_info().len();
         let Some(current_match) = game.current_match.as_ref() else {
             return;
         };
+        let moves = game.moves_this_round();
+        let fresh_move = self.bot_moves_seen != Some(moves);
+        self.bot_moves_seen = Some(moves);
         let autopilots: Vec<(PlayerId, BotPolicy)> = self
             .players
             .autopilots()
             .filter(|(id, _)| current_match.players.contains(id))
             .collect();
         for (bot, policy) in autopilots {
-            if self.timers.is_active(TimerKey::Bot(bot)) {
-                continue;
-            }
             let view = BotView {
                 bot,
                 expectation: &expectation,
                 hand_is_empty: current_match.players.hand_len(&bot) == 0,
                 active_rules,
+                seated: current_match.players.n_players(),
+                tempting: game.tempting_hits(),
+                fresh_move,
             };
+            if self.timers.is_active(TimerKey::Bot(bot)) {
+                // still thinking: seeing others hit makes a waiting player hurry up
+                if let Some((BotPlan::Respond, due)) = self.bot_plans.get(&bot)
+                    && let Ok(remaining) = (*due - now).to_std()
+                    && let Some(sooner) =
+                        bots::follow_sooner(&view, &policy, remaining, &mut self.rng)
+                {
+                    self.bot_plans
+                        .insert(bot, (BotPlan::Follow, after(now, sooner)));
+                    self.timers.set(TimerKey::Bot(bot), sooner);
+                }
+                continue;
+            }
             if let Some((delay, plan)) = bots::plan(&view, &policy, &mut self.rng) {
-                self.bot_plans.insert(bot, plan);
+                self.bot_plans.insert(bot, (plan, after(now, delay)));
                 self.timers.set(TimerKey::Bot(bot), delay);
             }
         }
     }
 
     fn bot_act(&mut self, now: DateTime<Utc>, bot: PlayerId) {
-        let (Some(policy), Some(plan)) =
+        let (Some(policy), Some((plan, _))) =
             (self.players.autopilot(&bot), self.bot_plans.remove(&bot))
         else {
             return;
@@ -522,6 +547,9 @@ impl Lobby {
             expectation: &expectation,
             hand_is_empty: current_match.players.hand_len(&bot) == 0,
             active_rules: game.rule_manager.active_rules_info().len(),
+            seated: current_match.players.n_players(),
+            tempting: game.tempting_hits(),
+            fresh_move: false,
         };
         let Some(action) = bots::act(&view, &plan, &policy, &mut self.rng) else {
             return;

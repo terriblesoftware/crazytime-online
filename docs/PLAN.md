@@ -254,7 +254,10 @@ D54 still lobby hands · D55 target hover/click · D56 hand geometry · D57 card
 ready-up · D59 names · D60 host succession · D61 pause · D62 verdict titles · D63 SFX set · D64/D65 input
 priorities · D66 trigger strip · D67 clear round UI · D68 rule peek in column · D69 no lobby layout shift ·
 D70 action log tab · D71 scanned card art (user decision, amends D1) · D72 deal the whole deck
-evenly by default; cards per player is an optional cap.
+evenly by default; cards per player is an optional cap · D73 human-like bots (user feedback 2026-12-05):
+hits are spotted or missed, the crowd follows the first hand quickly, wrong hits only from real
+confusion (misread card, mixed-up rules, unnoticed double rule), wrong hand only when another rule
+hits that way · D74 hand sprites from inspiration/hand.png + upside_down_hand.png; palm side paler.
 
 ## Appendix B — Sources
 

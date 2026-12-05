@@ -1,8 +1,11 @@
 import { TEXTURE_CANVAS } from "$theme/art/canvas";
+import { BACK, PALM } from "$theme/art/handSprites";
+
 /**
- * Procedural pixel-art hands (original art). One 22×40 mask, shaded per pixel; the left hand and
- * the palm-up hand are mirrors with different shading. Hand skins (docs/PLAN.md D12) can later
- * swap the palette per player.
+ * Pixel-art hands, from the hand images in inspiration/ (tools/extract_hands.py). The back of the
+ * hand (knuckles, thumb inwards) is a hit with the hand flat; the palm (creases, lighter skin,
+ * thumb outwards) is the palm-up hit, so the two read differently even when small. Colours are
+ * palette roles, so hand skins (docs/PLAN.md D12) can recolour them per player.
  */
 export type HandKind = "right" | "left" | "palm";
 
@@ -30,97 +33,64 @@ export const DEFAULT_HAND: HandPalette = {
   cuffShade: "#3b2c5e",
 };
 
-const PALM_SKIN = { base: "#eab48e", light: "#f6cfaf", shade: "#c4825f", line: "#b8714f" };
+/** the palm side is paler and pinker than the back of the hand */
+const PALM_SKIN = { base: "#f2c0a2", light: "#fcdcc8", shade: "#d9977c", line: "#a95c44" };
 
-export const HAND_W = 22;
-export const HAND_H = 40;
+const CUFF_ROWS = 6;
+const SPRITE_W = Math.max(...[...BACK, ...PALM].map((row) => row.length));
+const SPRITE_H = Math.max(BACK.length, PALM.length);
+
+export const HAND_W = SPRITE_W;
+export const HAND_H = SPRITE_H + CUFF_ROWS;
 /** the fingertip row, where a hit lands */
-export const HAND_TIP_Y = 2;
-
-const MASK: readonly (readonly boolean[])[] = (() => {
-  const m = Array.from({ length: HAND_H }, () => Array<boolean>(HAND_W).fill(false));
-  const fill = (x0: number, x1: number, y0: number, y1: number) => {
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) (m[y] as boolean[])[x] = true;
-  };
-  fill(4, 6, 5, 17);
-  fill(8, 10, 2, 17);
-  fill(12, 14, 4, 17);
-  fill(16, 18, 8, 18);
-  for (const [x, y] of [
-    [4, 5],
-    [6, 5],
-    [8, 2],
-    [10, 2],
-    [12, 4],
-    [14, 4],
-    [16, 8],
-    [18, 8],
-  ] as const) {
-    (m[y] as boolean[])[x] = false;
-  }
-  fill(4, 18, 16, 27);
-  (m[27] as boolean[])[4] = false;
-  (m[27] as boolean[])[18] = false;
-  fill(6, 16, 27, 39);
-  for (const [y, a, b] of [
-    [14, 1, 2],
-    [15, 1, 3],
-    [16, 1, 3],
-    [17, 2, 3],
-    [18, 2, 3],
-    [19, 2, 3],
-    [20, 3, 3],
-    [21, 3, 3],
-  ] as const) {
-    fill(a, b, y, y);
-  }
-  return m;
-})();
-
-const FINGERS = [
-  [4, 5],
-  [8, 2],
-  [12, 4],
-  [16, 8],
-] as const;
+export const HAND_TIP_Y = 1;
 
 /** every pixel of the sprite: [x, y, colour] */
 export function handPixels(kind: HandKind, palette: HandPalette = DEFAULT_HAND): [number, number, string][] {
   const palm = kind === "palm";
-  const mirror = kind !== "right";
+  const rows = palm ? PALM : BACK;
   const skin = palm ? { ...palette, ...PALM_SKIN } : palette;
-  const at = (x: number, y: number) => MASK[y]?.[x] ?? false;
+  const colours: Record<string, string> = {
+    o: palette.outline,
+    d: skin.line,
+    s: skin.shade,
+    b: skin.base,
+    l: skin.light,
+  };
+  // centred, wrists on the same row so both sprites line up
+  const width = Math.max(...rows.map((row) => row.length));
+  const dx = Math.floor((SPRITE_W - width) / 2);
+  const dy = SPRITE_H - rows.length;
   const out: [number, number, string][] = [];
-  for (let y = 0; y < HAND_H; y++) {
-    for (let x = 0; x < HAND_W; x++) {
-      let colour: string | null = null;
-      if (at(x, y)) {
-        const cuff = y >= 33;
-        const light = cuff ? palette.cuffLight : skin.light;
-        const shade = cuff ? palette.cuffShade : skin.shade;
-        const base = cuff ? palette.cuff : skin.base;
-        colour = !at(x - 1, y) ? light : !at(x + 1, y) ? shade : base;
-        if (y === 33) colour = palette.cuffShade;
-        if (!palm && !cuff) {
-          for (const [fx, top] of FINGERS)
-            if (x === fx + 1 && y >= top + 1 && y <= top + 2) colour = palette.nail;
-          if (y === 17 && [5, 9, 13, 17].includes(x)) colour = skin.line;
-        }
-        if (
-          palm &&
-          ((y === 20 && x >= 6 && x <= 13) ||
-            (y === 23 && x >= 9 && x <= 16) ||
-            (y === 18 && x >= 12 && x <= 17))
-        ) {
-          colour = skin.line;
-        }
-      } else if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) {
-        colour = palette.outline;
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const colour = colours[row.charAt(x)];
+      if (colour) out.push([x + dx, y + dy, colour]);
+    }
+  });
+  // a sleeve cuff under the wrist
+  const wrist = rows.at(-1) ?? "";
+  const from = wrist.search(/[^.]/);
+  const to = wrist.search(/[^.]\.*$/);
+  if (from >= 0) {
+    for (let y = 0; y < CUFF_ROWS; y++) {
+      for (let x = from - 1; x <= to + 1; x++) {
+        const edge = x === from - 1 || x === to + 1 || y === CUFF_ROWS - 1;
+        const colour = edge
+          ? palette.outline
+          : y === 0
+            ? palette.cuffShade
+            : x === from
+              ? palette.cuffLight
+              : x === to
+                ? palette.cuffShade
+                : palette.cuff;
+        out.push([x + dx, SPRITE_H + y, colour]);
       }
-      if (colour) out.push([mirror ? HAND_W - 1 - x : x, y, colour]);
     }
   }
-  return out;
+  // the left hand is the right hand mirrored
+  return kind === "left" ? out.map(([x, y, c]) => [HAND_W - 1 - x, y, c]) : out;
 }
 
 /** crisp SVG markup for DOM use */

@@ -25,6 +25,7 @@
   let hands: HandMenuState = $state(HANDS_CLOSED);
   let viaTarget = $state(false);
   let splash: { reporter: number; key: number } | null = $state(null);
+  let roundBanner = $state(0);
   let showVerdict = $state(false);
   let reveals: RuleInfo[] = $state([]);
   let now = $state(Date.now());
@@ -101,6 +102,11 @@
           break;
         }
         case "round-start":
+          showVerdict = false;
+          splash = null;
+          roundBanner = Date.now();
+          session.sfx("chime");
+          break;
         case "match-start":
         case "snapshot":
           showVerdict = false;
@@ -346,6 +352,12 @@
     <div class="banner pix">{t.game.spectating}</div>
   {/if}
 
+  {#if roundBanner}
+    {#key roundBanner}
+      <div class="round-banner" aria-hidden="true">{t.game.newRound}</div>
+    {/key}
+  {/if}
+
   {#if splash}
     {#key splash.key}
       <div class="splash">
@@ -505,6 +517,38 @@
     font-size: 2cqmin;
     color: var(--muted);
     white-space: nowrap;
+  }
+  .round-banner {
+    position: absolute;
+    left: 50%;
+    top: 38%;
+    z-index: 20;
+    transform: translateX(-50%);
+    font: 700 4cqmin var(--font-pix);
+    color: var(--gold);
+    text-shadow:
+      0.4cqmin 0.4cqmin 0 var(--gold-deep),
+      0 0 3cqmin rgb(230 195 92 / 40%);
+    white-space: nowrap;
+    pointer-events: none;
+    animation: banner 1100ms steps(10) forwards;
+  }
+  @keyframes banner {
+    0% {
+      opacity: 0;
+      transform: translate(-50%, 2cqmin) scale(0.8);
+    }
+    20% {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+    }
+    75% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: translate(-50%, -1.5cqmin);
+    }
   }
   .splash {
     position: absolute;

@@ -8,6 +8,8 @@ export const en = {
     host: "HOST GAME",
     codeLength: "Lobby codes are 6 characters long.",
     codeCharacter: (c: string) => `“${c}” never appears in lobby codes (no 0, O, 1 or I).`,
+    server: "SERVER",
+    unreachable: (url: string) => `Can't reach the game server at ${url}. Retrying…`,
     left: {
       Left: "You left the lobby.",
       KickedByHost: "The host removed you from the lobby.",
@@ -58,6 +60,7 @@ export const en = {
     spectating: "You are watching. You will be dealt in next match.",
     tooFew: "Waiting for at least 3 players",
     newRule: "NEW RULE",
+    newRound: "NEW ROUND",
     continue: "CLICK OR PRESS ANY KEY",
     when: "WHEN",
     then: "THEN",

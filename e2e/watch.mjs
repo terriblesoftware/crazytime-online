@@ -5,7 +5,7 @@ import { hostWithBots, launch, outDir, send } from "./lib.mjs";
 const out = outDir(process.argv[2] ?? "watch");
 const seconds = Number(process.argv[3] ?? 40);
 const extraRules = Number(process.argv[4] ?? 3);
-const { browser, page, problems } = await launch();
+const { browser, page, problems } = await launch({ width: Number(process.env.VW ?? 1600), height: Number(process.env.VH ?? 900) });
 
 await hostWithBots(page, "http://localhost:5173/", ["Ace", "Sharp", "Casual", "Rookie", "Sharp"]);
 await send(page, { SetAutopilot: "Ace" });

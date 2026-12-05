@@ -6,6 +6,8 @@
 
   let code = $state("");
   let hint = $state("");
+  let editingServer = $state(false);
+  let server = $state(session.settings.endpoint);
 
   const leftReason = $derived(session.model.leftReason);
   const connecting = $derived(session.status.kind !== "open");
@@ -56,8 +58,31 @@
       {t.start.host}
     </button>
     <p class="hint" role="status">
-      {#if hint}{hint}{:else if leftReason}{t.start.left[leftReason]}{/if}
+      {#if hint}{hint}{:else if leftReason}{t.start.left[
+          leftReason
+        ]}{:else if session.status.kind === "reconnecting"}{t.start.unreachable(
+          session.settings.endpoint,
+        )}{/if}
     </p>
+    <div class="server">
+      {#if editingServer}
+        <input class="field small" bind:value={server} aria-label={t.settings.server} spellcheck="false" />
+        <button
+          class="pbtn small"
+          type="button"
+          onclick={() => {
+            session.saveSettings({ endpoint: server.trim() });
+            editingServer = false;
+          }}
+        >
+          {t.settings.apply}
+        </button>
+      {:else}
+        <button class="link" type="button" onclick={() => (editingServer = true)}>
+          {t.start.server}: {session.settings.endpoint}
+        </button>
+      {/if}
+    </div>
   </form>
 </section>
 
@@ -108,6 +133,28 @@
     letter-spacing: 0.25em;
     text-transform: uppercase;
     font-size: 34px;
+  }
+  .server {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+  }
+  .field.small {
+    flex: 1;
+    font-size: 20px;
+    padding: 4px 8px;
+    letter-spacing: 0;
+  }
+  .link {
+    border: 0;
+    background: none;
+    padding: 0;
+    font: 9px var(--font-pix);
+    color: var(--faint);
+    overflow-wrap: anywhere;
+  }
+  .link:hover {
+    color: var(--muted);
   }
   .hint {
     min-height: 18px;

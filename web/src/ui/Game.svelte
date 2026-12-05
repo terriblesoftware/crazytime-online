@@ -15,7 +15,7 @@
     const measure = () => {
       const side = element.querySelector<HTMLElement>(":scope > aside.side");
       const sideWidth = (side?.offsetWidth ?? 0) + 16;
-      size = Math.max(260, Math.min(element.clientHeight - 16, element.clientWidth - sideWidth - 190));
+      size = Math.max(260, Math.min(element.clientHeight - 16, element.clientWidth - sideWidth - 210));
     };
     measure();
     const observer = new ResizeObserver(measure);

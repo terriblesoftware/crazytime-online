@@ -80,6 +80,11 @@ export class Session {
     this.audio.setVolumes(this.settings.musicVolume, this.settings.sfxVolume);
     const invite = checkLobbyCode(location.hash.replace(/^#/, ""));
     if (invite.ok) this.#pendingInvite = invite.code;
+    // an invite link pasted into a tab that is already open only changes the hash
+    addEventListener("hashchange", () => {
+      const next = checkLobbyCode(location.hash.replace(/^#/, ""));
+      if (next.ok && !this.model.lobby && this.status.kind === "open") this.join(next.code);
+    });
   }
 
   connect(): void {

@@ -15,9 +15,9 @@
 
   /**
    * The rules wall: a riveted machine panel. Up top, a rack with the active rule cards. Below it,
-   * a rule dispenser (a mail slot over a long engraved ADD RULE bar; host only) beside a card reader
-   * holder sitting on a rack-mounted CRT. The CRT shows static, or the red effect card of the rule
-   * in the reader. At the bottom, a shredder slot (host: drop a card in to remove the rule) and a
+   * a rule dispenser (a long engraved ADD RULE bar over its mail slot; host only) beside a card reader
+   * holder sitting on a rack-mounted CRT. The CRT is off while the reader is empty, and shows the
+   * red effect card of the rule in the reader. At the bottom, a shredder slot (host: drop a card in to remove the rule) and a
    * cooling grille.
    *
    * Clicking a rule moves it into the reader (its rack slot stays empty) until you click anywhere
@@ -198,10 +198,6 @@
   <div class="machine">
     <div class="feed">
       <div class="dispenser">
-        <div class="mouth" class:busy={dispensing}>
-          <span class="ejected" aria-hidden="true"></span>
-          <span class="slit"></span>
-        </div>
         <button
           class="bar"
           class:locked={!host}
@@ -210,6 +206,10 @@
         >
           <span class="engraved">{t.rules.dispense}</span>
         </button>
+        <div class="mouth" class:busy={dispensing}>
+          <span class="ejected" aria-hidden="true"></span>
+          <span class="slit"></span>
+        </div>
       </div>
 
       <div class="holder">
@@ -455,7 +455,7 @@
     padding: 0 14px;
   }
 
-  /* the dispenser: an output mail slot just above a long, thin engraved bar */
+  /* the dispenser: a long, thin engraved bar above the output mail slot */
   .dispenser {
     display: grid;
     gap: 8px;
@@ -486,7 +486,7 @@
     position: absolute;
     left: 22%;
     width: 56%;
-    bottom: 50%;
+    top: 50%;
     aspect-ratio: 1;
     background: var(--art-criteria-back) center / cover no-repeat;
     border: 2px solid #1b1126;
@@ -496,9 +496,10 @@
   .busy .ejected {
     animation: eject 900ms steps(6) both;
   }
+  /* the new card slides out of the slot and drops away */
   @keyframes eject {
     0% {
-      transform: translateY(60%) scaleY(0.1);
+      transform: translateY(-60%) scaleY(0.1);
       opacity: 1;
     }
     50% {
@@ -506,7 +507,7 @@
       opacity: 1;
     }
     100% {
-      transform: translateY(-70%);
+      transform: translateY(70%);
       opacity: 0;
     }
   }

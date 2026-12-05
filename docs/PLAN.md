@@ -56,11 +56,12 @@ while in a lobby, controls list).
 
 ### Rules column (D25, D46, D80)
 A riveted machine wall. Top: a rack of recessed slots holding the criteria cards (hard plastic with a
-thin dark rim). Below: a dispenser (output mail slot over a long, thin ADD RULE bar with the text
-engraved; host only) beside a 3D card reader holder with a ledge, sitting on a rack-mounted CRT
+thin dark rim). Below: a dispenser (a long, thin ADD RULE bar with the text engraved, over the output
+mail slot; host only) beside a 3D card reader holder with a ledge, sitting on a rack-mounted CRT
 (handles, knobs, sticker). The CRT is a canvas tube (curved glass, scanlines, vignette, flicker,
-glare): static while the reader is empty, the rule's red effect card while a card is in it; it never
-changes size. Clicking a rule moves it into the reader (its rack slot stays empty); clicking the bare
+glare): switched off (dark glass, with the classic line-to-dot shutdown) while the reader is empty,
+switched on with the rule's red effect card (text snapped to crisp pixels) while a card is in it;
+swapping cards keeps it on; it never changes size. Clicking a rule moves it into the reader (its rack slot stays empty); clicking the bare
 wall, the card itself or Esc ejects it; clicking another rule swaps it; hovering does nothing. Cards
 can be picked up and dragged (the card follows the pointer, `$input/cardDrag`) into the reader or the
 shredder: an open thin slot (host; the two built-in rules are refused). Then a cooling grille.

@@ -49,7 +49,10 @@ await wall.screenshot({ path: `${out}/3-reading.png` });
 // the screen never changes size; a click on the bare wall ejects the card
 const box = await page.locator(".rack").boundingBox();
 await page.mouse.click(box.x + box.width - 6, box.y + box.height - 6);
-await page.waitForTimeout(300);
+await page.waitForTimeout(110);
+await page.locator(".funnel").screenshot({ path: `${out}/3b-shutdown.png` });
+await page.waitForTimeout(800);
+await page.locator(".funnel").screenshot({ path: `${out}/3c-off.png` });
 if ((await page.locator(".reader [data-rule]").count()) !== 0) fail("wall click did not eject");
 const screenAfter = await page.locator(".funnel").boundingBox();
 if (Math.abs(screenAfter.height - screenBefore.height) > 0.5) fail(`screen changed size ${screenBefore.height} → ${screenAfter.height}`);

@@ -15,7 +15,7 @@ const ALLOWED = {
   protocol: [],
   lib: [],
   i18n: [],
-  theme: [],
+  theme: ["protocol", "lib"],
   model: ["protocol", "lib"],
   net: ["protocol", "lib"],
   input: ["protocol", "lib"],
@@ -85,6 +85,8 @@ export default ts.config(
         { considerDefaultExhaustiveForUnions: false, requireDefaultForNonUnion: true },
       ],
       "@typescript-eslint/restrict-template-expressions": ["error", { allowNumber: true }],
+      // `onclick={() => doSomething()}` is the idiomatic Svelte handler
+      "@typescript-eslint/no-confusing-void-expression": ["error", { ignoreArrowShorthand: true }],
     },
   },
   {

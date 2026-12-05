@@ -1,0 +1,34 @@
+import type { LobbyModel } from "$model/model";
+import { TableScene } from "$scene/table";
+import { session } from "$app/session.svelte";
+
+export interface TableHandle {
+  setModel(lobby: LobbyModel | null): void;
+  setUrgency(urgency: number): void;
+  isOverOwnPile(clientX: number, clientY: number): boolean;
+  destroy(): void;
+}
+
+/** Mounts the Pixi table into `host` and wires it to the session's cues. */
+export async function mountTable(
+  host: HTMLElement,
+  hooks: { ownPile(): void; targetHover(over: boolean): void },
+): Promise<TableHandle> {
+  const scene = await TableScene.create(host, hooks);
+  const stop = session.onCue((cue) => {
+    scene.play(cue);
+  });
+  return {
+    setModel: (lobby) => {
+      scene.setModel(lobby);
+    },
+    setUrgency: (urgency) => {
+      scene.setUrgency(urgency);
+    },
+    isOverOwnPile: (x, y) => scene.isOverOwnPile(x, y),
+    destroy: () => {
+      stop();
+      scene.destroy();
+    },
+  };
+}

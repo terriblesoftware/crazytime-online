@@ -1,0 +1,194 @@
+@import "@fontsource/pixelify-sans/400.css";
+@import "@fontsource/pixelify-sans/500.css";
+@import "@fontsource/pixelify-sans/700.css";
+@import "@fontsource/silkscreen/400.css";
+@import "@fontsource/silkscreen/700.css";
+@import "@fontsource/vt323/400.css";
+
+/* Design tokens (docs/PLAN.md D51: pixel art, purple space). Single dark look by design. */
+:root {
+  color-scheme: dark;
+  --bg: #0d0a16;
+  --panel: #1a1426;
+  --panel-2: #231b33;
+  --panel-3: #2c2240;
+  --frame: #4c4268;
+  --frame-hi: #6f6592;
+  --frame-lo: #0a0811;
+  --fg: #ece6f7;
+  --muted: #9b90b4;
+  --faint: #6c6383;
+  --accent: #a98be8;
+  --accent-strong: #6d4fb5;
+  --gem: #c46cf0;
+  --danger: #e2463b;
+  --danger-deep: #8e2f29;
+  --gold: #e6c35c;
+  --gold-deep: #7a3d12;
+  --ok: #8fe69e;
+  --face: #f1eee6;
+  --ink: #1d1826;
+  --crit: #5e8f4f;
+  --crit-deep: #2c4524;
+  --eff: #c4693a;
+  --eff-deep: #6b3018;
+  --lcd: #050806;
+  --seg: #6cf08a;
+  --seg-off: #10291a;
+  --seg-bad: #ff5a52;
+
+  --font-pix: "Silkscreen", "Courier New", monospace;
+  --font-body: "Pixelify Sans", system-ui, sans-serif;
+  --font-term: "VT323", "Courier New", monospace;
+
+  --step: 3px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.35 var(--font-body);
+  overflow: hidden;
+  -webkit-font-smoothing: none;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* pixel frame: stepped corners + double border */
+.pix {
+  background: var(--panel);
+  border: var(--step) solid var(--frame);
+  box-shadow:
+    inset 0 0 0 2px var(--frame-lo),
+    inset 0 3px 0 2px rgb(255 255 255 / 4%);
+  clip-path: polygon(
+    0 6px,
+    3px 6px,
+    3px 3px,
+    6px 3px,
+    6px 0,
+    calc(100% - 6px) 0,
+    calc(100% - 6px) 3px,
+    calc(100% - 3px) 3px,
+    calc(100% - 3px) 6px,
+    100% 6px,
+    100% calc(100% - 6px),
+    calc(100% - 3px) calc(100% - 6px),
+    calc(100% - 3px) calc(100% - 3px),
+    calc(100% - 6px) calc(100% - 3px),
+    calc(100% - 6px) 100%,
+    6px 100%,
+    6px calc(100% - 3px),
+    3px calc(100% - 3px),
+    3px calc(100% - 6px),
+    0 calc(100% - 6px)
+  );
+}
+
+.pbtn {
+  font: 700 13px var(--font-pix);
+  letter-spacing: 0.02em;
+  padding: 10px 16px;
+  background: var(--panel-2);
+  border: var(--step) solid var(--frame);
+  box-shadow:
+    inset 0 -4px 0 rgb(0 0 0 / 35%),
+    inset 0 2px 0 rgb(255 255 255 / 8%);
+  color: var(--fg);
+  transition: filter 80ms;
+}
+.pbtn:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+.pbtn:active:not(:disabled) {
+  box-shadow: inset 0 2px 0 rgb(0 0 0 / 35%);
+  transform: translateY(2px);
+}
+.pbtn.primary {
+  background: var(--accent-strong);
+  border-color: #9c82e0;
+}
+.pbtn.danger {
+  background: var(--danger);
+  border-color: var(--danger-deep);
+}
+.pbtn.small {
+  padding: 6px 10px;
+  font-size: 11px;
+}
+.pbtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.field {
+  background: #0f0b18;
+  border: var(--step) solid var(--frame);
+  padding: 8px 12px;
+  font: 32px/1 var(--font-term);
+  color: var(--fg);
+  min-width: 0;
+}
+.field::placeholder {
+  color: #4d4466;
+}
+.field.bad {
+  border-color: var(--danger);
+}
+
+.label {
+  font: 700 11px var(--font-pix);
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+kbd {
+  font: 10px var(--font-pix);
+  background: var(--panel-2);
+  border: 2px solid var(--frame);
+  border-bottom-width: 4px;
+  padding: 1px 6px;
+  color: var(--fg);
+  justify-self: start;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

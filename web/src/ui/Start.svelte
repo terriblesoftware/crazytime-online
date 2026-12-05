@@ -1,0 +1,111 @@
+<script lang="ts">
+  import { session } from "$app/session.svelte";
+  import { checkLobbyCode } from "$lib/lobbyCode";
+  import { t } from "$i18n/en";
+  import SpaceBackdrop from "$ui/SpaceBackdrop.svelte";
+
+  let code = $state("");
+  let hint = $state("");
+
+  const leftReason = $derived(session.model.leftReason);
+  const connecting = $derived(session.status.kind !== "open");
+
+  function join(event: SubmitEvent) {
+    event.preventDefault();
+    const check = checkLobbyCode(code);
+    if (!check.ok) {
+      hint = check.reason === "length" ? t.start.codeLength : t.start.codeCharacter(check.character);
+      session.sfx("deny");
+      return;
+    }
+    hint = "";
+    session.join(check.code);
+  }
+</script>
+
+<section class="start">
+  <SpaceBackdrop seed={3} />
+  <form class="box pix" onsubmit={join} novalidate>
+    <h1 class="wordmark">CHAOZ<br />TIME<small>{t.tagline}</small></h1>
+    <div class="row">
+      <input
+        class="field code"
+        class:bad={hint !== ""}
+        bind:value={code}
+        oninput={() => {
+          code = code.toUpperCase();
+          hint = "";
+        }}
+        maxlength="6"
+        placeholder={t.start.codePlaceholder}
+        autocomplete="off"
+        spellcheck="false"
+        aria-label="Lobby code"
+      />
+      <button class="pbtn primary" type="submit" disabled={connecting}>{t.start.join}</button>
+    </div>
+    <button class="pbtn" type="button" disabled={connecting} onclick={() => session.host()}>
+      {t.start.host}
+    </button>
+    <p class="hint" role="status">
+      {#if hint}{hint}{:else if leftReason}{t.start.left[leftReason]}{/if}
+    </p>
+  </form>
+</section>
+
+<style>
+  .start {
+    position: relative;
+    height: 100%;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+  }
+  .box {
+    position: relative;
+    display: grid;
+    gap: 12px;
+    width: min(380px, calc(100% - 32px));
+    padding: 26px 22px 14px;
+    animation: rise 420ms cubic-bezier(0.2, 1.3, 0.4, 1);
+  }
+  @keyframes rise {
+    from {
+      transform: translateY(24px);
+      opacity: 0;
+    }
+  }
+  .wordmark {
+    margin: 0 0 14px;
+    font: 700 clamp(40px, 7vw, 60px) / 0.95 var(--font-pix);
+    text-align: center;
+    color: var(--gold);
+    text-shadow:
+      3px 3px 0 var(--gold-deep),
+      6px 6px 0 rgb(0 0 0 / 40%);
+  }
+  .wordmark small {
+    display: block;
+    margin-top: 12px;
+    font: 400 10px var(--font-pix);
+    color: var(--muted);
+    text-shadow: none;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+  }
+  .code {
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    font-size: 34px;
+  }
+  .hint {
+    min-height: 18px;
+    margin: 0;
+    font-size: 13px;
+    color: #ff8a80;
+    text-align: center;
+  }
+</style>

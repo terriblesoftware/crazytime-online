@@ -1,3 +1,4 @@
+import "$theme/global.css";
 import { mount } from "svelte";
 import App from "$app/App.svelte";
 

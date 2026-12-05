@@ -1,20 +1,31 @@
 <script lang="ts">
-  import { APP_TITLE } from "$app/config";
+  import { session } from "$app/session.svelte";
+  import Game from "$ui/Game.svelte";
+  import Lobby from "$ui/Lobby.svelte";
+  import NetBanner from "$ui/NetBanner.svelte";
+  import Start from "$ui/Start.svelte";
+  import Toasts from "$ui/Toasts.svelte";
+
+  session.connect();
+  const lobby = $derived(session.model.lobby);
 </script>
 
-<main>
-  <h1>{APP_TITLE}</h1>
-  <p>Client scaffold. Screens arrive in Phase 3.</p>
-</main>
+<svelte:window onpointerdown={() => session.audio.unlock()} onkeydown={() => session.audio.unlock()} />
+
+<div class="app">
+  {#if !lobby}
+    <Start />
+  {:else if !lobby.game}
+    <Lobby {lobby} />
+  {:else}
+    <Game {lobby} />
+  {/if}
+</div>
+<NetBanner />
+<Toasts />
 
 <style>
-  main {
-    min-height: 100vh;
-    display: grid;
-    place-content: center;
-    text-align: center;
-    background: #0d0a16;
-    color: #ece6f7;
-    font-family: system-ui, sans-serif;
+  .app {
+    height: 100%;
   }
 </style>

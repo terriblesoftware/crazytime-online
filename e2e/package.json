@@ -1,0 +1,11 @@
+{
+  "name": "chaoz-time-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "shots": "node shots.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.59.1"
+  }
+}

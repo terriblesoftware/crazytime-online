@@ -1,0 +1,286 @@
+import type { BotDifficulty } from "$protocol/generated/BotDifficulty";
+import type { ClientMessage } from "$protocol/generated/ClientMessage";
+import type { InputPlayerAction } from "$protocol/generated/InputPlayerAction";
+import type { ServerMessage } from "$protocol/generated/ServerMessage";
+import { formatCount } from "$protocol/counts";
+import { tag } from "$protocol/tagged";
+import { Connection, type ConnectionStatus } from "$net/connection";
+import { initialModel, playerName, type Model } from "$model/model";
+import { reduce } from "$model/reduce";
+import { cuesFor, type Cue } from "$director/cues";
+import { AudioEngine, type Sfx } from "$audio/audio";
+import { checkLobbyCode } from "$lib/lobbyCode";
+import { t } from "$i18n/en";
+
+export interface ClientSettings {
+  endpoint: string;
+  musicVolume: number;
+  sfxVolume: number;
+  /** the name to restore when joining a lobby */
+  name: string | null;
+}
+
+export interface LogEntry {
+  readonly id: number;
+  /** seconds since the round started; null for separators */
+  readonly at: number | null;
+  readonly text: string;
+  readonly kind: "say" | "hit" | "error" | "round";
+}
+
+const SETTINGS_KEY = "chaoz.settings";
+
+function defaultEndpoint(): string {
+  const configured = import.meta.env["VITE_SERVER_URL"] as string | undefined;
+  return configured ?? `${location.protocol}//${location.hostname}:1212`;
+}
+
+function loadSettings(): ClientSettings {
+  const defaults: ClientSettings = {
+    endpoint: defaultEndpoint(),
+    musicVolume: 0.5,
+    sfxVolume: 0.8,
+    name: null,
+  };
+  try {
+    const stored = localStorage.getItem(SETTINGS_KEY);
+    return stored ? { ...defaults, ...(JSON.parse(stored) as Partial<ClientSettings>) } : defaults;
+  } catch {
+    return defaults;
+  }
+}
+
+const CUE_SOUNDS: Partial<Record<Cue["kind"], Sfx>> = {
+  reveal: "flip",
+  hit: "hit",
+  report: "buzzer",
+  pickup: "shuffle",
+  "rule-added": "sting",
+  "declare-win": "slap",
+};
+
+/** The composition root: connection → reducer → model, plus cues for the table and sounds. */
+export class Session {
+  model: Model = $state.raw(initialModel);
+  status: ConnectionStatus = $state.raw({ kind: "idle" });
+  settings: ClientSettings = $state(loadSettings());
+  log: LogEntry[] = $state([]);
+  /** server time (ms) of the last action or round start, for the tick-tack */
+  activityAt: number | null = $state(null);
+
+  readonly audio = new AudioEngine();
+  #connection: Connection | null = null;
+  // plain Set on purpose: listeners are wiring, not UI state
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  #cueListeners = new Set<(cue: Cue) => void>();
+  #logId = 0;
+  #roundStartedAt = 0;
+  #pendingInvite: string | null = null;
+
+  constructor() {
+    this.audio.setVolumes(this.settings.musicVolume, this.settings.sfxVolume);
+    const invite = checkLobbyCode(location.hash.replace(/^#/, ""));
+    if (invite.ok) this.#pendingInvite = invite.code;
+  }
+
+  connect(): void {
+    this.#connection?.stop();
+    const connection = new Connection(this.settings.endpoint, {
+      message: (message) => {
+        this.#receive(message);
+      },
+      status: (status) => {
+        this.status = status;
+        if (status.kind === "open") this.#afterOpen();
+      },
+    });
+    this.#connection = connection;
+    void connection.start();
+  }
+
+  serverNow(): number {
+    return this.#connection?.serverNow() ?? Date.now();
+  }
+
+  saveSettings(patch: Partial<ClientSettings>): void {
+    Object.assign(this.settings, patch);
+    this.audio.setVolumes(this.settings.musicVolume, this.settings.sfxVolume);
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
+    } catch {
+      // not persisted in private mode
+    }
+    if (patch.endpoint !== undefined && !this.model.lobby) this.connect();
+  }
+
+  onCue(listener: (cue: Cue) => void): () => void {
+    this.#cueListeners.add(listener);
+    return () => this.#cueListeners.delete(listener);
+  }
+
+  send(message: ClientMessage): void {
+    this.audio.unlock();
+    this.#connection?.send(message);
+  }
+
+  act(action: InputPlayerAction): void {
+    this.send({ PerformAction: action });
+  }
+
+  host(): void {
+    this.send("HostLobby");
+  }
+
+  join(code: string): void {
+    this.send({ JoinLobby: code });
+  }
+
+  addBot(difficulty: BotDifficulty): void {
+    this.send({ AddBot: difficulty });
+  }
+
+  rename(name: string): void {
+    this.saveSettings({ name });
+    this.send({ SetName: name });
+  }
+
+  sfx(name: Sfx): void {
+    this.audio.play(name);
+  }
+
+  #afterOpen(): void {
+    // a session that is still seated gets its snapshot right away; otherwise follow an invite link
+    const invite = this.#pendingInvite;
+    if (!invite) return;
+    setTimeout(() => {
+      if (!this.model.lobby && this.#pendingInvite === invite) {
+        this.#pendingInvite = null;
+        this.join(invite);
+      }
+    }, 400);
+  }
+
+  #receive(message: ServerMessage): void {
+    const prev = this.model;
+    const next = reduce(prev, message);
+    this.model = next;
+    this.#bookkeeping(prev, message, next);
+    for (const cue of cuesFor(prev, message, next)) {
+      const sound = CUE_SOUNDS[cue.kind];
+      if (sound) this.audio.play(sound);
+      for (const listener of this.#cueListeners) listener(cue);
+    }
+  }
+
+  #bookkeeping(prev: Model, message: ServerMessage, next: Model): void {
+    const msg = tag(message);
+    const lobby = next.lobby ?? prev.lobby;
+    const name = (id: number) => (lobby ? playerName(lobby, id) : `Player #${id + 1}`);
+    switch (msg.type) {
+      case "ConnectedToLobby": {
+        this.#pendingInvite = null;
+        if (location.hash !== `#${msg.value.lobby_code}`)
+          history.replaceState(null, "", `#${msg.value.lobby_code}`);
+        // restore a remembered name in place of the default one
+        const me = msg.value.players.find((p) => p.id === msg.value.you);
+        const wanted = this.settings.name;
+        if (me && wanted && me.name !== wanted && /^Player #\d+$/.test(me.name))
+          this.send({ SetName: wanted });
+        if (msg.value.current_game) this.audio.startMusic();
+        break;
+      }
+      case "LeftLobby":
+      case "ServerClosed":
+        history.replaceState(null, "", location.pathname);
+        this.audio.stopMusic();
+        this.log = [];
+        break;
+      case "GameStarted":
+        this.audio.startMusic();
+        break;
+      case "RoundStarted":
+        this.#roundStartedAt = this.serverNow();
+        this.activityAt = this.#roundStartedAt;
+        this.#addLog(null, "NEW ROUND", "round");
+        break;
+      case "ActionPerformed": {
+        const at = Date.parse(msg.value.time);
+        this.activityAt = Number.isFinite(at) ? at : this.serverNow();
+        const who = name(msg.value.player_id);
+        const action = tag(msg.value.type);
+        switch (action.type) {
+          case "Move": {
+            const move = tag(action.value);
+            const text =
+              move.type === "CountAndLayCard"
+                ? `said ${formatCount(move.value.count)}, laid ${move.value.card.clock} ${formatCount(move.value.card.time)}`
+                : move.type === "LayCard"
+                  ? `laid ${move.value.clock} ${formatCount(move.value.time)}`
+                  : `said ${formatCount(move.value)}`;
+            this.#addLog(this.activityAt, `${who}: ${text}`, "say");
+            break;
+          }
+          case "Hit":
+            this.#addLog(this.activityAt, `${who}: hit, ${t.hands[action.value].toLowerCase()}`, "hit");
+            break;
+          case "ReportError":
+            this.#addLog(this.activityAt, `${who}: reported an error`, "error");
+            break;
+          case "DeclareWin":
+            this.#addLog(this.activityAt, `${who}: declared a win`, "say");
+            break;
+        }
+        break;
+      }
+      case "RoundEnded": {
+        this.activityAt = null;
+        const end = tag(msg.value);
+        this.#addLog(
+          null,
+          end.type === "PlayerWonMatch" ? t.verdict.wins(name(end.value)) : t.verdict[end.type],
+          "round",
+        );
+        break;
+      }
+      case "MatchEnded":
+        if (typeof msg.value === "object") this.audio.play("win");
+        break;
+      case "PlayerJoined":
+        this.audio.play("chime");
+        break;
+      case "Error":
+        this.audio.play("deny");
+        break;
+      case "LobbySettingsUpdated":
+      case "PlayerRenamed":
+      case "PlayerOffline":
+      case "PlayerBackOnline":
+      case "PlayerLeft":
+      case "HostChanged":
+      case "GameEnded":
+      case "ActiveGameSettingsUpdated":
+      case "RuleAdded":
+      case "RuleRemoved":
+      case "AutoStartPausedChanged":
+      case "MatchScheduled":
+      case "MatchStarted":
+      case "PlayerGotRidOfCardsToPool":
+      case "PlayerPickedUpRevealedCards":
+      case "RoundScheduled":
+        break;
+    }
+  }
+
+  #addLog(at: number | null, text: string, kind: LogEntry["kind"]): void {
+    const seconds = at === null ? null : Math.max(0, (at - this.#roundStartedAt) / 1000);
+    this.log.push({ id: ++this.#logId, at: seconds, text, kind });
+    if (this.log.length > 400) this.log.splice(0, this.log.length - 400);
+  }
+}
+
+export const session = new Session();
+
+if (import.meta.env.DEV) {
+  // dev-only handle for browser automation and debugging
+  (globalThis as unknown as { __session: Session }).__session = session;
+}

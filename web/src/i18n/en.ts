@@ -212,7 +212,8 @@ export const en = {
     reader: "Card reader: click a rule or drag it here to read it",
     shredder: "SHREDDER",
     shredHint: "Drop a rule card in here to remove the rule (host; the two built-in rules stay)",
-    sticker: "DO NOT IGNORE ERRORS",
+    /** a note on masking tape stuck to the monitor, handwritten: "do NOT count to 13" */
+    sticker: { before: "do", stress: "NOT", after: "count to 13" },
   },
 
   net: {

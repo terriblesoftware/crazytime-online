@@ -2,6 +2,7 @@
 @import "@fontsource/silkscreen/400.css";
 @import "@fontsource/silkscreen/700.css";
 @import "@fontsource/vt323/400.css";
+@import "@fontsource/gochi-hand/400.css";
 
 /* Design tokens (docs/PLAN.md D51: pixel art, purple space). Single dark look by design. */
 :root {
@@ -39,6 +40,8 @@
   /* Tiny5: a crisp pixel font whose digits never look like letters (5 is not S) */
   --font-body: "Tiny5", system-ui, sans-serif;
   --font-term: "VT323", "Courier New", monospace;
+  /* marker handwriting, for notes people stuck on the machines */
+  --font-hand: "Gochi Hand", "Comic Sans MS", cursive;
 
   --step: 3px;
 

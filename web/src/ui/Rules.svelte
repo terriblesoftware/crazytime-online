@@ -247,7 +247,10 @@
     <div class="monitor">
       <span class="handle" aria-hidden="true"></span>
       <div class="bezel">
-        <span class="sticker">{t.rules.sticker}</span>
+        <span class="tape">
+          {t.rules.sticker.before} <u>{t.rules.sticker.stress}</u>
+          {t.rules.sticker.after}
+        </span>
         <div class="funnel"><CrtScreen thenText={selected?.rule.english ?? null} /></div>
         <div class="controls" aria-hidden="true">
           <span class="led"></span>
@@ -626,16 +629,43 @@
       inset 3px 3px 0 #4c4268,
       inset -3px -3px 0 #16111f;
   }
-  .sticker {
+  /* a strip of masking tape with torn ends and a handwritten note */
+  .tape {
     position: absolute;
-    top: 3px;
+    top: -5px;
     left: 50%;
-    transform: translateX(-50%) rotate(-1deg);
-    padding: 0 6px;
-    background: #ddd6c4;
-    color: #2a2233;
-    font: 7px var(--font-pix);
+    transform: translateX(-50%) rotate(-2deg);
+    padding: 1px 16px 0;
+    background: var(--noise), #e4d6ab;
+    background-blend-mode: soft-light, normal;
+    color: #1d1a2c;
+    font: 15px/1.1 var(--font-hand);
     white-space: nowrap;
+    opacity: 0.94;
+    box-shadow: inset 0 -2px 0 rgb(120 100 60 / 25%);
+    /* ragged, torn ends */
+    clip-path: polygon(
+      0 8%,
+      5px 0,
+      calc(100% - 7px) 0,
+      100% 14%,
+      calc(100% - 4px) 30%,
+      calc(100% - 1px) 46%,
+      calc(100% - 5px) 63%,
+      100% 80%,
+      calc(100% - 3px) 100%,
+      4px 100%,
+      0 86%,
+      4px 70%,
+      1px 52%,
+      5px 36%,
+      2px 20%
+    );
+    z-index: 2;
+  }
+  .tape u {
+    text-decoration-thickness: 2px;
+    text-underline-offset: 2px;
   }
   /* the sloped walls of the bezel down to the tube: each side a different shade */
   .funnel {

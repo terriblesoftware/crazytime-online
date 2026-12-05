@@ -1,6 +1,7 @@
 import type { BotDifficulty } from "$protocol/generated/BotDifficulty";
 import type { ClientMessage } from "$protocol/generated/ClientMessage";
 import type { InputPlayerAction } from "$protocol/generated/InputPlayerAction";
+import type { ActionError } from "$protocol/generated/ActionError";
 import type { ServerMessage } from "$protocol/generated/ServerMessage";
 import { formatCount } from "$protocol/counts";
 import { tag } from "$protocol/tagged";
@@ -26,6 +27,8 @@ export interface LogEntry {
   readonly at: number | null;
   readonly text: string;
   readonly kind: "say" | "hit" | "error" | "round";
+  /** for a reported mistake: the server's explanation, shown as a traceback */
+  readonly trace?: { readonly error: ActionError; readonly loser: boolean };
 }
 
 const SETTINGS_KEY = "chaoz.settings";
@@ -242,6 +245,13 @@ export class Session {
           end.type === "PlayerWonMatch" ? t.verdict.wins(name(end.value)) : t.verdict[end.type],
           "round",
         );
+        // every reported mistake stays in the log with its explanation
+        if (end.type === "ErrorReported") {
+          const loser = end.value.errors.at(-1)?.player;
+          for (const error of end.value.errors) {
+            this.#addLog(null, "", "error", { error, loser: error.player === loser });
+          }
+        }
         break;
       }
       case "MatchEnded":
@@ -274,9 +284,9 @@ export class Session {
     }
   }
 
-  #addLog(at: number | null, text: string, kind: LogEntry["kind"]): void {
+  #addLog(at: number | null, text: string, kind: LogEntry["kind"], trace?: LogEntry["trace"]): void {
     const seconds = at === null ? null : Math.max(0, (at - this.#roundStartedAt) / 1000);
-    this.log.push({ id: ++this.#logId, at: seconds, text, kind });
+    this.log.push({ id: ++this.#logId, at: seconds, text, kind, ...(trace ? { trace } : {}) });
     if (this.log.length > 400) this.log.splice(0, this.log.length - 400);
   }
 }

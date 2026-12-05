@@ -34,6 +34,12 @@ pub struct RoundState {
     /// wrong beliefs about who moves next and how, after the latest move. Only bots read this.
     pub misbeliefs: Vec<Misbelief>,
 
+    /// the rules behind the current expectation (most recent first), with the moves that
+    /// triggered them; attached to errors as their traceback
+    pub expectation_causes: Vec<RuleCause>,
+    /// one note per active effect (same order as `active_effects`): which rule, triggered how
+    pub effect_notes: Vec<RuleCause>,
+
     /// cards each player laid out of turn this round; a loser always picks up at least this many
     /// (so dumping cards by spamming wrong moves does not pay)
     pub out_of_turn_cards: HashMap<PlayerId, usize>,
@@ -52,6 +58,8 @@ impl RoundState {
             tempting_hits: Vec::new(),
             misbeliefs: Vec::new(),
             out_of_turn_cards: HashMap::new(),
+            expectation_causes: Vec::new(),
+            effect_notes: Vec::new(),
             action_chain: ActionChain::Moves {
                 previous_moves: Vec::new(),
                 turn_manager: TurnManager {
@@ -283,6 +291,74 @@ pub struct ActionError {
     pub player: PlayerId,
     pub reason: ErrorReason,
     pub occured: DateTime<Utc>,
+    /// what was expected instead, and why (filled in by the game right after judging)
+    pub context: Option<ErrorContext>,
+}
+
+/// Why an action was wrong, like a compiler error with a traceback: the action, what was
+/// expected right before it, and the rules (with what triggered them) that made it so.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct ErrorContext {
+    pub action: PlayerActionType,
+    /// 1-based position of the action in the round
+    pub action_number: usize,
+    pub expected: ExpectedAction,
+    /// the rules behind the expectation, most recent first; empty = plain counting
+    pub causes: Vec<RuleCause>,
+}
+
+/// what the table expected right before the wrong action
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub enum ExpectedAction {
+    /// one of `players` should make one of `moves`
+    Move {
+        players: Vec<PlayerId>,
+        moves: Vec<InputPlayerMove>,
+    },
+    /// `players` still had to hit with `hit_type`
+    Hit {
+        players: Vec<PlayerId>,
+        hit_type: HitType,
+    },
+    /// an earlier mistake was waiting to be reported
+    ReportError,
+}
+
+impl From<Expectation> for ExpectedAction {
+    fn from(expectation: Expectation) -> Self {
+        match expectation {
+            Expectation::Move { players, moves, .. } => ExpectedAction::Move {
+                players,
+                moves: moves.into_iter().map(InputPlayerMove::from).collect(),
+            },
+            Expectation::Hit { players, hit_type } => ExpectedAction::Hit { players, hit_type },
+            Expectation::Report => ExpectedAction::ReportError,
+        }
+    }
+}
+
+/// a rule that shaped an expectation, and what triggered it
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct RuleCause {
+    pub rule_id: usize,
+    pub criteria: String,
+    pub effect: String,
+    pub activated_by: RuleActivation,
+    /// the rule matched together with another one, so neither applied (a double rule)
+    pub cancelled: bool,
+}
+
+/// the move whose card (or call) triggered a rule
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct RuleActivation {
+    pub player: PlayerId,
+    pub action_number: usize,
+    pub card: Option<Card>,
+    pub said: Option<Count>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -380,6 +456,13 @@ impl ActionChain {
         }
     }
 
+    pub fn latest_error_mut(&mut self) -> Option<&mut ActionError> {
+        match self {
+            ActionChain::ReportError { errors, .. } => errors.last_mut(),
+            _ => None,
+        }
+    }
+
     // returns Some if the round terminates, with the list of people who made errors
     pub fn process_action(
         &mut self,
@@ -420,6 +503,7 @@ impl ActionChain {
                                 player: player_id,
                                 reason: ErrorReason::MoveOutOfTurn,
                                 occured: time,
+                                context: None,
                             };
                             bail_error!(self, error);
                             return None;
@@ -436,6 +520,7 @@ impl ActionChain {
                                 player: player_id,
                                 reason: ErrorReason::InvalidMove,
                                 occured: time,
+                                context: None,
                             };
                             bail_error!(self, error);
                             return None;
@@ -452,6 +537,7 @@ impl ActionChain {
                             player: player_id,
                             reason: ErrorReason::MoveOutOfTurn,
                             occured: time,
+                            context: None,
                         };
                         bail_error!(self, error);
                     }
@@ -461,6 +547,7 @@ impl ActionChain {
                             player: player_id,
                             reason: ErrorReason::MoveOutOfTurn,
                             occured: time,
+                            context: None,
                         });
                     }
                 }
@@ -476,6 +563,7 @@ impl ActionChain {
                                 player: player_id,
                                 reason: ErrorReason::InvalidHit,
                                 occured: time,
+                                context: None,
                             };
                             bail_error!(self, error);
                             return None;
@@ -486,6 +574,7 @@ impl ActionChain {
                                 player: player_id,
                                 reason: ErrorReason::InvalidHitType,
                                 occured: time,
+                                context: None,
                             };
                             bail_error!(self, error);
                             return None;
@@ -506,6 +595,7 @@ impl ActionChain {
                             player: player_id,
                             reason: ErrorReason::InvalidHit,
                             occured: time,
+                            context: None,
                         };
                         bail_error!(self, error);
                     }
@@ -515,6 +605,7 @@ impl ActionChain {
                             player: player_id,
                             reason: ErrorReason::InvalidHit,
                             occured: time,
+                            context: None,
                         });
                     }
                 }
@@ -538,6 +629,7 @@ impl ActionChain {
                                 player: player_id,
                                 reason: ErrorReason::MoveOutOfTurn,
                                 occured: time,
+                                context: None,
                             };
                             bail_error!(self, error);
                             return None;
@@ -762,7 +854,7 @@ pub enum InputPlayerAction {
     DeclareWin,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum InputPlayerMove {
     CountAndLayCard(Count),

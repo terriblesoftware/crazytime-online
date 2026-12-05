@@ -103,6 +103,13 @@ impl Description {
     }
 }
 
+/// what a move activated: nothing, one rule, or a double rule (several match, none applies)
+pub enum Activation {
+    None,
+    One(usize, RuleEffect),
+    Double(Vec<usize>),
+}
+
 /// no more criteria or rule effects left to combine into a new rule
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RulePoolExhausted;
@@ -1070,6 +1077,36 @@ impl RuleManager {
             criteria_pool,
             rule_pool,
         }
+    }
+
+    /// which rule (if any) this move activates; two or more matching criteria cancel out
+    pub fn activation(&self, game_ctx: &GameContext) -> Activation {
+        let met: Vec<usize> = self
+            .game_rules
+            .iter()
+            .filter(|(_, (criteria, _))| (criteria.handler)(game_ctx))
+            .map(|(id, _)| *id)
+            .collect();
+        match met.as_slice() {
+            [] => Activation::None,
+            [id] => self
+                .game_rules
+                .get(id)
+                .map_or(Activation::None, |(_, rule)| {
+                    Activation::One(*id, rule.effect.clone())
+                }),
+            _ => Activation::Double(met),
+        }
+    }
+
+    /// the English criteria and effect texts of an active rule
+    pub fn describe(&self, id: &usize) -> Option<(String, String)> {
+        self.game_rules.get(id).map(|(criteria, rule)| {
+            (
+                criteria.description.english.clone(),
+                rule.description.english.clone(),
+            )
+        })
     }
 
     pub fn get_new_active_effect(&self, game_ctx: &GameContext) -> Option<RuleEffect> {

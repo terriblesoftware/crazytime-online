@@ -267,7 +267,10 @@ which always exists (settings, rules and matches live as long as the lobby); bet
 whole lobby sits at the table (ghost seats up to three, reshaping as people come and go); leaving
 mid-round voids the round while ≥3 remain (else the match); rules persist with a host RESET RULES;
 the Lobby tab holds players (with their hands), bots and their difficulty, your name and hand skin
-(6 skin tones × 6 sleeves; bots always have robot hands), and the invite (code, link, QR); typing `d3` means d:30 (13 = 01:30, 130 = 13:00) · D75 bot moves come from beliefs: an overlooked new rule, an unnoticed double rule,
+(6 skin tones × 6 sleeves; bots always have robot hands), and the invite (code, link, QR);
+D79: every judged mistake carries a traceback from the server (the action and its move number,
+what was expected, and the rules behind that expectation with the card that triggered each, plus
+double rules that cancelled out); the verdict shows it straight away and the Log tab keeps it; typing `d3` means d:30 (13 = 01:30, 130 = 13:00) · D75 bot moves come from beliefs: an overlooked new rule, an unnoticed double rule,
 a misread card (6/9, 3/8, 1/7, look-alike clocks), rarely a mixed-up rule; the only free slip is
 counting past the wrap (13:00, 00:30); no random wrong times; slower reports, never of one's own
 mistake · D74 hand sprites from inspiration/hand.png + upside_down_hand.png; palm side paler.

@@ -3,13 +3,15 @@
   import type { RoundTerminationType } from "$protocol/generated/RoundTerminationType";
   import { tag } from "$protocol/tagged";
   import { t } from "$i18n/en";
+  import ErrorTrace from "$ui/ErrorTrace.svelte";
 
   let {
     end,
     name,
     children,
   }: { end: RoundTerminationType; name: (id: number) => string; children?: Snippet } = $props();
-  let expanded = $state(false);
+  // the explanation is the interesting part: show it straight away
+  let expanded = $state(true);
 
   const view = $derived.by(() => {
     const e = tag(end);
@@ -26,10 +28,7 @@
         return {
           title: t.verdict.ErrorReported,
           text: `${loser === undefined ? "" : takes([loser])} ${r.reported(name(e.value.reporter))}`,
-          errors: e.value.errors.map((error) => ({
-            text: `${name(error.player)} ${t.verdict.errorReasons[error.reason]}`,
-            loser: error.player === loser,
-          })),
+          errors: e.value.errors.map((error) => ({ error, loser: error.player === loser })),
         };
       }
       case "HitPileLast":
@@ -66,13 +65,11 @@
   {#if view.errors.length > 0}
     <button onclick={() => (expanded = !expanded)}>{expanded ? t.game.hideErrors : t.game.seeErrors}</button>
     {#if expanded}
-      <ol>
-        {#each view.errors as error, i (i)}
-          <li class:loser={error.loser}>
-            {error.text}{#if error.loser}&nbsp;{t.verdict.loses}{/if}
-          </li>
+      <div class="traces">
+        {#each view.errors as item, i (i)}
+          <ErrorTrace error={item.error} {name} loser={item.loser} />
         {/each}
-      </ol>
+      </div>
     {/if}
   {/if}
   {#if children}<div class="footer">{@render children()}</div>{/if}
@@ -111,15 +108,11 @@
     font: 1.6cqmin var(--font-pix);
     color: var(--accent);
   }
-  ol {
-    margin: 0;
-    padding-left: 2.8cqmin;
-    font-size: 2cqmin;
+  .traces {
     display: grid;
-    gap: 0.4cqmin;
-  }
-  .loser {
-    color: #ff8a80;
+    gap: 6px;
+    max-height: 46cqmin;
+    overflow: auto;
   }
   .footer {
     display: flex;

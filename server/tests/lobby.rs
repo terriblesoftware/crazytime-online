@@ -529,3 +529,43 @@ fn the_host_can_change_a_bots_difficulty() {
         ServerMessage::Error(ErrorMessage::UnknownPlayer)
     )));
 }
+
+#[test]
+fn reported_errors_explain_what_was_expected() {
+    use crazytime_server::game::round::InputPlayerMove;
+    let mut sim = three_players();
+    start_round(&mut sim);
+    let first = starter(&sim);
+    let (wrong, reporter) = if sim.id("bea") == first {
+        ("cid", "host")
+    } else {
+        (
+            "bea",
+            if sim.id("cid") == first {
+                "host"
+            } else {
+                "cid"
+            },
+        )
+    };
+    sim.act(wrong, InputPlayerAction::Move(InputPlayerMove::LayCard));
+    sim.now += chrono::Duration::milliseconds(2500);
+    sim.act(reporter, InputPlayerAction::ReportError);
+    let errors = sim
+        .log("host")
+        .iter()
+        .find_map(|m| match m {
+            ServerMessage::RoundEnded(end @ RoundTerminationType::ErrorReported { .. }) => {
+                Some(serde_json::to_value(end).unwrap())
+            }
+            _ => None,
+        })
+        .expect("the error was reported");
+    let context = &errors["ErrorReported"]["errors"][0]["context"];
+    assert_eq!(context["action_number"], 1);
+    assert_eq!(
+        context["expected"]["Move"]["players"],
+        serde_json::json!([first])
+    );
+    assert!(context["causes"].as_array().is_some_and(Vec::is_empty));
+}

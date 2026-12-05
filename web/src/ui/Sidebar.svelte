@@ -1,9 +1,10 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { session } from "$app/session.svelte";
-  import { isHost, type LobbyModel } from "$model/model";
+  import { isHost, playerName, type LobbyModel } from "$model/model";
   import type { LobbySettings } from "$protocol/generated/LobbySettings";
   import { t } from "$i18n/en";
+  import ErrorTrace from "$ui/ErrorTrace.svelte";
   import LobbyPanel from "$ui/LobbyPanel.svelte";
   import NameDialog from "$ui/NameDialog.svelte";
 
@@ -166,10 +167,20 @@
       <h3 class="label">{t.sidebar.actions}</h3>
       <ol class="log">
         {#each session.log as entry (entry.id)}
-          <li class={entry.kind}>
-            <span class="at">{entry.at === null ? "" : `${entry.at.toFixed(1)}s`}</span>
-            <span>{entry.text}</span>
-          </li>
+          {#if entry.trace}
+            <li class="trace">
+              <ErrorTrace
+                error={entry.trace.error}
+                name={(id: number) => playerName(lobby, id)}
+                loser={entry.trace.loser}
+              />
+            </li>
+          {:else}
+            <li class={entry.kind}>
+              <span class="at">{entry.at === null ? "" : `${entry.at.toFixed(1)}s`}</span>
+              <span>{entry.text}</span>
+            </li>
+          {/if}
         {/each}
       </ol>
     {:else if tab === "lobby"}
@@ -493,6 +504,10 @@
     display: grid;
     gap: 2px;
     font: 19px/1.1 var(--font-term);
+  }
+  .log li.trace {
+    display: block;
+    padding: 4px 0;
   }
   .log li {
     display: grid;

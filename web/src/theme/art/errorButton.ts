@@ -39,7 +39,8 @@ const GLYPHS: Readonly<Record<string, readonly string[]>> = {
 };
 
 const CX = 27;
-const CY = 23;
+/** a little below the middle: seen in 3D, the raised cap then looks centred above the label */
+const CY = 25.5;
 const RING_RX = 19;
 const RING_RY = 15.5;
 const HOLE_RX = 14.5;

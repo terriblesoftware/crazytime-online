@@ -3,6 +3,7 @@
   import { checkLobbyCode } from "$lib/lobbyCode";
   import { t } from "$i18n/en";
   import SpaceBackdrop from "$ui/SpaceBackdrop.svelte";
+  import { LOGO_URL } from "$theme/art/brand";
 
   let code = $state("");
   let hint = $state("");
@@ -27,55 +28,57 @@
 
 <section class="start">
   <SpaceBackdrop />
-  <form class="box pix" onsubmit={join} novalidate>
-    <h1 class="wordmark">CHAOZ<br />TIME<small>{t.tagline}</small></h1>
-    <div class="row">
-      <input
-        class="field code"
-        class:bad={hint !== ""}
-        bind:value={code}
-        oninput={() => {
-          code = code.toUpperCase();
-          hint = "";
-        }}
-        maxlength="6"
-        placeholder={t.start.codePlaceholder}
-        autocomplete="off"
-        spellcheck="false"
-        aria-label="Lobby code"
-      />
-      <button class="pbtn primary" type="submit" disabled={connecting}>{t.start.join}</button>
-    </div>
-    <button class="pbtn" type="button" disabled={connecting} onclick={() => session.host()}>
-      {t.start.host}
-    </button>
-    <p class="hint" role="status">
-      {#if hint}{hint}{:else if leftReason}{t.start.left[
-          leftReason
-        ]}{:else if session.status.kind === "reconnecting"}{t.start.unreachable(
-          session.settings.endpoint,
-        )}{/if}
-    </p>
-    <div class="server">
-      {#if editingServer}
-        <input class="field small" bind:value={server} aria-label={t.settings.server} spellcheck="false" />
-        <button
-          class="pbtn small"
-          type="button"
-          onclick={() => {
-            session.saveSettings({ endpoint: server.trim() });
-            editingServer = false;
+  <div class="column">
+    <h1 class="logo"><img src={LOGO_URL} alt={t.title} /><small>{t.tagline}</small></h1>
+    <form class="box pix" onsubmit={join} novalidate>
+      <div class="row">
+        <input
+          class="field code"
+          class:bad={hint !== ""}
+          bind:value={code}
+          oninput={() => {
+            code = code.toUpperCase();
+            hint = "";
           }}
-        >
-          {t.settings.apply}
-        </button>
-      {:else}
-        <button class="link" type="button" onclick={() => (editingServer = true)}>
-          {t.start.server}: {session.settings.endpoint}
-        </button>
-      {/if}
-    </div>
-  </form>
+          maxlength="6"
+          placeholder={t.start.codePlaceholder}
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="Lobby code"
+        />
+        <button class="pbtn primary" type="submit" disabled={connecting}>{t.start.join}</button>
+      </div>
+      <button class="pbtn" type="button" disabled={connecting} onclick={() => session.host()}>
+        {t.start.host}
+      </button>
+      <p class="hint" role="status">
+        {#if hint}{hint}{:else if leftReason}{t.start.left[
+            leftReason
+          ]}{:else if session.status.kind === "reconnecting"}{t.start.unreachable(
+            session.settings.endpoint,
+          )}{/if}
+      </p>
+      <div class="server">
+        {#if editingServer}
+          <input class="field small" bind:value={server} aria-label={t.settings.server} spellcheck="false" />
+          <button
+            class="pbtn small"
+            type="button"
+            onclick={() => {
+              session.saveSettings({ endpoint: server.trim() });
+              editingServer = false;
+            }}
+          >
+            {t.settings.apply}
+          </button>
+        {:else}
+          <button class="link" type="button" onclick={() => (editingServer = true)}>
+            {t.start.server}: {session.settings.endpoint}
+          </button>
+        {/if}
+      </div>
+    </form>
+  </div>
 </section>
 
 <style>
@@ -100,21 +103,35 @@
       opacity: 0;
     }
   }
-  .wordmark {
-    margin: 0 0 14px;
-    font: 700 clamp(40px, 7vw, 60px) / 0.95 var(--font-pix);
-    text-align: center;
-    color: var(--gold);
-    text-shadow:
-      3px 3px 0 var(--gold-deep),
-      6px 6px 0 rgb(0 0 0 / 40%);
+  .column {
+    position: relative;
+    display: grid;
+    gap: 18px;
+    justify-items: center;
   }
-  .wordmark small {
+  .logo {
+    margin: 0;
+    display: grid;
+    justify-items: center;
+    animation: drop 600ms steps(6) backwards;
+  }
+  .logo img {
     display: block;
-    margin-top: 12px;
+    width: min(520px, 86vw);
+    height: auto;
+    filter: drop-shadow(0 6px 0 rgb(0 0 0 / 45%));
+  }
+  .logo small {
+    margin-top: 4px;
     font: 400 10px var(--font-pix);
     color: var(--muted);
-    text-shadow: none;
+    letter-spacing: 0.1em;
+  }
+  @keyframes drop {
+    from {
+      transform: translateY(-30px);
+      opacity: 0;
+    }
   }
   .row {
     display: grid;

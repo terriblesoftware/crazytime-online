@@ -419,6 +419,31 @@ fn laying_is_limited_to_one_card_per_second() {
 }
 
 #[test]
+fn hitting_is_limited_to_once_per_second() {
+    use crazytime_server::game::round::{HitType, PlayerActionType};
+    let hits = |log: &[ServerMessage]| {
+        log.iter()
+            .filter(|m| {
+                matches!(m, ServerMessage::ActionPerformed(a) if matches!(a.r#type, PlayerActionType::Hit(_)))
+            })
+            .count()
+    };
+    let mut sim = three_players();
+    start_round(&mut sim);
+    sim.act("bea", InputPlayerAction::Hit(HitType::Single));
+    sim.act("bea", InputPlayerAction::Hit(HitType::Single));
+    assert_eq!(
+        hits(sim.log("host")),
+        1,
+        "a second hit within a second is refused"
+    );
+    assert!(has(sim.log("bea"), |m| matches!(
+        m,
+        ServerMessage::Error(ErrorMessage::HittingTooFast)
+    )));
+}
+
+#[test]
 fn dumping_cards_out_of_turn_gets_them_all_back() {
     use crazytime_server::game::round::InputPlayerMove;
     let mut sim = three_players();

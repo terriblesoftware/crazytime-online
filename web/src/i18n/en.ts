@@ -251,6 +251,7 @@ export const en = {
     CannotKickSelf: "You cannot kick yourself.",
     DevBotsDisabled: "Bots are off on this server (start it with CRAZYTIME_DEV_BOTS=1).",
     LayingTooFast: "One card at a time: wait a moment before laying again.",
+    HittingTooFast: "One hit at a time: wait a moment before hitting again.",
     InvalidSkin: "That hand skin isn't available.",
   },
 } as const;

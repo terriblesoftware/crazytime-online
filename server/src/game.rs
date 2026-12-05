@@ -224,12 +224,16 @@ impl LobbySettings {
 
 /// a player may lay at most one card per this interval (stops spam and accidental double lays)
 pub const MIN_LAY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
+/// a player may hit at most once per this interval (stops accidental double hits)
+pub const MIN_HIT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
 
 #[derive(Debug)]
 pub struct GameState {
     pub settings: ActiveGameSettings,
     /// when each player last laid a card (across rounds), for `MIN_LAY_INTERVAL`
     pub last_lay: HashMap<PlayerId, DateTime<Utc>>,
+    /// when each player last hit (across rounds), for `MIN_HIT_INTERVAL`
+    pub last_hit: HashMap<PlayerId, DateTime<Utc>>,
     pub current_match: Option<MatchState>,
     pub last_match_winner: Option<PlayerId>,
     pub matches_played: usize,
@@ -245,6 +249,7 @@ impl GameState {
         Self {
             settings: ActiveGameSettings::from(settings),
             last_lay: HashMap::new(),
+            last_hit: HashMap::new(),
             current_match: None,
             last_match_winner: None,
             matches_played: 0,
@@ -484,6 +489,14 @@ impl GameState {
             );
             return;
         }
+        let hits = matches!(action, InputPlayerAction::Hit(_));
+        if hits && self.hit_cooldown(&player_id, ctx.now) > std::time::Duration::ZERO {
+            ctx.out.send_to_player(
+                &player_id,
+                ServerMessage::Error(ErrorMessage::HittingTooFast),
+            );
+            return;
+        }
         let Some(current_match) = self.current_match.as_mut() else {
             ctx.out
                 .send_to_player(&player_id, ServerMessage::Error(ErrorMessage::NotInMatch));
@@ -533,7 +546,10 @@ impl GameState {
                     }
                 })
             }
-            InputPlayerAction::Hit(hit_type) => PlayerActionType::Hit(hit_type),
+            InputPlayerAction::Hit(hit_type) => {
+                self.last_hit.insert(player_id, time);
+                PlayerActionType::Hit(hit_type)
+            }
             InputPlayerAction::ReportError => PlayerActionType::ReportError,
             InputPlayerAction::DeclareWin => PlayerActionType::DeclareWin,
         };
@@ -866,6 +882,14 @@ impl GameState {
         self.last_lay
             .get(player)
             .and_then(|last| (*last + MIN_LAY_INTERVAL - now).to_std().ok())
+            .unwrap_or_default()
+    }
+
+    /// how long `player` still has to wait before hitting again (zero when allowed)
+    pub fn hit_cooldown(&self, player: &PlayerId, now: DateTime<Utc>) -> std::time::Duration {
+        self.last_hit
+            .get(player)
+            .and_then(|last| (*last + MIN_HIT_INTERVAL - now).to_std().ok())
             .unwrap_or_default()
     }
 

@@ -154,6 +154,8 @@ pub enum ErrorMessage {
     DevBotsDisabled,
     /// a card was laid less than `game::MIN_LAY_INTERVAL` after the player's previous one
     LayingTooFast,
+    /// a hit came less than `game::MIN_HIT_INTERVAL` after the player's previous one
+    HittingTooFast,
     /// that hand skin does not exist, or is reserved (robot hands are for bots)
     InvalidSkin,
 }

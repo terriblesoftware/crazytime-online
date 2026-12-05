@@ -288,7 +288,9 @@ double rules that cancelled out); the verdict shows it straight away and the Log
 a misread card (6/9, 3/8, 1/7, look-alike clocks), rarely a mixed-up rule; the only free slip is
 counting past the wrap (13:00, 00:30); no random wrong times; slower reports, never of one's own
 mistake · D80 (user idea, 2026-12-05) the rules column is a machine wall with a card reader + CRT,
-dispenser and shredder (replaces the hover peek and the ADD RULE tile) · D81 performance switches
+dispenser and shredder (replaces the hover peek and the ADD RULE tile) · D82 (user decision,
+2026-12-05) like laying, hitting is limited to once per second per player (HittingTooFast, no
+penalty), so a double hit cannot happen by accident; switching hand type counts as a hit · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion) · D74 hand sprites from inspiration/hand.png + upside_down_hand.png; palm side paler.
 
 ## Appendix B — Sources

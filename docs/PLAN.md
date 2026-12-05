@@ -70,7 +70,7 @@ the blank metal beside it, with an "Are you sure?" note popping out above them; 
 pulled into the wall jerkily (nothing comes out: the shredder is inside the wall), then the rule is
 removed (`$input/shredder`). Then a cooling grille. ADD RULE pushes a card back out of the
 dispenser's slit. New rule (`RuleAdded`): centre reveal of both cards with flip, skippable by
-click/key, then the criteria card flies into the card reader (a new rule is put in the reader).
+click/key, then the criteria card flies into its rack slot (the reader is left as it was).
 
 ### Game square
 - **Table** (D22): regular N-gon (3→hexagon, 4→octagon, ≥5 one edge per seat), metal rail + gem rivets;

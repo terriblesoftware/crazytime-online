@@ -32,16 +32,14 @@ await page.waitForTimeout(450);
 await wall.screenshot({ path: `${out}/2-dispensing.png` });
 await page.waitForFunction((n) => globalThis.__session.model.lobby.game.rules.length === n + 1, before, { timeout: 5000 }).catch(() => fail("dispense did not add a rule"));
 await page.waitForTimeout(1800);
-await page.mouse.click(800, 450); // dismiss the reveal: its card flies into the reader
+await page.mouse.click(800, 450); // dismiss the reveal: its card flies into the rack
 await page.waitForTimeout(200);
 await page.screenshot({ path: `${out}/2b-flying.png`, clip: { x: 0, y: 0, width: 800, height: 900 } });
 await page.waitForTimeout(1000);
 const newest = await page.evaluate(() => String(globalThis.__session.model.lobby.game.rules.at(-1).id));
-if ((await page.locator(".reader [data-rule]").getAttribute("data-rule").catch(() => null)) !== newest) fail("a new rule should land in the reader");
-await wall.screenshot({ path: `${out}/2c-new-in-reader.png` });
-const rackBox = await page.locator(".rack").boundingBox();
-await page.mouse.click(rackBox.x + rackBox.width - 6, rackBox.y + rackBox.height - 6);
-await page.waitForTimeout(900);
+if ((await page.locator(".reader [data-rule]").count()) !== 0) fail("a new rule should not go into the reader");
+if ((await page.locator(`.rack [data-rule="${newest}"]`).count()) !== 1) fail("a new rule should land in the rack");
+await wall.screenshot({ path: `${out}/2c-new-in-rack.png` });
 
 // hovering does nothing; clicking puts the card in the reader and empties its rack spot
 await page.locator(".rack [data-rule]").last().hover();

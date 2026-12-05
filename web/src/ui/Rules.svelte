@@ -36,18 +36,6 @@
   /** the lifted card's size, taken from the card that was picked up */
   let dragWidth = $state(0);
 
-  // a rule added while you are here lands in the reader; the rules already there on arrival do not
-  let known: Set<number> | null = null;
-  $effect(() => {
-    const ids = rules.map((r) => r.id);
-    if (known) {
-      const fresh = ids.filter((id) => !known?.has(id));
-      const newest = fresh.at(-1);
-      if (newest !== undefined) selectedId = newest;
-    }
-    known = new Set(ids);
-  });
-
   const selected = $derived(rules.find((r) => r.id === selectedId) ?? null);
   const dragged = $derived.by(() => {
     const d = drag;

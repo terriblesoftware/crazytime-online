@@ -5,7 +5,7 @@
 //! told `ConnectedElsewhere`. Events from connections that are no longer current are ignored, which
 //! removes the reconnect races entirely.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, hash_map::Entry};
 
 use tokio::{
     select,
@@ -114,13 +114,15 @@ pub async fn lobby_coordinator_task(
                         let reply_error = |error| { tx.send(ServerMessage::Error(error)).ok(); };
                         match route(message) {
                             Route::Join(code) => {
-                                if session_lobby.contains_key(&session_id) {
-                                    reply_error(ErrorMessage::AlreadyInLobby);
-                                } else if lobby_senders.contains_key(&code) {
-                                    send_to_lobby(&lobby_senders, &code, LobbyEvent::SessionConnected { session_id, connection_tx: tx.clone() });
-                                    session_lobby.insert(session_id, code);
-                                } else {
-                                    reply_error(ErrorMessage::LobbyDoesNotExist);
+                                match session_lobby.entry(session_id) {
+                                    Entry::Occupied(_) => reply_error(ErrorMessage::AlreadyInLobby),
+                                    Entry::Vacant(slot) => match lobby_senders.get(&code) {
+                                        Some(sender) => {
+                                            sender.send(LobbyEvent::SessionConnected { session_id, connection_tx: tx.clone() }).ok();
+                                            slot.insert(code);
+                                        }
+                                        None => reply_error(ErrorMessage::LobbyDoesNotExist),
+                                    },
                                 }
                             }
                             Route::Host => {

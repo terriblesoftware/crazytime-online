@@ -1,0 +1,363 @@
+mod sim;
+
+use crazytime_server::{
+    ErrorMessage, ServerMessage,
+    bots::BotPolicy,
+    game::{
+        LobbySettings,
+        r#match::MatchTerminationType,
+        round::{InputPlayerAction, RoundTerminationType},
+    },
+    lobby::{HostMessage, LeftLobbyReason, LobbyMessage, LobbyStatus},
+    timers::TimerKey,
+};
+use sim::Sim;
+use std::time::Duration;
+
+fn has(log: &[ServerMessage], predicate: impl Fn(&ServerMessage) -> bool) -> bool {
+    log.iter().any(predicate)
+}
+
+fn three_players() -> Sim {
+    let mut sim = Sim::new(1);
+    sim.join("bea");
+    sim.join("cid");
+    sim
+}
+
+fn manual_settings() -> LobbySettings {
+    LobbySettings {
+        auto_start_round: None,
+        auto_start_match: None,
+        ..LobbySettings::default()
+    }
+}
+
+fn start_round(sim: &mut Sim) {
+    sim.host(HostMessage::SetSettings(manual_settings()));
+    sim.host(HostMessage::StartGame);
+    sim.host(HostMessage::StartMatch);
+    sim.host(HostMessage::StartRound);
+}
+
+#[test]
+fn players_get_default_names_and_can_rename() {
+    let mut sim = three_players();
+    let snapshot = sim.log("cid").iter().find_map(|m| match m {
+        ServerMessage::ConnectedToLobby(info) => Some(serde_json::to_value(info).unwrap()),
+        _ => None,
+    });
+    let names: Vec<String> = snapshot.unwrap()["players"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(names, ["Player #1", "Player #2", "Player #3"]);
+
+    sim.send("bea", LobbyMessage::SetName("  Bea  ".into()));
+    assert!(has(
+        sim.log("host"),
+        |m| matches!(m, ServerMessage::PlayerRenamed { name, .. } if name == "Bea")
+    ));
+    sim.send("cid", LobbyMessage::SetName("bea".into()));
+    assert!(has(sim.log("cid"), |m| matches!(
+        m,
+        ServerMessage::Error(ErrorMessage::NameTaken)
+    )));
+    sim.send("cid", LobbyMessage::SetName("x".repeat(21)));
+    assert!(has(sim.log("cid"), |m| matches!(
+        m,
+        ServerMessage::Error(ErrorMessage::InvalidName)
+    )));
+    sim.send("cid", LobbyMessage::SetName("   ".into()));
+    assert_eq!(
+        sim.log("cid")
+            .iter()
+            .filter(|m| matches!(m, ServerMessage::Error(ErrorMessage::InvalidName)))
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn longest_staying_player_becomes_host() {
+    let mut sim = three_players();
+    let bea = sim.id("bea");
+    sim.send("host", LobbyMessage::LeaveLobby);
+    assert!(has(sim.log("host"), |m| matches!(
+        m,
+        ServerMessage::LeftLobby(LeftLobbyReason::Left)
+    )));
+    assert!(has(
+        sim.log("cid"),
+        |m| matches!(m, ServerMessage::HostChanged(id) if *id == bea)
+    ));
+    assert_eq!(sim.lobby.host(), bea);
+}
+
+#[test]
+fn last_human_leaving_closes_the_lobby() {
+    let mut sim = Sim::new(2);
+    sim.host(HostMessage::AddBot);
+    sim.send("host", LobbyMessage::LeaveLobby);
+    assert_eq!(sim.status, LobbyStatus::Closed);
+    assert!(has(sim.log("host"), |m| matches!(
+        m,
+        ServerMessage::LeftLobby(_)
+    )));
+}
+
+#[test]
+fn host_only_messages_are_rejected_for_others() {
+    let mut sim = three_players();
+    sim.send("bea", LobbyMessage::Host(HostMessage::StartGame));
+    assert!(has(sim.log("bea"), |m| matches!(
+        m,
+        ServerMessage::Error(ErrorMessage::InsufficientPermissions)
+    )));
+    assert!(sim.lobby.game().is_none());
+}
+
+#[test]
+fn kick_removes_the_player() {
+    let mut sim = three_players();
+    let bea = sim.id("bea");
+    sim.host(HostMessage::KickPlayer(bea));
+    assert!(has(sim.log("bea"), |m| matches!(
+        m,
+        ServerMessage::LeftLobby(LeftLobbyReason::KickedByHost)
+    )));
+    assert!(has(
+        sim.log("cid"),
+        |m| matches!(m, ServerMessage::PlayerLeft { player_id, .. } if *player_id == bea)
+    ));
+    let host = sim.id("host");
+    sim.host(HostMessage::KickPlayer(host));
+    assert!(has(sim.log("host"), |m| matches!(
+        m,
+        ServerMessage::Error(ErrorMessage::CannotKickSelf)
+    )));
+}
+
+#[test]
+fn lobby_full_rejects_joiners() {
+    let mut sim = three_players();
+    sim.host(HostMessage::SetSettings(LobbySettings {
+        max_players: 3,
+        ..LobbySettings::default()
+    }));
+    sim.join("dan");
+    assert!(has(sim.log("dan"), |m| matches!(
+        m,
+        ServerMessage::Error(ErrorMessage::LobbyFull)
+    )));
+}
+
+#[test]
+fn invalid_settings_are_rejected() {
+    let mut sim = Sim::new(3);
+    sim.host(HostMessage::SetSettings(LobbySettings {
+        action_timeout_rate: Duration::from_millis(10),
+        ..LobbySettings::default()
+    }));
+    assert!(has(sim.log("host"), |m| matches!(
+        m,
+        ServerMessage::Error(ErrorMessage::InvalidSettings(_))
+    )));
+}
+
+#[test]
+fn disconnected_players_keep_their_seat_for_the_grace_period() {
+    let mut sim = three_players();
+    let bea = sim.id("bea");
+    sim.disconnect("bea");
+    assert!(has(
+        sim.log("host"),
+        |m| matches!(m, ServerMessage::PlayerOffline(id) if *id == bea)
+    ));
+    sim.reconnect("bea");
+    assert!(has(
+        sim.log("host"),
+        |m| matches!(m, ServerMessage::PlayerBackOnline(id) if *id == bea)
+    ));
+    assert!(!sim.has_timer(TimerKey::Disconnect(sim.clients["bea"].session)));
+
+    sim.disconnect("cid");
+    let cid_session = sim.clients["cid"].session;
+    assert!(sim.fire(TimerKey::Disconnect(cid_session)));
+    assert!(has(sim.log("host"), |m| matches!(
+        m,
+        ServerMessage::PlayerLeft {
+            reason: LeftLobbyReason::Disconnected,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn timeout_makes_the_expected_player_lose() {
+    let mut sim = three_players();
+    start_round(&mut sim);
+    assert!(sim.fire(TimerKey::ActionTimeout));
+    let ended = sim.log("host").iter().find_map(|m| match m {
+        ServerMessage::RoundEnded(RoundTerminationType::Timeout(losers)) => Some(losers.clone()),
+        _ => None,
+    });
+    assert_eq!(ended.map(|l| l.len()), Some(1));
+}
+
+#[test]
+fn unreported_error_times_out_for_everyone() {
+    let mut sim = three_players();
+    start_round(&mut sim);
+    // a hit when nobody should hit is an error
+    sim.act(
+        "bea",
+        InputPlayerAction::Hit(crazytime_server::game::round::HitType::Single),
+    );
+    assert!(sim.fire(TimerKey::ActionTimeout));
+    let losers = sim.log("host").iter().find_map(|m| match m {
+        ServerMessage::RoundEnded(RoundTerminationType::Timeout(losers)) => Some(losers.len()),
+        _ => None,
+    });
+    assert_eq!(losers, Some(3));
+}
+
+#[test]
+fn reporting_without_an_error_loses() {
+    let mut sim = three_players();
+    start_round(&mut sim);
+    let cid = sim.id("cid");
+    sim.act("cid", InputPlayerAction::ReportError);
+    assert!(has(
+        sim.log("host"),
+        |m| matches!(m, ServerMessage::RoundEnded(RoundTerminationType::FaultyErrorReport(id)) if *id == cid)
+    ));
+}
+
+#[test]
+fn leaving_mid_round_voids_it_and_cancels_below_three() {
+    let mut sim = three_players();
+    start_round(&mut sim);
+    let bea = sim.id("bea");
+    sim.send("bea", LobbyMessage::LeaveLobby);
+    assert!(has(
+        sim.log("host"),
+        |m| matches!(m, ServerMessage::RoundEnded(RoundTerminationType::Voided { player_left }) if *player_left == bea)
+    ));
+    assert!(has(sim.log("host"), |m| matches!(
+        m,
+        ServerMessage::MatchEnded(MatchTerminationType::MatchCancelled)
+    )));
+}
+
+#[test]
+fn pause_holds_the_next_round() {
+    let mut sim = three_players();
+    sim.host(HostMessage::SetSettings(LobbySettings {
+        auto_start_round: Some(Duration::from_secs(3)),
+        auto_start_match: None,
+        ..LobbySettings::default()
+    }));
+    sim.host(HostMessage::StartGame);
+    sim.host(HostMessage::StartMatch);
+    assert!(has(sim.log("bea"), |m| matches!(
+        m,
+        ServerMessage::RoundScheduled { .. }
+    )));
+    sim.host(HostMessage::SetAutoStartPaused(true));
+    assert!(has(sim.log("bea"), |m| matches!(
+        m,
+        ServerMessage::AutoStartPausedChanged(true)
+    )));
+    assert!(!sim.has_timer(TimerKey::AutoStartRound));
+    sim.clear_logs();
+    sim.host(HostMessage::SetAutoStartPaused(false));
+    assert!(has(sim.log("bea"), |m| matches!(
+        m,
+        ServerMessage::RoundScheduled { .. }
+    )));
+    assert!(sim.fire(TimerKey::AutoStartRound));
+    assert!(has(sim.log("bea"), |m| matches!(
+        m,
+        ServerMessage::RoundStarted(_)
+    )));
+}
+
+#[test]
+fn reconnect_gets_a_fresh_snapshot() {
+    let mut sim = three_players();
+    start_round(&mut sim);
+    sim.clear_logs();
+    sim.disconnect("cid");
+    sim.reconnect("cid");
+    let snapshot = sim.log("cid").iter().find_map(|m| match m {
+        ServerMessage::ConnectedToLobby(info) => Some(serde_json::to_value(info).unwrap()),
+        _ => None,
+    });
+    let snapshot = snapshot.expect("snapshot after reconnect");
+    assert!(snapshot["current_game"]["current_match"]["current_round"].is_object());
+}
+
+/// Bots (and an autopilot host) play matches back to back with automatic starts. Every event checks
+/// card conservation; the run must finish every match without stalling.
+fn soak(seed: u64, matches: usize, players: usize, all_rules: bool) {
+    let mut sim = Sim::new(seed);
+    for _ in 1..players {
+        sim.host(HostMessage::AddBot);
+    }
+    let host = sim.id("host");
+    sim.lobby.set_autopilot(host, Some(BotPolicy::DEV));
+    sim.host(HostMessage::SetSettings(LobbySettings {
+        auto_start_round: Some(Duration::from_secs(1)),
+        auto_start_match: Some(Duration::from_secs(2)),
+        ..LobbySettings::default()
+    }));
+    sim.host(HostMessage::StartGame);
+    if all_rules {
+        for _ in 0..30 {
+            sim.host(HostMessage::AddNewRule);
+        }
+    }
+    sim.host(HostMessage::StartMatch);
+    let finished = sim.run_until(3_000_000, |sim| {
+        sim.lobby
+            .game()
+            .is_some_and(|game| game.matches_played >= matches)
+    });
+    let game = sim.lobby.game().unwrap();
+    eprintln!(
+        "seed {seed}: {} matches, {} events, {} rules, sim time {}",
+        game.matches_played,
+        sim.events,
+        game.rule_manager.active_rules_info().len(),
+        sim.now
+    );
+    assert!(
+        finished,
+        "seed {seed}: only {} of {matches} matches finished after {} events",
+        sim.lobby.game().map_or(0, |g| g.matches_played),
+        sim.events
+    );
+}
+
+#[test]
+fn soak_100_matches_with_bots() {
+    for seed in 0..5 {
+        soak(seed, 20, 6, false);
+    }
+}
+
+#[test]
+fn soak_with_every_rule_active() {
+    for seed in 10..13 {
+        soak(seed, 5, 5, true);
+    }
+}
+
+#[test]
+fn soak_small_and_large_tables() {
+    soak(20, 5, 3, false);
+    soak(21, 5, 9, false);
+}

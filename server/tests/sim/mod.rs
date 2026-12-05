@@ -1,0 +1,225 @@
+//! Deterministic discrete-event simulator for a single lobby.
+//!
+//! Time only moves when the next timer fires, so whole matches run in milliseconds and every run
+//! with the same seed is identical. After every event the card-conservation invariant is checked.
+
+#![allow(dead_code)]
+
+use chrono::{DateTime, TimeZone, Utc};
+use crazytime_server::{
+    ServerMessage, SessionId,
+    card::TOTAL_CARDS,
+    game::{GameMessage, round::InputPlayerAction},
+    lobby::{HostMessage, Lobby, LobbyConfig, LobbyEvent, LobbyMessage, LobbyStatus, PlayerId},
+    timers::{TimerCommand, TimerKey},
+};
+use std::collections::HashMap;
+use tokio::sync::mpsc::{self, UnboundedReceiver};
+
+pub struct Client {
+    pub session: SessionId,
+    rx: UnboundedReceiver<ServerMessage>,
+    pub log: Vec<ServerMessage>,
+}
+
+pub struct Sim {
+    pub lobby: Lobby,
+    pub now: DateTime<Utc>,
+    pending: Vec<(DateTime<Utc>, u64, TimerKey, u64)>,
+    seq: u64,
+    pub clients: HashMap<&'static str, Client>,
+    pub status: LobbyStatus,
+    pub events: u64,
+}
+
+impl Sim {
+    /// a lobby whose host (client "host") is connected
+    pub fn new(seed: u64) -> Self {
+        let host = SessionId::from_bytes([seed as u8; 32]);
+        let lobby = Lobby::new(
+            "TESTAB".parse_code(),
+            host,
+            LobbyConfig {
+                dev_bots: true,
+                seed: Some(seed),
+            },
+        );
+        let mut sim = Self {
+            lobby,
+            now: Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap(),
+            pending: Vec::new(),
+            seq: 0,
+            clients: HashMap::new(),
+            status: LobbyStatus::Open,
+            events: 0,
+        };
+        sim.connect_session("host", host);
+        sim
+    }
+
+    fn connect_session(&mut self, name: &'static str, session: SessionId) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        self.clients.insert(
+            name,
+            Client {
+                session,
+                rx,
+                log: Vec::new(),
+            },
+        );
+        self.handle(LobbyEvent::SessionConnected {
+            session_id: session,
+            connection_tx: tx,
+        });
+    }
+
+    /// a new human joins
+    pub fn join(&mut self, name: &'static str) {
+        let mut bytes = [0u8; 32];
+        for (i, b) in name.bytes().enumerate().take(32) {
+            bytes[i] = b;
+        }
+        bytes[31] = 0xAA;
+        self.connect_session(name, SessionId::from_bytes(bytes));
+    }
+
+    /// reconnect an existing client with a fresh channel
+    pub fn reconnect(&mut self, name: &'static str) {
+        let session = self.clients[name].session;
+        self.connect_session(name, session);
+    }
+
+    pub fn disconnect(&mut self, name: &'static str) {
+        let session = self.clients[name].session;
+        self.handle(LobbyEvent::SessionOffline(session));
+    }
+
+    pub fn id(&self, name: &str) -> PlayerId {
+        self.lobby
+            .player_of(&self.clients[name].session)
+            .expect("client is in the lobby")
+    }
+
+    pub fn send(&mut self, name: &'static str, message: LobbyMessage) {
+        let session = self.clients[name].session;
+        self.handle(LobbyEvent::Message {
+            session_id: session,
+            message,
+        });
+    }
+
+    pub fn host(&mut self, message: HostMessage) {
+        self.send("host", LobbyMessage::Host(message));
+    }
+
+    pub fn act(&mut self, name: &'static str, action: InputPlayerAction) {
+        self.send(
+            name,
+            LobbyMessage::Game(GameMessage::ActionPerformed(action)),
+        );
+    }
+
+    fn handle(&mut self, event: LobbyEvent) {
+        self.status = self.lobby.handle(self.now, event);
+        self.events += 1;
+        for command in self.lobby.drain_timer_commands() {
+            match command {
+                TimerCommand::Set {
+                    key,
+                    delay,
+                    generation,
+                } => {
+                    self.seq += 1;
+                    self.pending.retain(|(_, _, k, _)| *k != key);
+                    let due = crazytime_server::game::after(self.now, delay);
+                    self.pending.push((due, self.seq, key, generation));
+                }
+                // superseded generations are ignored by the lobby itself
+                TimerCommand::Cancel(key) => self.pending.retain(|(_, _, k, _)| *k != key),
+            }
+        }
+        self.lobby.drain_released_sessions();
+        self.collect();
+        self.check_invariants();
+    }
+
+    fn collect(&mut self) {
+        for client in self.clients.values_mut() {
+            while let Ok(message) = client.rx.try_recv() {
+                client.log.push(message);
+            }
+        }
+    }
+
+    pub fn check_invariants(&self) {
+        if let Some(current_match) = self.lobby.game().and_then(|g| g.current_match.as_ref()) {
+            assert_eq!(
+                current_match.total_cards(),
+                TOTAL_CARDS,
+                "cards were created or destroyed (event {})",
+                self.events
+            );
+        }
+    }
+
+    /// fires the next due timer; false if none is pending
+    pub fn step(&mut self) -> bool {
+        let Some(index) = self
+            .pending
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, (due, seq, _, _))| (*due, *seq))
+            .map(|(i, _)| i)
+        else {
+            return false;
+        };
+        let (due, _, key, generation) = self.pending.swap_remove(index);
+        self.now = self.now.max(due);
+        self.handle(LobbyEvent::TimerFired { key, generation });
+        true
+    }
+
+    /// fires the next pending timer with this key (skipping everything else)
+    pub fn fire(&mut self, key: TimerKey) -> bool {
+        let Some(index) = self.pending.iter().position(|(_, _, k, _)| *k == key) else {
+            return false;
+        };
+        let (due, _, key, generation) = self.pending.swap_remove(index);
+        self.now = self.now.max(due);
+        self.handle(LobbyEvent::TimerFired { key, generation });
+        true
+    }
+
+    pub fn has_timer(&self, key: TimerKey) -> bool {
+        self.pending.iter().any(|(_, _, k, _)| *k == key)
+    }
+
+    pub fn run_until(&mut self, max_events: u64, mut done: impl FnMut(&Sim) -> bool) -> bool {
+        let start = self.events;
+        while !done(self) {
+            if self.events - start > max_events || !self.step() {
+                return false;
+            }
+        }
+        true
+    }
+
+    pub fn log(&self, name: &str) -> &[ServerMessage] {
+        &self.clients[name].log
+    }
+
+    pub fn clear_logs(&mut self) {
+        for client in self.clients.values_mut() {
+            client.log.clear();
+        }
+    }
+}
+
+trait ParseCode {
+    fn parse_code(self) -> crazytime_server::lobby::LobbyCode;
+}
+impl ParseCode for &str {
+    fn parse_code(self) -> crazytime_server::lobby::LobbyCode {
+        serde_json::from_value(serde_json::Value::String(self.to_string())).unwrap()
+    }
+}

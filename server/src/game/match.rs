@@ -39,19 +39,23 @@ pub enum RoundOutcome {
 }
 
 impl MatchState {
-    /// deals `n_cards_per_player` to each player; `seat_order` is the fixed seating for the match
+    /// shuffles the deck and splits it evenly between the players: everyone gets `deck / players`
+    /// (capped at `max_per_player`), the remainder stays in the pool. `seat_order` is the fixed
+    /// seating for the match.
     pub fn new(
         seat_order: Vec<PlayerId>,
-        n_cards_per_player: usize,
+        max_per_player: Option<usize>,
         rng: &mut impl Rng,
     ) -> Result<Self, NotEnoughCards> {
         let mut card_pool = CardPool::new(rng);
-        if n_cards_per_player == 0 || card_pool.n_cards() < n_cards_per_player * seat_order.len() {
+        let even = card_pool.n_cards() / seat_order.len().max(1);
+        let per_player = max_per_player.map_or(even, |max| max.min(even));
+        if per_player == 0 {
             return Err(NotEnoughCards);
         }
         let hands = seat_order
             .iter()
-            .map(|player| (*player, card_pool.take_cards(n_cards_per_player)))
+            .map(|player| (*player, card_pool.take_cards(per_player)))
             .collect();
         Ok(Self {
             card_pool,
@@ -316,17 +320,41 @@ mod tests {
     #[test]
     fn deals_and_conserves_cards() {
         let mut rng = StdRng::seed_from_u64(1);
-        let state = MatchState::new(ids(6), 7, &mut rng).unwrap();
+        let state = MatchState::new(ids(6), Some(7), &mut rng).unwrap();
         assert_eq!(state.total_cards(), TOTAL_CARDS);
         assert!(state.info().players.iter().all(|p| p.n_cards == 7));
-        assert!(MatchState::new(ids(10), 7, &mut rng).is_err());
-        assert!(MatchState::new(ids(3), 0, &mut rng).is_err());
+        assert!(MatchState::new(ids(3), Some(0), &mut rng).is_err());
+        assert!(MatchState::new(ids(TOTAL_CARDS + 1), None, &mut rng).is_err());
+    }
+
+    #[test]
+    fn splits_the_whole_deck_evenly_by_default() {
+        let mut rng = StdRng::seed_from_u64(2);
+        for players in 3..=12 {
+            let state = MatchState::new(ids(players), None, &mut rng).unwrap();
+            let each = TOTAL_CARDS / players;
+            assert!(state.info().players.iter().all(|p| p.n_cards == each));
+            assert_eq!(state.info().n_cards_in_pool, TOTAL_CARDS - each * players);
+            assert_eq!(state.total_cards(), TOTAL_CARDS);
+        }
+        // 63 cards, 8 players: 7 each, 7 left on the table
+        let state = MatchState::new(ids(8), None, &mut rng).unwrap();
+        assert_eq!(state.info().players[0].n_cards, 7);
+        assert_eq!(state.info().n_cards_in_pool, 7);
+    }
+
+    #[test]
+    fn a_cap_above_the_even_share_still_splits_evenly() {
+        let mut rng = StdRng::seed_from_u64(3);
+        let state = MatchState::new(ids(10), Some(20), &mut rng).unwrap();
+        assert!(state.info().players.iter().all(|p| p.n_cards == 6));
+        assert_eq!(state.info().n_cards_in_pool, 3);
     }
 
     #[test]
     fn timeout_splits_round_robin_with_cap() {
         let mut rng = StdRng::seed_from_u64(2);
-        let mut state = MatchState::new(ids(4), 7, &mut rng).unwrap();
+        let mut state = MatchState::new(ids(4), Some(7), &mut rng).unwrap();
         reveal(&mut state, 3); // 12 revealed
         let losers = vec![PlayerId::from(1), PlayerId::from(2)];
         let outcome = state.end_round(
@@ -346,7 +374,7 @@ mod tests {
     #[test]
     fn unlimited_pickup_takes_everything() {
         let mut rng = StdRng::seed_from_u64(3);
-        let mut state = MatchState::new(ids(3), 7, &mut rng).unwrap();
+        let mut state = MatchState::new(ids(3), Some(7), &mut rng).unwrap();
         reveal(&mut state, 2); // 6 revealed
         state.end_round(
             RoundTerminationType::HitPileLast(PlayerId::from(0)),
@@ -362,7 +390,7 @@ mod tests {
     #[test]
     fn leaving_mid_round_voids_it() {
         let mut rng = StdRng::seed_from_u64(4);
-        let mut state = MatchState::new(ids(4), 7, &mut rng).unwrap();
+        let mut state = MatchState::new(ids(4), Some(7), &mut rng).unwrap();
         reveal(&mut state, 2);
         let pool_before = state.card_pool.n_cards();
         state.remove_player(&PlayerId::from(3), &LobbyBroadcaster::new());

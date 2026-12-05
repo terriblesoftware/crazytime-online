@@ -120,7 +120,10 @@ export const en = {
   },
   settings: {
     maxPlayers: "Max players",
-    cardsPerPlayer: "Cards per player",
+    cardsPerPlayer: "Max cards per player",
+    wholeDeck: "whole deck",
+    wholeDeckHint:
+      "The deck is split evenly; leftovers stay on the table. Empty = deal the whole deck, a number caps each share.",
     maxPickup: "Max cards picked up when losing",
     unlimited: "unlimited",
     cards: "cards",
@@ -188,7 +191,7 @@ export const en = {
     NameTaken: "Someone in this lobby already has that name.",
     InvalidSettings: (why: string) => `Invalid settings: ${why}.`,
     TooFewPlayers: "You need at least 3 players.",
-    NotEnoughCards: "Not enough cards for that many players. Lower the cards per player.",
+    NotEnoughCards: "There are more players than cards in the deck.",
     RulePoolExhausted: "Every rule is already in play.",
     UnknownPlayer: "That player is not here anymore.",
     UnknownRule: "That rule is gone already.",

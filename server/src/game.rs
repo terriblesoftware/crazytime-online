@@ -57,8 +57,10 @@ pub struct LobbySettings {
     /// how many of the revealed cards you will pick up if you lose the round
     pub max_cards_picked_up_when_losing: MaxCardsPickedUpWhenLosing,
 
-    /// when a match starts, how many cards are handed out to each player
-    pub n_cards_per_player: usize,
+    /// when a match starts, the most cards handed out to each player. The deck is always split
+    /// evenly (everyone gets `deck / players`, the remainder stays in the table pool); this only
+    /// caps each share. `None` deals the whole deck.
+    pub n_cards_per_player: Option<usize>,
 
     /// how long an action should take before the player loses on timeout
     #[serde(with = "crate::wire::duration_ms")]
@@ -90,7 +92,7 @@ impl Default for LobbySettings {
             expected_error_reaction_time: Duration::seconds(2),
             cards_removed_at_correct_error_report: 0,
             max_cards_picked_up_when_losing: MaxCardsPickedUpWhenLosing::Finite(5),
-            n_cards_per_player: 7,
+            n_cards_per_player: None,
             action_timeout_rate: std::time::Duration::from_secs(10),
             auto_start_match: Some(std::time::Duration::from_secs(10)),
             auto_start_round: Some(std::time::Duration::from_secs(3)),
@@ -110,7 +112,7 @@ pub struct ActiveGameSettings {
     /// See [`LobbySettings.max_cards_picked_up_when_losing`]
     pub max_cards_picked_up_when_losing: MaxCardsPickedUpWhenLosing,
     /// See [`LobbySettings.n_cards_per_player`]
-    pub n_cards_per_player: usize,
+    pub n_cards_per_player: Option<usize>,
     /// See [`LobbySettings.action_timeout_rate`]
     #[serde(with = "crate::wire::duration_ms")]
     #[ts(type = "number")]
@@ -185,7 +187,10 @@ impl LobbySettings {
         if !(3..=64).contains(&self.max_players) {
             return Err("max players must be between 3 and 64".into());
         }
-        if !(1..=crate::card::TOTAL_CARDS).contains(&self.n_cards_per_player) {
+        if self
+            .n_cards_per_player
+            .is_some_and(|n| !(1..=crate::card::TOTAL_CARDS).contains(&n))
+        {
             return Err(format!(
                 "cards per player must be between 1 and {}",
                 crate::card::TOTAL_CARDS

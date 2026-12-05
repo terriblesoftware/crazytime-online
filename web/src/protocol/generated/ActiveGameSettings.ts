@@ -20,7 +20,7 @@ max_cards_picked_up_when_losing: MaxCardsPickedUpWhenLosing,
 /**
  * See [`LobbySettings.n_cards_per_player`]
  */
-n_cards_per_player: number, 
+n_cards_per_player: number | null, 
 /**
  * See [`LobbySettings.action_timeout_rate`]
  */

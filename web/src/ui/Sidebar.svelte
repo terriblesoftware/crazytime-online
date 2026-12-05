@@ -26,7 +26,8 @@
   // ---- settings draft (seconds in the form, milliseconds on the wire)
   interface Draft {
     maxPlayers: number;
-    cards: number;
+    /** empty = split the whole deck evenly */
+    cards: string;
     pickupUnlimited: boolean;
     pickup: number;
     reward: number;
@@ -39,7 +40,7 @@
     const pickup = s.max_cards_picked_up_when_losing;
     return {
       maxPlayers: s.max_players,
-      cards: s.n_cards_per_player,
+      cards: s.n_cards_per_player === null ? "" : String(s.n_cards_per_player),
       pickupUnlimited: pickup === "Unlimited",
       pickup: pickup === "Unlimited" ? 5 : pickup.Finite,
       reward: s.cards_removed_at_correct_error_report,
@@ -64,7 +65,7 @@
     session.send({
       SetSettings: {
         max_players: draft.maxPlayers,
-        n_cards_per_player: draft.cards,
+        n_cards_per_player: draft.cards.trim() === "" ? null : Math.max(1, Math.round(Number(draft.cards))),
         max_cards_picked_up_when_losing: draft.pickupUnlimited ? "Unlimited" : { Finite: draft.pickup },
         cards_removed_at_correct_error_report: draft.reward,
         expected_error_reaction_time: ms(draft.reaction),
@@ -236,7 +237,12 @@
             {t.settings.maxPlayers}<input type="number" min="3" max="12" bind:value={draft.maxPlayers} />
           </label>
           <label>
-            {t.settings.cardsPerPlayer}<input type="number" min="1" max="21" bind:value={draft.cards} />
+            {t.settings.cardsPerPlayer}<input
+              inputmode="numeric"
+              placeholder={t.settings.wholeDeck}
+              title={t.settings.wholeDeckHint}
+              bind:value={draft.cards}
+            />
           </label>
           <label>
             {t.settings.maxPickup}

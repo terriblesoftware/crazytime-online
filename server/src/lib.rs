@@ -138,7 +138,7 @@ pub enum ErrorMessage {
     InvalidSettings(String),
     /// fewer than 3 players
     TooFewPlayers,
-    /// the card pool cannot deal `n_cards_per_player` to every player
+    /// there are more players than cards in the deck
     NotEnoughCards,
     /// every criteria/effect has already been used
     RulePoolExhausted,

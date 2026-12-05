@@ -9,7 +9,7 @@ const settings = {
   expected_error_reaction_time: 2000,
   cards_removed_at_correct_error_report: 0,
   max_cards_picked_up_when_losing: { Finite: 5 },
-  n_cards_per_player: 7,
+  n_cards_per_player: null,
   action_timeout_rate: 10000,
   auto_start_match: 10000,
   auto_start_round: 3000,

@@ -11,9 +11,10 @@ export type GameCommand =
   | { readonly type: "declare-win" };
 
 export const GAME_KEYS: Readonly<Record<string, GameCommand>> = {
-  f: { type: "hit", hit: "Single" },
-  d: { type: "hit", hit: "Double" },
-  g: { type: "hit", hit: "UpsideDown" },
+  // A S D, like WASD: both hands, one hand, palm up (left to right as on screen); E is next door
+  a: { type: "hit", hit: "Double" },
+  s: { type: "hit", hit: "Single" },
+  d: { type: "hit", hit: "UpsideDown" },
   e: { type: "report" },
   w: { type: "declare-win" },
 };

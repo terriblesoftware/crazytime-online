@@ -1,10 +1,28 @@
 <script lang="ts">
   import { SPACE_ART_URL } from "$theme/art/space";
+  import { startSpaceShader } from "$theme/art/spaceShader";
 
-  /** the painted space backdrop (warped space-time, a gravity well, drifting melted clocks) */
+  /**
+   * The space backdrop: the painted art (warped space-time, a gravity well, drifting melted clocks)
+   * brought to life by a shader, as if seen from a slowly moving ship. The still image sits
+   * underneath as a fallback (no WebGL) and while the art loads.
+   */
+  let { vignette = true }: { vignette?: boolean } = $props();
+  let canvas: HTMLCanvasElement | undefined = $state();
+  let live = $state(false);
+
+  $effect(() => {
+    if (!canvas) return;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const stop = startSpaceShader(canvas, { imageUrl: SPACE_ART_URL, still });
+    live = stop !== null;
+    return () => stop?.();
+  });
 </script>
 
-<div class="space" style:background-image="url({SPACE_ART_URL})" aria-hidden="true"></div>
+<div class="space" class:vignette style:background-image="url({SPACE_ART_URL})" aria-hidden="true">
+  <canvas bind:this={canvas} class:live></canvas>
+</div>
 
 <style>
   .space {
@@ -13,9 +31,21 @@
     pointer-events: none;
     background-size: cover;
     background-position: 40% 50%;
+    overflow: hidden;
+  }
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transition: opacity 900ms ease;
+  }
+  canvas.live {
+    opacity: 1;
   }
   /* a soft vignette keeps panels readable over the brightest streaks */
-  .space::after {
+  .vignette::after {
     content: "";
     position: absolute;
     inset: 0;

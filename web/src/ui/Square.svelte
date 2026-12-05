@@ -14,6 +14,7 @@
   import ErrorButton from "$ui/ErrorButton.svelte";
   import HandMenu from "$ui/HandMenu.svelte";
   import RuleReveal from "$ui/RuleReveal.svelte";
+  import SpaceBackdrop from "$ui/SpaceBackdrop.svelte";
   import Verdict from "$ui/Verdict.svelte";
 
   let { lobby }: { lobby: LobbyModel } = $props();
@@ -342,6 +343,7 @@
   role="application"
   aria-label="Game table"
 >
+  <SpaceBackdrop vignette={false} />
   <div class="stage" bind:this={stage}></div>
 
   {#if seat}

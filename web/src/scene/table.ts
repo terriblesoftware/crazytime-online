@@ -9,7 +9,6 @@ import { playerName, revealedOf, type LobbyModel } from "$model/model";
 import { drawCardBack, drawCardFace } from "$theme/art/cards";
 import { drawScannedExtra, drawScannedFace, preloadCardArt } from "$theme/art/scans";
 import { HAND_H, HAND_TIP_Y, HAND_W, handCanvas, type HandKind } from "$theme/art/hands";
-import { SPACE_ART_URL, drawSpace } from "$theme/art/space";
 import { drawFelt } from "$theme/art/felt";
 import { PORTAL_H, PORTAL_W, paintPortal } from "$theme/art/portal";
 import { PALETTE } from "$theme/palette";
@@ -63,7 +62,6 @@ export class TableScene {
   readonly #tweens = new Tweens();
   readonly #textures = new Map<string, Texture>();
 
-  readonly #backdrop = new Sprite();
   /** everything in table units (0..100) */
   readonly #world = new Container();
   /** rail, gems and shading around the cloth */
@@ -114,7 +112,8 @@ export class TableScene {
     this.#portalCanvas.width = PORTAL_W;
     this.#portalCanvas.height = PORTAL_H;
     this.#portal = new Sprite(this.#pixelTexture("portal", () => this.#portalCanvas));
-    app.stage.addChild(this.#backdrop, this.#world, this.#overlay);
+    // the moving space backdrop is a separate layer behind this transparent canvas (SpaceBackdrop)
+    app.stage.addChild(this.#world, this.#overlay);
     this.#cloth.texture = this.#pixelTexture("felt", () => drawFelt());
     this.#cloth.mask = this.#clothMask;
     this.#world.addChild(
@@ -160,28 +159,12 @@ export class TableScene {
     }
   }
 
-  /** the painted space backdrop, loaded once */
-  static #spaceArt: HTMLImageElement | null = null;
-
-  static async #loadSpaceArt(): Promise<void> {
-    if (TableScene.#spaceArt) return;
-    const image = new Image();
-    image.src = SPACE_ART_URL;
-    try {
-      await image.decode();
-      TableScene.#spaceArt = image;
-    } catch {
-      // keep the drawn space
-    }
-  }
-
   static async create(host: HTMLElement, hooks: TableHooks): Promise<TableScene> {
     await Promise.all([
       ...["30px VT323", "14px Silkscreen", "16px 'Pixelify Sans'", "700 16px 'Pixelify Sans'"].map((font) =>
         document.fonts.load(font),
       ),
       preloadCardArt(),
-      TableScene.#loadSpaceArt(),
     ]);
     const app = new Application();
     await app.init({
@@ -310,10 +293,8 @@ export class TableScene {
   #layout(): void {
     const size = Math.min(this.#app.screen.width, this.#app.screen.height);
     if (size <= 0) return;
-    const resized = Math.abs(size - this.#size) > 0.5;
     this.#size = size;
     this.#world.scale.set(size / 100);
-    if (resized) this.#drawBackdrop(size);
     // the clock's ring spans 74 of the canvas's 96 pixels
     this.#portal.position.set(size * 0.005, size * 0.005);
     this.#portal.width = size * 0.2;
@@ -321,34 +302,6 @@ export class TableScene {
     this.#drawFelt();
     this.#drawPiles();
     this.#drawPool(this.#lobby?.game?.match?.pool ?? 0);
-  }
-
-  /** the painted space art, covering the square; the drawn space only if the art failed to load */
-  #drawBackdrop(size: number): void {
-    const art = TableScene.#spaceArt;
-    if (art) {
-      this.#backdrop.texture = this.#smoothTexture("space-art", () => {
-        const canvas = document.createElement("canvas");
-        canvas.width = art.naturalWidth;
-        canvas.height = art.naturalHeight;
-        canvas.getContext("2d", TEXTURE_CANVAS)?.drawImage(art, 0, 0);
-        return canvas;
-      });
-      // cover: fill the height, crop the sides, keep the gravity well near the middle
-      const width = (size * art.naturalWidth) / art.naturalHeight;
-      this.#backdrop.width = width;
-      this.#backdrop.height = size;
-      this.#backdrop.position.set(-(width - size) * 0.42, 0);
-      return;
-    }
-    const space = drawSpace(size, size, 7, 4);
-    this.#textures.get("space")?.destroy(true);
-    const texture = Texture.from(space);
-    texture.source.scaleMode = "nearest";
-    this.#textures.set("space", texture);
-    this.#backdrop.texture = texture;
-    this.#backdrop.width = size;
-    this.#backdrop.height = size;
   }
 
   #drawFelt(): void {

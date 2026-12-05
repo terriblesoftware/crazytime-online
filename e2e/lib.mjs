@@ -6,7 +6,13 @@ export async function launch(viewport = { width: 1600, height: 900 }) {
   const browsers = process.env.PLAYWRIGHT_BROWSERS_PATH;
   const shell = browsers && readdirSync(browsers).find((d) => d.startsWith("chromium_headless_shell-"));
   const executablePath = shell ? `${browsers}/${shell}/chrome-headless-shell-linux64/chrome-headless-shell` : undefined;
-  const browser = await chromium.launch({ executablePath });
+  // software WebGL (SwiftShader), so the space shader renders in headless runs too; a desktop
+  // Wayland session makes ANGLE ask for a Wayland surface it cannot get, so hide it
+  const browser = await chromium.launch({
+    executablePath,
+    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    env: { ...process.env, WAYLAND_DISPLAY: "", XDG_SESSION_TYPE: "", DISPLAY: "" },
+  });
   const page = await browser.newPage({ viewport });
   const problems = [];
   page.on("console", (msg) => {

@@ -19,6 +19,7 @@ import {
 } from "$theme/art/hands";
 import type { HandSkin } from "$protocol/generated/HandSkin";
 import { drawFelt } from "$theme/art/felt";
+import { paintRail } from "$theme/art/rail";
 import { PORTAL_H, PORTAL_W, paintPortal } from "$theme/art/portal";
 import { PALETTE } from "$theme/palette";
 import {
@@ -77,9 +78,10 @@ export class TableScene {
 
   /** everything in table units (0..100) */
   readonly #world = new Container();
-  /** rail, gems and shading around the cloth */
+  /** the rail's shadow on the cloth */
   readonly #felt = new Graphics();
   readonly #cloth = new Sprite();
+  readonly #rail = new Sprite();
   readonly #clothMask = new Graphics();
   readonly #piles = new Container();
   /** the pulsing frame around the round starter's pile, while there is one */
@@ -136,6 +138,7 @@ export class TableScene {
       this.#clothMask,
       this.#cloth,
       this.#felt,
+      this.#rail,
       this.#piles,
       this.#target,
       this.#pool,
@@ -367,40 +370,13 @@ export class TableScene {
     // the shadow the rail casts onto the cloth
     this.#felt.poly(flat(polygon(R - 1.1, g.sides))).stroke({ width: 2.4, color: 0x000000, alpha: 0.32 });
     this.#felt.poly(flat(polygon(R - 0.3, g.sides))).stroke({ width: 0.8, color: 0x000000, alpha: 0.45 });
-    // a thick metal rail: one quad per edge, shaded by how much it faces the light (top left)
-    const inner = polygon(R, g.sides);
-    const outer = polygon(R + 3.2, g.sides);
-    const light = { x: -Math.SQRT1_2, y: -Math.SQRT1_2 };
-    for (let i = 0; i < g.sides; i++) {
-      const a = inner[i];
-      const b = inner[(i + 1) % g.sides];
-      const oa = outer[i];
-      const ob = outer[(i + 1) % g.sides];
-      if (!a || !b || !oa || !ob) continue;
-      const mx = (a.x + b.x) / 2 - 50;
-      const my = (a.y + b.y) / 2 - 50;
-      const len = Math.hypot(mx, my) || 1;
-      const facing = (mx / len) * light.x + (my / len) * light.y;
-      const shade = 0.62 + 0.38 * facing;
-      const tone = (r: number, gg: number, bb: number) =>
-        (Math.round(r * shade) << 16) | (Math.round(gg * shade) << 8) | Math.round(bb * shade);
-      this.#felt.poly([a.x, a.y, b.x, b.y, ob.x, ob.y, oa.x, oa.y]).fill(tone(118, 108, 150));
-      // a bright lip along the top of the rail
-      const ma = { x: a.x + (oa.x - a.x) * 0.38, y: a.y + (oa.y - a.y) * 0.38 };
-      const mb = { x: b.x + (ob.x - b.x) * 0.38, y: b.y + (ob.y - b.y) * 0.38 };
-      this.#felt
-        .moveTo(ma.x, ma.y)
-        .lineTo(mb.x, mb.y)
-        .stroke({ width: 0.45, color: tone(230, 224, 248), alpha: 0.55 + 0.35 * Math.max(0, facing) });
-    }
-    this.#felt.poly(flat(outer)).stroke({ width: 0.5, color: PALETTE.railShadow });
-    this.#felt.poly(flat(inner)).stroke({ width: 0.45, color: 0x0b0812 });
-    // glowing gem studs on the corners
-    for (const p of polygon(R + 1.6, g.sides)) {
-      this.#felt.circle(p.x, p.y, 2).fill({ color: PALETTE.gem, alpha: 0.18 });
-      this.#felt.circle(p.x, p.y, 1.15).fill(PALETTE.gem).stroke({ width: 0.3, color: PALETTE.gemShadow });
-      this.#felt.circle(p.x - 0.35, p.y - 0.38, 0.35).fill({ color: 0xffffff, alpha: 0.85 });
-    }
+    // the worn metal rail and its bolted corner brackets: pixel art, painted per table shape
+    const railWidth = 2.1 * Math.cos(Math.PI / g.sides);
+    this.#rail.texture = this.#pixelTexture(`rail-${String(g.sides)}-${R.toFixed(2)}`, () =>
+      paintRail(polygon(R, g.sides), railWidth),
+    );
+    this.#rail.position.set(0, 0);
+    this.#rail.width = this.#rail.height = 100;
     const c = g.card;
     const shape = this.#targetShape;
     shape.clear();

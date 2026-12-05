@@ -41,6 +41,8 @@ interface SeatView {
   readonly revealed: readonly Card[];
   readonly offline: boolean;
   readonly isYou: boolean;
+  /** the server named this player to start the round, and nobody has played a card yet */
+  readonly starts: boolean;
 }
 
 const MAX_LAYERS = 6;
@@ -64,6 +66,9 @@ export class TableScene {
   readonly #world = new Container();
   readonly #felt = new Graphics();
   readonly #piles = new Container();
+  /** the pulsing frame around the round starter's pile, while there is one */
+  #glow: Graphics | null = null;
+  #glowClock = 0;
   /** the stop card in the middle: art (if loaded) over a drawn frame */
   readonly #target = new Container();
   readonly #targetShape = new Graphics();
@@ -117,6 +122,10 @@ export class TableScene {
       this.#frames++;
       this.#tweens.tick(ticker.deltaMS);
       this.#drawPortal(ticker.deltaMS);
+      if (this.#glow && !this.#glow.destroyed) {
+        this.#glowClock += ticker.deltaMS;
+        this.#glow.alpha = 0.6 + 0.4 * Math.sin(this.#glowClock / 260);
+      }
     });
     if (import.meta.env.DEV) {
       (globalThis as unknown as { __table: unknown }).__table = {
@@ -191,6 +200,10 @@ export class TableScene {
     if (!lobby || !match) {
       this.#seats = [];
     } else {
+      const round = match.round;
+      const opened = round?.actions.some(
+        (action) => typeof action.type === "object" && "Move" in action.type,
+      );
       const seats = match.seats.map<SeatView>((seat) => ({
         id: seat.id,
         name: playerName(lobby, seat.id),
@@ -198,6 +211,7 @@ export class TableScene {
         revealed: revealedOf(match.round, seat.id),
         offline: lobby.players.find((p) => p.id === seat.id)?.online === false,
         isYou: seat.id === lobby.you,
+        starts: round?.starter === seat.id && opened === false,
       }));
       this.#seats = rotateSeats(seats, (seat) => seat.isYou);
     }
@@ -330,11 +344,31 @@ export class TableScene {
     return polar(seatAngle(index, this.#geometry.seats), this.#geometry.revealedRadius);
   }
 
+  /** a gold frame with a soft halo around a pile, covering the card and its stacked edges */
+  #starterGlow(card: number): Graphics {
+    const glow = new Graphics();
+    const x = -card / 2;
+    const y = -card / 2;
+    const w = card;
+    const h = card + 2.4;
+    for (const [pad, width, alpha, color] of [
+      [2.4, 1.5, 0.14, PALETTE.gold],
+      [1.6, 1.1, 0.32, PALETTE.gold],
+      [0.85, 0.65, 1, "#fff4c2"],
+    ] as const) {
+      glow
+        .roundRect(x - pad, y - pad, w + pad * 2, h + pad * 2, 0.8 + pad * 0.4)
+        .stroke({ width, color, alpha });
+    }
+    return glow;
+  }
+
   #drawPiles(): void {
     this.#piles.removeChildren().forEach((child) => {
       child.destroy();
     });
     this.#ownPileBounds = null;
+    this.#glow = null;
     const g = this.#geometry;
     this.#seats.forEach((seat, index) => {
       const rotation = seatRotation(index, g.seats);
@@ -343,6 +377,13 @@ export class TableScene {
       hidden.position.set(pile.x, pile.y);
       hidden.rotation = rotation;
       hidden.alpha = seat.offline ? 0.45 : 1;
+      if (seat.starts) {
+        const glow = this.#starterGlow(g.card);
+        glow.position.copyFrom(hidden.position);
+        glow.rotation = rotation;
+        this.#piles.addChild(glow);
+        this.#glow = glow;
+      }
       this.#piles.addChild(hidden);
       if (seat.isYou) {
         hidden.eventMode = "static";

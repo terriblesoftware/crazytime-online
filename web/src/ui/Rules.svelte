@@ -329,7 +329,44 @@
         }
       }}
     >
-      <span class="engraved small">{t.rules.shredder}</span>
+      {#if shredder.kind === "confirm"}
+        <div class="yn">
+          <span class="ask" role="alert">{t.rules.shredAsk}</span>
+          <button
+            class="key yes"
+            aria-label={t.rules.shredYes}
+            title={t.rules.shredYes}
+            onclick={(e) => {
+              e.stopPropagation();
+              shred({ type: "confirm" });
+            }}
+          >
+            <svg viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true">
+              <path fill="currentColor" d="M8 1h2v2H9v2H8v1H7v2H6v1H4V8H3V7H2V6H1V4h2v1h1v1h1V4h1V3h1V2h1z" />
+            </svg>
+          </button>
+          <!-- svelte-ignore a11y_autofocus -->
+          <button
+            class="key no"
+            aria-label={t.rules.shredNo}
+            title={t.rules.shredNo}
+            autofocus
+            onclick={(e) => {
+              e.stopPropagation();
+              shred({ type: "cancel" });
+            }}
+          >
+            <svg viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M1 1h2v1h1v1h2V2h1V1h2v2H8v1H7v2h1v1h1v2H7V8H6V7H4v1H3v1H1V7h1V6h1V4H2V3H1z"
+              />
+            </svg>
+          </button>
+        </div>
+      {:else}
+        <span class="engraved small">{t.rules.shredder}</span>
+      {/if}
       <div class="throat">
         {#if fed}
           <!-- the card going in: only the part above the slot shows -->
@@ -354,45 +391,6 @@
     <div class="grille" aria-hidden="true"></div>
   </div>
 </aside>
-
-{#if shredder.kind === "confirm" && fed}
-  <!-- the confirmation: a plain dialog in the middle of the screen -->
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div
-    class="scrim"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) shred({ type: "cancel" });
-    }}
-  >
-    <div class="confirm" role="alertdialog" aria-modal="true" aria-label={t.rules.shredAsk}>
-      <p class="ask">{t.rules.shredAsk}</p>
-      <p class="which">“{fed.criteria.english}” → {fed.rule.english}</p>
-      <div class="choices">
-        <button
-          class="pbtn small danger"
-          onclick={() => {
-            shred({ type: "confirm" });
-          }}
-        >
-          {t.rules.shredYes}
-        </button>
-        <!-- svelte-ignore a11y_autofocus -->
-        <button
-          class="pbtn small"
-          autofocus
-          onkeydown={(e) => {
-            if (e.key === "Escape") shred({ type: "cancel" });
-          }}
-          onclick={() => {
-            shred({ type: "cancel" });
-          }}
-        >
-          {t.rules.shredNo}
-        </button>
-      </div>
-    </div>
-  </div>
-{/if}
 
 {#if dragged && drag.kind === "dragging"}
   <div
@@ -963,39 +961,78 @@
       opacity: 0;
     }
   }
-  /* the confirmation: plain, centred on the screen */
-  .scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 80;
+  /* the confirmation: a green and a red key take the label's place, with a note popping out above */
+  .yn {
+    position: relative;
+    display: flex;
+    gap: 6px;
+  }
+  .key {
+    width: 22px;
+    height: 18px;
+    padding: 0;
     display: grid;
     place-items: center;
-    background: rgb(5 3 10 / 60%);
+    border: 2px solid #07050c;
+    color: #fff;
+    cursor: pointer;
+    transform: translateY(-2px);
+    animation: pop-in 140ms steps(3) both;
   }
-  .confirm {
-    width: min(360px, calc(100vw - 32px));
-    display: grid;
-    gap: 12px;
-    justify-items: center;
-    padding: 20px 22px;
-    text-align: center;
-    background: var(--panel-2);
-    border: 3px solid #07050c;
-    box-shadow: 0 6px 0 rgb(0 0 0 / 50%);
+  .key svg {
+    width: 10px;
+    height: 10px;
+  }
+  .key.yes {
+    background: #3fae4f;
+    box-shadow:
+      inset 2px 2px 0 #8fe69e,
+      inset -2px -2px 0 #1f6b26,
+      0 3px 0 #0e3312;
+  }
+  .key.no {
+    background: #d23a2e;
+    box-shadow:
+      inset 2px 2px 0 #ff8a80,
+      inset -2px -2px 0 #6e140d,
+      0 3px 0 #3a0905;
+  }
+  .key:active {
+    transform: translateY(1px);
+    box-shadow: none;
   }
   .ask {
-    margin: 0;
-    font-size: 17px;
-    color: var(--fg);
+    position: absolute;
+    left: -6px;
+    bottom: calc(100% + 10px);
+    z-index: 8;
+    padding: 4px 8px;
+    background: #f1eee6;
+    color: var(--ink);
+    border: 2px solid #07050c;
+    box-shadow: 0 3px 0 rgb(0 0 0 / 55%);
+    font: 12px var(--font-body);
+    white-space: nowrap;
+    animation: pop-in 160ms steps(3) both;
   }
-  .which {
-    margin: 0;
-    font-size: 13px;
-    color: var(--muted);
+  /* a pixel tail pointing down at the keys */
+  .ask::after {
+    content: "";
+    position: absolute;
+    left: 12px;
+    top: 100%;
+    width: 8px;
+    height: 6px;
+    background: #f1eee6;
+    border: solid #07050c;
+    border-width: 0 2px 2px;
+    clip-path: polygon(0 0, 100% 0, 0 100%);
   }
-  .choices {
-    display: flex;
-    gap: 8px;
+  @keyframes pop-in {
+    from {
+      transform: scale(0.6);
+      opacity: 0;
+    }
   }
 
   /* the cooling grille */

@@ -76,9 +76,9 @@ if ((await ruleCount()) !== before + 1) fail("a built-in rule was shredded");
 // dropping the dispensed rule in asks first; keeping it puts it back
 await dragTo(page.locator(".rack [data-rule]").last(), page.locator(".shredder"), "5-to-shredder");
 await page.waitForTimeout(300);
-if ((await page.locator(".confirm").count()) !== 1) fail("no confirmation before shredding");
-await page.screenshot({ path: `${out}/6-confirm.png` });
-await page.locator(".confirm button", { hasText: "KEEP" }).click();
+if ((await page.locator(".shredder .yn").count()) !== 1) fail("no confirmation before shredding");
+await wall.screenshot({ path: `${out}/6-confirm.png` });
+await page.locator(".shredder .key.no").click();
 await page.waitForTimeout(300);
 if ((await ruleCount()) !== before + 1) fail("KEEP still shredded");
 // clicking the shredder feeds it the card in the reader; SHRED chews it up
@@ -86,7 +86,7 @@ await page.locator(".rack [data-rule]").last().click();
 await page.waitForTimeout(300);
 await page.locator(".shredder").click();
 await page.waitForTimeout(250);
-await page.locator(".confirm button", { hasText: "REMOVE" }).click();
+await page.locator(".shredder .key.yes").click();
 await page.waitForTimeout(500);
 await wall.screenshot({ path: `${out}/7-chewing.png` });
 await page.waitForTimeout(800);

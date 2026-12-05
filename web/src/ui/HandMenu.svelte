@@ -67,7 +67,8 @@
   .flip {
     position: relative;
     transform-style: preserve-3d;
-    transform-origin: 50% 60%;
+    /* flipping over the right edge swings the palm over to the right */
+    transform-origin: 100% 60%;
     transition: transform 340ms cubic-bezier(0.35, 1.25, 0.5, 1);
   }
   .flip.spun {
@@ -117,5 +118,8 @@
   }
   .double .label {
     left: 69%;
+  }
+  .palm .label {
+    left: 67%;
   }
 </style>

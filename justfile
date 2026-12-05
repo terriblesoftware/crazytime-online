@@ -1,0 +1,34 @@
+# Run inside `nix develop`.
+
+default: check
+
+# Every quality gate. Must pass before committing.
+check: server-check web-check protocol-drift
+
+server-check:
+    cd server && cargo fmt --check
+    cd server && cargo clippy --all-targets -- -D warnings
+    cd server && cargo test --quiet
+
+web-check:
+    cd web && pnpm typecheck
+    cd web && pnpm lint
+    cd web && pnpm format:check
+    cd web && pnpm test
+
+# Regenerate TypeScript protocol types from the server's Rust types.
+gen:
+    find web/src/protocol/generated -name '*.ts' -delete
+    cd server && cargo test --quiet --lib export_bindings
+
+# Fails when generated protocol types differ from what is committed (staged counts as committed).
+protocol-drift: gen
+    git diff --exit-code --stat -- web/src/protocol/generated
+    test -z "$(git ls-files --others --exclude-standard -- web/src/protocol/generated)"
+
+# Dev servers
+server:
+    cd server && cargo run
+
+web:
+    cd web && pnpm dev

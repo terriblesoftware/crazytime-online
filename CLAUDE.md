@@ -1,0 +1,27 @@
+# Working on Chaoz Time
+
+Read `docs/PLAN.md` first. It is the approved spec; decision IDs (Dn) refer to its appendix.
+
+## Hard rules
+- The server is authoritative. The client never computes turns, expected moves, active rule effects,
+  correctness, winners/losers or timeouts. It may project card counts from events.
+- Game-rule behaviour changes in `server/` must be confirmed with the user before implementing.
+- `~/repos/crazytime-server` (the user's original) is read-only reference: never modify it.
+- Original identity only: no commercial game name, logo or card artwork anywhere in the repo.
+  `inspiration/` is local reference material and is git-ignored.
+- Git: Claude is the sole author and committer (repo-local config). Never use the user's identity.
+
+## Architecture invariants (enforced by ESLint layer rules in web/eslint.config.js)
+1. Only the reducer in `src/model` changes the game model; it is pure and synchronous.
+2. `src/ui` and `src/scene` never import `src/net`; `src/app` is the composition root.
+3. Every switch over a union (e.g. `ServerMessage`) is exhaustive.
+4. Local interaction state machines (`src/input`, `src/net`, `src/director`) are discriminated unions
+   with pure transition functions and unit tests.
+5. `pixi.js` only in `src/scene`; `howler` only in `src/audio`.
+6. Art, sounds and UI strings come from manifests/catalogs (`src/theme`, `src/audio`, `src/i18n`).
+7. Import other layers via `$layer/...` aliases, never `../`.
+
+## Workflow
+- `nix develop`, then `just check` before every commit.
+- Wire type changed? `just gen`, commit the generated files with the change.
+- Durations on the wire are integer milliseconds (`server/src/wire.rs`).

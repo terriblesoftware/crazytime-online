@@ -28,11 +28,12 @@
 <section class="start">
   <SpaceBackdrop
     seed={3}
+    holes={[{ x: 0.74, y: 0.24, r: 0.2 }]}
     clocks={[
       { x: 0.14, y: 0.3, r: 0.12, angle: -0.35, sag: 0.9 },
       { x: 0.86, y: 0.62, r: 0.14, angle: 0.5, sag: 1 },
       { x: 0.24, y: 0.8, r: 0.06, angle: 1.1, sag: 0.6 },
-      { x: 0.78, y: 0.16, r: 0.05, angle: -1.2, sag: 0.7 },
+      { x: 0.9, y: 0.1, r: 0.05, angle: -1.2, sag: 0.7 },
     ]}
   />
   <form class="box pix" onsubmit={join} novalidate>

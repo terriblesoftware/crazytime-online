@@ -1,7 +1,11 @@
 <script lang="ts">
-  import { drawSpace, type ClockSpot } from "$theme/art/space";
+  import { drawSpace, type ClockSpot, type HoleSpot } from "$theme/art/space";
 
-  let { seed = 7, clocks = [] }: { seed?: number; clocks?: readonly ClockSpot[] } = $props();
+  let {
+    seed = 7,
+    clocks = [],
+    holes = [],
+  }: { seed?: number; clocks?: readonly ClockSpot[]; holes?: readonly HoleSpot[] } = $props();
   let canvas: HTMLCanvasElement | undefined = $state();
 
   $effect(() => {
@@ -10,7 +14,7 @@
     const paint = () => {
       const rect = target.getBoundingClientRect();
       if (rect.width === 0) return;
-      const art = drawSpace(rect.width, rect.height, seed, 4, clocks);
+      const art = drawSpace(rect.width, rect.height, seed, 4, clocks, holes);
       target.width = art.width;
       target.height = art.height;
       target.getContext("2d")?.drawImage(art, 0, 0);

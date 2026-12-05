@@ -54,6 +54,7 @@
   <section class="main">
     <SpaceBackdrop
       seed={11}
+      holes={[{ x: 0.78, y: 0.62, r: 0.16 }]}
       clocks={[
         { x: 0.05, y: 0.82, r: 0.09, angle: -0.6, sag: 0.9 },
         { x: 0.95, y: 0.12, r: 0.07, angle: 0.7, sag: 0.8 },
@@ -62,7 +63,9 @@
     <header class="head">
       <div class="codebox">
         <span class="label">{t.lobby.code}</span>
-        <div class="bigcode pix">{lobby.code}</div>
+        <div class="bigcode pix" aria-label={lobby.code}>
+          {#each lobby.code as ch, i (i)}<span class="flap" aria-hidden="true">{ch}</span>{/each}
+        </div>
       </div>
       <div class="actions">
         <button class="pbtn small copy" onclick={copyLink}>
@@ -156,11 +159,58 @@
     gap: 4px;
     justify-items: center;
   }
+  /* a split-flap departure board */
   .bigcode {
-    font: clamp(48px, 7vw, 80px) / 1 var(--font-term);
-    letter-spacing: 0.16em;
-    padding: 6px 12px 4px 24px;
+    display: flex;
+    gap: 6px;
+    padding: 14px 18px;
+  }
+  .flap {
+    position: relative;
+    width: clamp(36px, 4.4vw, 58px);
+    padding: 4px 0 2px;
+    text-align: center;
+    font: clamp(44px, 6vw, 72px) / 1 var(--font-term);
     color: var(--gold);
+    text-shadow: 0 0 10px rgb(230 195 92 / 35%);
+    border-radius: 6px;
+    background: linear-gradient(#2a2433 0 49%, #15111b 51% 100%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 12%),
+      inset 0 -2px 0 rgb(0 0 0 / 40%),
+      0 3px 0 #07050a;
+    animation: flip 520ms steps(6) backwards;
+  }
+  .flap:nth-child(2) {
+    animation-delay: 60ms;
+  }
+  .flap:nth-child(3) {
+    animation-delay: 120ms;
+  }
+  .flap:nth-child(4) {
+    animation-delay: 180ms;
+  }
+  .flap:nth-child(5) {
+    animation-delay: 240ms;
+  }
+  .flap:nth-child(6) {
+    animation-delay: 300ms;
+  }
+  /* the hinge line across the middle */
+  .flap::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 2px;
+    background: #050307;
+  }
+  @keyframes flip {
+    from {
+      transform: rotateX(90deg);
+      color: transparent;
+    }
   }
   .actions {
     position: relative;

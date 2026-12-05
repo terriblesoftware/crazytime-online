@@ -386,26 +386,38 @@
   .collapsed .tabs {
     flex-direction: column;
   }
+  /* tabs are keys on the panel; the chosen one stays pressed in */
   .tab {
     flex: 1;
     min-width: 0;
-    border: 2px solid transparent;
-    background: none;
+    border: 2px solid #0a0710;
+    border-radius: 7px;
+    background: linear-gradient(#2e2642, #221b33);
     padding: 6px 2px;
     color: var(--muted);
     font: 9px var(--font-pix);
     display: grid;
     justify-items: center;
     gap: 3px;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 12%),
+      0 3px 0 #110c1b;
+    transition:
+      transform 60ms,
+      box-shadow 60ms;
   }
   .tab.collapse {
     flex: 0 0 auto;
     padding: 6px 4px;
   }
   .tab[aria-selected="true"] {
-    background: var(--panel-2);
-    border-color: var(--frame);
-    color: var(--fg);
+    transform: translateY(3px);
+    background: linear-gradient(#1a1427, #221b33);
+    color: var(--accent);
+    box-shadow: inset 0 2px 5px rgb(0 0 0 / 60%);
+  }
+  .tab[aria-selected="true"] svg {
+    filter: drop-shadow(0 0 4px rgb(169 139 232 / 70%));
   }
   .tab:hover {
     color: var(--fg);

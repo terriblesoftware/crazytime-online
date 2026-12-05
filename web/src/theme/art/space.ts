@@ -1,4 +1,5 @@
 import { paintMeltingClock } from "$theme/art/melting";
+import { paintWormhole } from "$theme/art/wormhole";
 import { TEXTURE_CANVAS } from "$theme/art/canvas";
 
 /** where melting clocks float, as fractions of the backdrop (kept clear of the table and controls) */
@@ -23,12 +24,20 @@ export const TABLE_CLOCKS: readonly ClockSpot[] = [
  * Pixel-art space backdrop: dithered nebula, warped grid lines, stars and (optionally) melting
  * clocks, rendered at quarter resolution for a chunky look. Deterministic for a given seed and size.
  */
+/** a wormhole on the backdrop, in fractions of the backdrop (radius of the shorter side) */
+export interface HoleSpot {
+  readonly x: number;
+  readonly y: number;
+  readonly r: number;
+}
+
 export function drawSpace(
   width: number,
   height: number,
   seed = 7,
   scale = 4,
   clocks: readonly ClockSpot[] = [],
+  holes: readonly HoleSpot[] = [],
 ): HTMLCanvasElement {
   const w = Math.max(32, Math.round(width / scale));
   const h = Math.max(32, Math.round(height / scale));
@@ -94,6 +103,9 @@ export function drawSpace(
     }
   }
   const short = Math.min(w, h);
+  for (const hole of holes) {
+    paintWormhole(ctx, { x: hole.x * w, y: hole.y * h, r: hole.r * short, tilt: 0.42, angle: -0.35 });
+  }
   clocks.forEach((spot, i) => {
     paintMeltingClock(ctx, {
       x: spot.x * w,

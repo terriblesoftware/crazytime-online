@@ -89,11 +89,11 @@ await shot("14-verdict");
 await wait(2500);
 await shot("15-after-pickup");
 
-// rules peek
+// rules wall: hovering a rule previews it on the CRT
 const firstRule = page.locator("[data-rule]").first();
 await firstRule.hover();
 await wait(300);
-await shot("16-rule-peek");
+await shot("16-rule-preview");
 
 for (const tab of ["LOG", "SETUP", "CLIENT"]) {
   await page.getByRole("tab", { name: tab }).click();

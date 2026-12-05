@@ -54,11 +54,15 @@ make-host menu for host, "longest-staying becomes host" note, D60) · Lobby sett
 inputs, seconds, host-only, D40) · Client settings (name, music/SFX volume, server address disabled
 while in a lobby, controls list).
 
-### Rules column (D25, D46, D68)
-Square criteria cards (green frame) in an auto-fill grid; hover → criteria + effect pair, staying inside
-the column (right-half cards grow left, left-half grow right). Host: remove (with REMOVE/KEEP confirm),
-"+ ADD RULE" tile. New rule (`RuleAdded`): centre reveal of both cards with flip, skippable by click/key,
-then they fly into the grid.
+### Rules column (D25, D46, D80)
+A riveted machine wall. Top: a rack of recessed slots holding the criteria cards. Below: a rule
+dispenser (square mail slot + push button; host: dispense a new rule) beside a card reader bay that
+sits on a rack-mounted CRT (handles, knobs, sticker). Clicking a rule moves it into the reader (its rack
+slot stays empty) and the CRT shows WHEN/THEN; clicking the bare wall (or Esc) ejects it, clicking
+another rule swaps it; hovering previews on the CRT; cards can be dragged into the reader or the
+shredder. Shredder slot (host, two presses or drop a card; the two built-in rules are LOCKED), then a
+cooling grille. New rule (`RuleAdded`): centre reveal of both cards with flip, skippable by click/key,
+then they fly into the rack.
 
 ### Game square
 - **Table** (D22): regular N-gon (3→hexagon, 4→octagon, ≥5 one edge per seat), metal rail + gem rivets;
@@ -273,7 +277,9 @@ what was expected, and the rules behind that expectation with the card that trig
 double rules that cancelled out); the verdict shows it straight away and the Log tab keeps it; typing `d3` means d:30 (13 = 01:30, 130 = 13:00) · D75 bot moves come from beliefs: an overlooked new rule, an unnoticed double rule,
 a misread card (6/9, 3/8, 1/7, look-alike clocks), rarely a mixed-up rule; the only free slip is
 counting past the wrap (13:00, 00:30); no random wrong times; slower reports, never of one's own
-mistake · D74 hand sprites from inspiration/hand.png + upside_down_hand.png; palm side paler.
+mistake · D80 (user idea, 2026-12-05) the rules column is a machine wall with a card reader + CRT,
+dispenser and shredder (replaces the hover peek and the ADD RULE tile) · D81 performance switches
+(still background, animations off; per browser, animations default to prefers-reduced-motion) · D74 hand sprites from inspiration/hand.png + upside_down_hand.png; palm side paler.
 
 ## Appendix B — Sources
 

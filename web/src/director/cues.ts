@@ -26,6 +26,8 @@ export type Cue =
       readonly end: RoundTerminationType;
       /** how many cards each player had revealed, for the gather animation */
       readonly revealed: Readonly<Record<PlayerId, number>>;
+      /** the visible top card of each revealed pile at the end */
+      readonly tops: Readonly<Record<PlayerId, Card>>;
     }
   | { readonly kind: "pickup"; readonly player: PlayerId; readonly cards: number }
   | { readonly kind: "to-pool"; readonly player: PlayerId; readonly cards: number }
@@ -67,8 +69,13 @@ export function cuesFor(prev: Model, message: ServerMessage, next: Model): Cue[]
     case "RoundEnded": {
       const round = prev.lobby?.game?.match?.round;
       const revealed: Record<PlayerId, number> = {};
-      for (const [id, cards] of Object.entries(round?.revealed ?? {})) revealed[Number(id)] = cards.length;
-      return [{ kind: "round-end", end: msg.value, revealed }];
+      const tops: Record<PlayerId, Card> = {};
+      for (const [id, cards] of Object.entries(round?.revealed ?? {})) {
+        revealed[Number(id)] = cards.length;
+        const top = cards.at(-1);
+        if (top) tops[Number(id)] = top;
+      }
+      return [{ kind: "round-end", end: msg.value, revealed, tops }];
     }
     case "PlayerPickedUpRevealedCards":
       return [{ kind: "pickup", player: msg.value.player_id, cards: msg.value.n_cards }];

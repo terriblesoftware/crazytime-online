@@ -287,6 +287,28 @@
 
 <svelte:window onkeydown={keydown} />
 
+{#snippet nextRoundControls()}
+  {#if game?.autoStartPaused}
+    <span class="status">{t.game.paused}</span>
+  {:else if nextRound !== null}
+    <span class="status">{t.game.nextRoundIn(nextRound)}</span>
+  {:else if !host}
+    <span class="status">{t.game.waitingForHost}</span>
+  {/if}
+  {#if host}
+    {#if game?.settings.auto_start_round === null || game?.autoStartPaused || nextRound === null}
+      <button class="pbtn primary small" onclick={() => session.send("StartRound")}>
+        {t.game.startRound}
+      </button>
+    {/if}
+    {#if game?.settings.auto_start_round !== null}
+      <button class="pbtn small" onclick={() => session.send({ SetAutoStartPaused: !game?.autoStartPaused })}>
+        {game?.autoStartPaused ? t.game.play : t.game.pause}
+      </button>
+    {/if}
+  {/if}
+{/snippet}
+
 <div
   class="square"
   class:pulse={pulse % 2 === 1}
@@ -333,7 +355,9 @@
   {/if}
 
   {#if showVerdict && match?.lastRoundEnd}
-    <Verdict end={match.lastRoundEnd} {name} />
+    <Verdict end={match.lastRoundEnd} {name}>
+      {#if !round}{@render nextRoundControls()}{/if}
+    </Verdict>
   {/if}
 
   {#if !match}
@@ -372,26 +396,8 @@
         {#if !host}<span class="hint">{t.game.hostOnly}</span>{/if}
       </div>
     </div>
-  {:else if !round}
-    <div class="between">
-      {#if game?.autoStartPaused}
-        <span class="status">{t.game.paused}</span>
-      {:else if nextRound !== null}
-        <span class="status">{t.game.nextRoundIn(nextRound)}</span>
-      {:else if !host}
-        <span class="status">{t.game.waitingForHost}</span>
-      {/if}
-      {#if host}
-        {#if game?.settings.auto_start_round === null || game?.autoStartPaused || nextRound === null}
-          <button class="pbtn primary" onclick={() => session.send("StartRound")}>{t.game.startRound}</button>
-        {/if}
-        {#if game?.settings.auto_start_round !== null}
-          <button class="pbtn" onclick={() => session.send({ SetAutoStartPaused: !game?.autoStartPaused })}>
-            {game?.autoStartPaused ? t.game.play : t.game.pause}
-          </button>
-        {/if}
-      {/if}
-    </div>
+  {:else if !round && !splash && !(showVerdict && match.lastRoundEnd)}
+    <div class="between">{@render nextRoundControls()}</div>
   {/if}
 </div>
 
@@ -470,9 +476,8 @@
   }
   .won {
     position: absolute;
-    left: 50%;
-    bottom: 20cqmin;
-    transform: translateX(-50%);
+    right: 3cqmin;
+    bottom: 16cqmin;
     z-index: 8;
     padding: 1.2cqmin 2.6cqmin;
     border: 0.5cqmin solid #6e5414;
@@ -600,15 +605,15 @@
   .between {
     position: absolute;
     left: 50%;
-    top: 62%;
+    top: 57%;
     transform: translateX(-50%);
     z-index: 21;
     display: flex;
     gap: 1cqmin;
     align-items: center;
   }
-  .status {
-    font: 700 2.2cqmin var(--font-pix);
+  :global(.status) {
+    font: 700 2cqmin var(--font-pix);
     color: var(--fg);
     text-shadow: 0.3cqmin 0.3cqmin 0 #000;
     white-space: nowrap;

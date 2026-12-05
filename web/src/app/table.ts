@@ -14,7 +14,12 @@ export async function mountTable(
   host: HTMLElement,
   hooks: { ownPile(): void; targetHover(over: boolean): void },
 ): Promise<TableHandle> {
-  const scene = await TableScene.create(host, hooks);
+  const scene = await TableScene.create(host, {
+    ...hooks,
+    sound: (name) => {
+      session.sfx(name === "deal" ? "flip" : "shuffle");
+    },
+  });
   const stop = session.onCue((cue) => {
     scene.play(cue);
   });

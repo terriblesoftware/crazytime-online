@@ -63,6 +63,7 @@ pub enum LobbyMessage {
     LeaveLobby,
     FetchLobbyInfo,
     SetName(String),
+    SetAutopilot(Option<BotDifficulty>),
     Game(GameMessage),
     Host(HostMessage),
 }
@@ -313,6 +314,15 @@ impl Lobby {
                         player_id,
                         name: name.to_string(),
                     });
+                }
+            }
+            LobbyMessage::SetAutopilot(level) => {
+                if self.dev_bots {
+                    self.set_autopilot(player_id, level.map(BotPolicy::for_difficulty));
+                    self.timers.cancel(TimerKey::Bot(player_id));
+                    self.bot_plans.remove(&player_id);
+                } else {
+                    self.reply_error(&player_id, ErrorMessage::DevBotsDisabled);
                 }
             }
             LobbyMessage::Game(GameMessage::ActionPerformed(action)) => {

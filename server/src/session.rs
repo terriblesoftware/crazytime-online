@@ -173,6 +173,7 @@ fn route(message: ClientMessage) -> Route {
         ClientMessage::LeaveLobby => Route::Lobby(LobbyMessage::LeaveLobby),
         ClientMessage::FetchLobbyInfo => Route::Lobby(LobbyMessage::FetchLobbyInfo),
         ClientMessage::SetName(name) => Route::Lobby(LobbyMessage::SetName(name)),
+        ClientMessage::SetAutopilot(level) => Route::Lobby(LobbyMessage::SetAutopilot(level)),
         ClientMessage::PerformAction(action) => {
             Route::Lobby(LobbyMessage::Game(GameMessage::ActionPerformed(action)))
         }

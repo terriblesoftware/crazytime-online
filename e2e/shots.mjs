@@ -96,7 +96,7 @@ await firstRule.hover();
 await wait(300);
 await shot("16-rule-peek");
 
-for (const tab of ["LOG", "SETTINGS", "CLIENT"]) {
+for (const tab of ["LOG", "SETUP", "CLIENT"]) {
   await page.getByRole("tab", { name: tab }).click();
   await wait(250);
   await shot(`17-tab-${tab.toLowerCase()}`);

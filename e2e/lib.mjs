@@ -1,0 +1,37 @@
+import { chromium } from "playwright-core";
+import { mkdirSync, readdirSync } from "node:fs";
+
+/** launches the nix-provided headless chromium (whatever its build number) */
+export async function launch(viewport = { width: 1600, height: 900 }) {
+  const browsers = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  const shell = browsers && readdirSync(browsers).find((d) => d.startsWith("chromium_headless_shell-"));
+  const executablePath = shell ? `${browsers}/${shell}/chrome-headless-shell-linux64/chrome-headless-shell` : undefined;
+  const browser = await chromium.launch({ executablePath });
+  const page = await browser.newPage({ viewport });
+  const problems = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") problems.push(`console: ${msg.text()}`);
+  });
+  page.on("pageerror", (err) => problems.push(`pageerror: ${err.message}`));
+  return { browser, page, problems };
+}
+
+export function outDir(dir) {
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/** hosts a lobby with bots; returns once the game screen is up */
+export async function hostWithBots(page, url, bots) {
+  await page.goto(url);
+  await page.waitForTimeout(800);
+  await page.getByRole("button", { name: "HOST GAME" }).click();
+  await page.getByText("LOBBY CODE").waitFor();
+  for (const level of bots) {
+    await page.locator("select").first().selectOption(level);
+    await page.getByRole("button", { name: "ADD BOT" }).click();
+    await page.waitForTimeout(120);
+  }
+}
+
+export const send = (page, message) => page.evaluate((m) => globalThis.__session.send(m), message);

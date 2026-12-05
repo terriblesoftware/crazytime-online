@@ -368,3 +368,24 @@ fn soak_small_and_large_tables() {
     soak(20, 5, 3, false, BotDifficulty::Rookie);
     soak(21, 5, 9, false, BotDifficulty::Ace);
 }
+
+#[test]
+fn autopilot_plays_a_seat_on_dev_servers() {
+    let mut sim = Sim::new(30);
+    for _ in 0..3 {
+        sim.host(HostMessage::AddBot(BotDifficulty::Ace));
+    }
+    sim.send("host", LobbyMessage::SetAutopilot(Some(BotDifficulty::Ace)));
+    sim.host(HostMessage::SetSettings(LobbySettings {
+        auto_start_round: Some(Duration::from_secs(1)),
+        auto_start_match: None,
+        ..LobbySettings::default()
+    }));
+    sim.host(HostMessage::StartGame);
+    sim.host(HostMessage::StartMatch);
+    assert!(sim.run_until(200_000, |sim| {
+        sim.lobby.game().is_some_and(|g| g.matches_played >= 1)
+    }));
+    let host = sim.id("host");
+    assert!(sim.log("host").iter().any(|m| matches!(m, ServerMessage::ActionPerformed(a) if serde_json::to_value(a).unwrap()["player_id"] == serde_json::json!(host))));
+}

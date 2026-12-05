@@ -174,6 +174,8 @@ pub enum ClientMessage {
     CancelMatch,
     /// host, dev servers only: add a computer player
     AddBot(BotDifficulty),
+    /// dev servers only: let the server play your seat at this level (`null` to take over again)
+    SetAutopilot(Option<BotDifficulty>),
     // game
     AddNewRule,
     RemoveRule(usize),

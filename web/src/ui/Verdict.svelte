@@ -1,9 +1,14 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import type { RoundTerminationType } from "$protocol/generated/RoundTerminationType";
   import { tag } from "$protocol/tagged";
   import { t } from "$i18n/en";
 
-  let { end, name }: { end: RoundTerminationType; name: (id: number) => string } = $props();
+  let {
+    end,
+    name,
+    children,
+  }: { end: RoundTerminationType; name: (id: number) => string; children?: Snippet } = $props();
   let expanded = $state(false);
 
   const view = $derived.by(() => {
@@ -70,6 +75,7 @@
       </ol>
     {/if}
   {/if}
+  {#if children}<div class="footer">{@render children()}</div>{/if}
 </div>
 
 <style>
@@ -114,5 +120,13 @@
   }
   .loser {
     color: #ff8a80;
+  }
+  .footer {
+    display: flex;
+    gap: 1cqmin;
+    align-items: center;
+    margin-top: 0.4cqmin;
+    padding-top: 1cqmin;
+    border-top: 2px solid var(--frame);
   }
 </style>

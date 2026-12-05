@@ -6,7 +6,7 @@ import type { RoundTerminationType } from "$protocol/generated/RoundTerminationT
 import { formatCount } from "$protocol/counts";
 import type { Cue } from "$director/cues";
 import { playerName, revealedOf, type LobbyModel } from "$model/model";
-import { drawCardBack, drawCardFace, drawPlainFace } from "$theme/art/cards";
+import { drawCardBack, drawCardFace } from "$theme/art/cards";
 import { HAND_H, HAND_TIP_Y, HAND_W, handCanvas, type HandKind } from "$theme/art/hands";
 import { drawSpace } from "$theme/art/space";
 import { PALETTE } from "$theme/palette";
@@ -26,6 +26,8 @@ import { Tweens, ease } from "$scene/tween";
 export interface TableHooks {
   /** your own hidden pile was clicked */
   ownPile(): void;
+  /** a sound the scene wants at an exact animation moment */
+  sound?(name: "shuffle" | "deal"): void;
   /** the pointer entered/left the centre target */
   targetHover(over: boolean): void;
 }
@@ -40,12 +42,9 @@ interface SeatView {
 }
 
 const MAX_LAYERS = 6;
+/** how far each card underneath a pile peeks out (table units) */
+const EDGE_STEP = 0.34;
 
-/** a grey tint (0 = black, 1 = untouched) */
-function shade(amount: number): number {
-  const v = Math.round(Math.min(1, Math.max(0, amount)) * 255);
-  return (v << 16) | (v << 8) | v;
-}
 const REVEAL_MS = 950;
 
 /**
@@ -82,6 +81,8 @@ export class TableScene {
   #inFlight = new Map<PlayerId, () => void>();
   /** cards gathered in the middle after a round, waiting to be handed out */
   #gathered: Sprite[] = [];
+  /** resolves once the round's cards have gathered in the middle */
+  #gatherReady: Promise<void> = Promise.resolve();
   #portalAngle = 0;
   #portalSwirl = 0;
   #urgency = 0;
@@ -212,7 +213,7 @@ export class TableScene {
         this.#bubble(cue.player, "I won!", true);
         return;
       case "round-end":
-        this.#gather(cue.end, cue.revealed);
+        this.#gather(cue.end, cue.revealed, cue.tops);
         return;
       case "pickup":
         this.#handOut(cue.player, cue.cards);
@@ -346,20 +347,25 @@ export class TableScene {
     });
   }
 
-  /** a pile seen from above: stepped edges toward the owner, top card on top */
+  /** a pile seen from above: the edges of the cards underneath peek out toward the owner */
   #stack(count: number, top: Card | null): Container {
     const pile = new Container();
     const c = this.#geometry.card;
     const layers = Math.min(count, MAX_LAYERS);
-    for (let k = 0; k < layers; k++) {
-      const isTop = k === layers - 1;
-      const depth = layers - 1 - k;
-      const sprite = new Sprite(isTop ? this.#cardTexture(top) : this.#underTexture(top !== null));
+    const face = top !== null;
+    if (layers > 1) {
+      const edges = new Graphics();
+      for (let depth = layers - 1; depth >= 1; depth--) {
+        const y = depth * EDGE_STEP;
+        edges.rect(-c / 2, -c / 2 + y, c, c).fill(face ? 0xd8d3c8 : 0xb8953e);
+        edges.rect(-c / 2, c / 2 + y - 0.12, c, 0.12).fill(face ? 0x8f887a : 0x4e3a10);
+      }
+      pile.addChild(edges);
+    }
+    if (layers > 0) {
+      const sprite = new Sprite(this.#cardTexture(top));
       sprite.anchor.set(0.5);
       sprite.width = sprite.height = c;
-      // cards underneath peek out toward the owner, a little darker the deeper they are
-      sprite.y = depth * 0.34;
-      if (!isTop) sprite.tint = shade(0.86 - depth * 0.05);
       pile.addChild(sprite);
     }
     return pile;
@@ -370,22 +376,15 @@ export class TableScene {
       child.destroy();
     });
     if (count <= 0) return;
-    const c = this.#geometry.card;
-    const layers = Math.min(Math.ceil(count / 3), 10);
-    for (let k = 0; k < layers; k++) {
-      const isTop = k === layers - 1;
-      const sprite = new Sprite(isTop ? this.#cardTexture(null) : this.#underTexture(false));
-      sprite.anchor.set(0.5);
-      sprite.width = sprite.height = c;
-      if (!isTop) sprite.tint = shade(0.6 + (k / layers) * 0.3);
-      sprite.position.set(100 - 4 - c / 2, 3.5 + c * 1.1 - k * 0.45);
-      this.#pool.addChild(sprite);
-    }
+    const pile = this.#stack(Math.min(MAX_LAYERS, Math.ceil(count / 4)), null);
+    const point = this.#poolPoint();
+    pile.position.set(point.x, point.y);
+    this.#pool.addChild(pile);
   }
 
   #poolPoint(): Point {
     const c = this.#geometry.card;
-    return { x: 100 - 4 - c / 2, y: 3.5 + c * 0.6 };
+    return { x: 100 - 3.5 - c / 2, y: 3.5 + c / 2 };
   }
 
   // ---------------------------------------------------------------- textures
@@ -409,11 +408,6 @@ export class TableScene {
       this.#textures.set(key, texture);
     }
     return texture;
-  }
-
-  /** cards under the top one: a plain face, or the regular back */
-  #underTexture(face: boolean): Texture {
-    return face ? this.#pixelTexture("under:face", drawPlainFace) : this.#cardTexture(null);
   }
 
   #handTexture(kind: HandKind): Texture {
@@ -587,6 +581,10 @@ export class TableScene {
     });
   }
 
+  #cue(name: "shuffle" | "deal"): void {
+    this.#hooks.sound?.(name);
+  }
+
   #bump(): void {
     const target = this.#target;
     target.pivot.set(50, 50);
@@ -601,78 +599,108 @@ export class TableScene {
     });
   }
 
-  /** after the verdict, revealed cards turn face down and gather in the middle */
-  #gather(end: RoundTerminationType, revealed: Readonly<Record<PlayerId, number>>): void {
+  /**
+   * Round over: the revealed piles stay exactly where they were through the ERROR splash and the
+   * verdict, then turn face down, slide to the middle, and are handed out (losers first, the rest
+   * to the pool). Hand-outs wait for the gather to finish.
+   */
+  #gather(
+    end: RoundTerminationType,
+    revealed: Readonly<Record<PlayerId, number>>,
+    tops: Readonly<Record<PlayerId, Card>>,
+  ): void {
     for (const land of [...this.#inFlight.values()]) land();
     const reported = typeof end === "object" && ("ErrorReported" in end || "FaultyErrorReport" in end);
-    const delay = reported ? 1900 : 900;
-    const sprites: Sprite[] = [];
-    let stagger = 0;
+    const hold = reported ? 1900 : 1000;
+    const g = this.#geometry;
+    const piles: { pile: Container; count: number; index: number }[] = [];
     for (const [id, count] of Object.entries(revealed)) {
       const index = this.#seatIndex(Number(id));
-      if (index < 0) continue;
-      const from = this.#revealedPoint(index);
-      for (let k = 0; k < count; k++) {
+      if (index < 0 || count <= 0) continue;
+      const pile = this.#stack(count, tops[Number(id)] ?? null);
+      const at = this.#revealedPoint(index);
+      pile.position.set(at.x, at.y);
+      pile.rotation = seatRotation(index, g.seats);
+      this.#fx.addChild(pile);
+      piles.push({ pile, count, index });
+    }
+    // the model already emptied the revealed piles; the copies above stand in for them
+    this.#drawPiles();
+
+    this.#gathered = [];
+    this.#gatherReady = this.#tweens.wait(hold).then(async () => {
+      if (piles.length > 0) this.#cue("shuffle");
+      await Promise.all(
+        piles.map(({ pile, count }, k) => {
+          // face down, then into the middle
+          const facedown = this.#stack(count, null);
+          facedown.position.copyFrom(pile.position);
+          facedown.rotation = pile.rotation;
+          pile.destroy({ children: true });
+          this.#fx.addChild(facedown);
+          return this.#tweens
+            .to(
+              facedown,
+              {
+                x: 50 + (Math.random() - 0.5) * 2,
+                y: 50 + (Math.random() - 0.5) * 2,
+                rotation: (Math.random() - 0.5) * 0.5,
+              },
+              { ms: 360, delay: k * 45, ease: ease.inOutCubic },
+            )
+            .then(() => {
+              facedown.destroy({ children: true });
+            });
+        }),
+      );
+      // one sprite per card waiting in the middle
+      const total = piles.reduce((sum, p) => sum + p.count, 0);
+      for (let k = 0; k < total; k++) {
         const sprite = new Sprite(this.#cardTexture(null));
         sprite.anchor.set(0.5);
-        sprite.width = sprite.height = this.#geometry.card;
-        sprite.position.set(from.x, from.y - k * 0.3);
-        sprite.rotation = seatRotation(index, this.#geometry.seats);
-        sprite.alpha = 0;
+        sprite.width = sprite.height = g.card;
+        sprite.position.set(50 + (Math.random() - 0.5) * 1.5, 50 - k * 0.12);
+        sprite.rotation = (Math.random() - 0.5) * 0.4;
         this.#fx.addChild(sprite);
-        sprites.push(sprite);
-        const d = delay + stagger;
-        stagger += 22;
-        void this.#tweens.to(sprite, { alpha: 1 }, { ms: 1, delay: d });
-        void this.#tweens.to(
-          sprite,
-          {
-            x: 50 + (Math.random() - 0.5) * 3,
-            y: 50 + (Math.random() - 0.5) * 3,
-            rotation: (Math.random() - 0.5) * 0.6,
-          },
-          { ms: 380, delay: d, ease: ease.inOutCubic },
-        );
+        this.#gathered.push(sprite);
       }
-    }
-    this.#gathered = sprites;
-    void this.#tweens.wait(delay + stagger + 900).then(() => {
-      // whatever nobody picked up goes to the pool
-      const rest = this.#gathered.splice(0);
-      const pool = this.#poolPoint();
-      rest.forEach((sprite, k) => {
-        void this.#tweens
-          .to(
-            sprite,
-            { x: pool.x, y: pool.y, rotation: 0 },
-            { ms: 420, delay: k * 20, ease: ease.inOutCubic },
-          )
-          .then(() => {
-            sprite.destroy();
-          });
-      });
-      void this.#tweens.to(this.#hits, { alpha: 0 }, { ms: 300 }).then(() => {
-        this.#clearHits();
-        this.#hits.alpha = 1;
-      });
     });
-    // the revealed piles are already empty in the model
-    this.#drawPiles();
+    // whatever nobody picked up goes to the pool (after the hand-outs have taken theirs)
+    void this.#gatherReady
+      .then(() => this.#tweens.wait(260))
+      .then(() => {
+        const rest = this.#gathered.splice(0);
+        const pool = this.#poolPoint();
+        rest.forEach((sprite, k) => {
+          void this.#tweens
+            .to(
+              sprite,
+              { x: pool.x, y: pool.y, rotation: 0 },
+              { ms: 420, delay: k * 18, ease: ease.inOutCubic },
+            )
+            .then(() => {
+              sprite.destroy();
+            });
+        });
+        void this.#tweens.to(this.#hits, { alpha: 0 }, { ms: 300 }).then(() => {
+          this.#clearHits();
+          this.#hits.alpha = 1;
+        });
+      });
   }
 
   #handOut(player: PlayerId, cards: number): void {
     const index = this.#seatIndex(player);
     if (index < 0 || cards <= 0) return;
-    const to = this.#pilePoint(index);
-    const mine = this.#gathered.splice(0, cards);
-    const reported = this.#gathered.length + mine.length;
-    void this.#tweens.wait(reported > 0 ? 1350 : 0).then(() => {
+    void this.#gatherReady.then(() => {
+      const to = this.#pilePoint(index);
+      const mine = this.#gathered.splice(0, cards);
       mine.forEach((sprite, k) => {
         void this.#tweens
           .to(
             sprite,
             { x: to.x, y: to.y, rotation: seatRotation(index, this.#geometry.seats) },
-            { ms: 460, delay: 400 + k * 30, ease: ease.inOutCubic },
+            { ms: 460, delay: k * 35, ease: ease.inOutCubic },
           )
           .then(() => {
             sprite.destroy();

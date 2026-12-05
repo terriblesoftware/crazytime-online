@@ -130,13 +130,3 @@ export function drawCardBack(): HTMLCanvasElement {
   });
   return c;
 }
-
-/** the face of a card under the top one: blank, framed */
-export function drawPlainFace(): HTMLCanvasElement {
-  const [c, ctx] = canvas(32);
-  ctx.fillStyle = PALETTE.cardEdge;
-  ctx.fillRect(0, 0, 32, 32);
-  ctx.fillStyle = PALETTE.cardFace;
-  ctx.fillRect(1, 1, 30, 30);
-  return c;
-}

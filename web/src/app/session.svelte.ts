@@ -54,7 +54,6 @@ const CUE_SOUNDS: Partial<Record<Cue["kind"], Sfx>> = {
   reveal: "flip",
   hit: "hit",
   report: "buzzer",
-  pickup: "shuffle",
   "rule-added": "sting",
   "declare-win": "slap",
 };

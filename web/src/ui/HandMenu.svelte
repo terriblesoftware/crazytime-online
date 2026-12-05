@@ -35,7 +35,8 @@
     position: absolute;
     inset: auto 0 0 0;
     height: 0;
-    z-index: 7;
+    /* above the clock: palm-up wins over clock clicks (D65) */
+    z-index: 9;
     pointer-events: none;
   }
   .slot {

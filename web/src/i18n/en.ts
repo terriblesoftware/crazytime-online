@@ -96,7 +96,7 @@ export const en = {
     match: "MATCH",
     log: "LOG",
     lobby: "LOBBY",
-    settings: "SETTINGS",
+    settings: "SETUP",
     client: "CLIENT",
     seatOrder: "MATCH · SEAT ORDER",
     seatNote: "Same order for everyone. The player after you sits to your left.",

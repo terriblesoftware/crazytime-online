@@ -8,4 +8,4 @@ import type { PlayerId } from "./PlayerId";
 /**
  * a message sent from a client to the server
  */
-export type ClientMessage = { "JoinLobby": LobbyCode } | "HostLobby" | "LeaveLobby" | "FetchLobbyInfo" | { "SetName": string } | "StartGame" | "StartMatch" | "StartRound" | { "TransferHost": PlayerId } | { "KickPlayer": PlayerId } | { "SetSettings": LobbySettings } | { "SetAutoStartPaused": boolean } | "CancelMatch" | { "AddBot": BotDifficulty } | "AddNewRule" | { "RemoveRule": number } | { "PerformAction": InputPlayerAction };
+export type ClientMessage = { "JoinLobby": LobbyCode } | "HostLobby" | "LeaveLobby" | "FetchLobbyInfo" | { "SetName": string } | "StartGame" | "StartMatch" | "StartRound" | { "TransferHost": PlayerId } | { "KickPlayer": PlayerId } | { "SetSettings": LobbySettings } | { "SetAutoStartPaused": boolean } | "CancelMatch" | { "AddBot": BotDifficulty } | { "SetAutopilot": BotDifficulty | null } | "AddNewRule" | { "RemoveRule": number } | { "PerformAction": InputPlayerAction };

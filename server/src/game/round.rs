@@ -29,7 +29,10 @@ pub struct RoundState {
 
     /// hits a confused player might make after the latest move (misread card, mixed-up rules, an
     /// unnoticed double rule), never the correct one. Only bots read this.
-    pub tempting_hits: Vec<HitType>,
+    pub tempting_hits: Vec<(HitType, MisbeliefKind)>,
+
+    /// wrong beliefs about who moves next and how, after the latest move. Only bots read this.
+    pub misbeliefs: Vec<Misbelief>,
 
     // for when a round is finished
     pub round_termination: Option<RoundTerminationType>,
@@ -43,6 +46,7 @@ impl RoundState {
             revealed_card_stacks: HashMap::new(),
             active_effects: Vec::new(),
             tempting_hits: Vec::new(),
+            misbeliefs: Vec::new(),
             action_chain: ActionChain::Moves {
                 previous_moves: Vec::new(),
                 turn_manager: TurnManager {
@@ -225,6 +229,28 @@ pub struct ActionChainMoves {
     pub previous_moves: Vec<ValidInputPlayerMove>,
     pub turn_manager: TurnManager,
     pub move_manager: MoveManager,
+}
+
+/// What a player who got the rules wrong thinks comes next (bots act on these).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Misbelief {
+    pub kind: MisbeliefKind,
+    /// who they think moves next (sorted)
+    pub players: Vec<PlayerId>,
+    /// what they think that move is (sorted, never empty)
+    pub moves: Vec<ValidInputPlayerMoveType>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MisbeliefKind {
+    /// missed the rule that just triggered (e.g. kept counting forward after a time machine)
+    Overlooked,
+    /// two rules triggered and cancel out, but only one was noticed and applied
+    DoubleRule,
+    /// the card was misread (6/9, 3/8, 1/7, a similar-looking clock), and a rule seemed to apply
+    Misread,
+    /// a rule triggered, but the effect of a different rule was applied
+    MixedUp,
 }
 
 /// The correct chain of actions in a state
@@ -620,6 +646,60 @@ pub enum Count {
     NineteenThirty,
     NameOfThisRule,
 }
+impl Count {
+    /// every spoken time from 00:00 to 19:30, by half hours
+    const TIMES: [Count; 40] = [
+        Count::Zero,
+        Count::ZeroThirty,
+        Count::One,
+        Count::OneThirty,
+        Count::Two,
+        Count::TwoThirty,
+        Count::Three,
+        Count::ThreeThirty,
+        Count::Four,
+        Count::FourThirty,
+        Count::Five,
+        Count::FiveThirty,
+        Count::Six,
+        Count::SixThirty,
+        Count::Seven,
+        Count::SevenThirty,
+        Count::Eight,
+        Count::EightThirty,
+        Count::Nine,
+        Count::NineThirty,
+        Count::Ten,
+        Count::TenThirty,
+        Count::Eleven,
+        Count::ElevenThirty,
+        Count::Twelve,
+        Count::TwelveThirty,
+        Count::Thirteen,
+        Count::ThirteenThirty,
+        Count::Fourteen,
+        Count::FourteenThirty,
+        Count::Fifteen,
+        Count::FifteenThirty,
+        Count::Sixteen,
+        Count::SixteenThirty,
+        Count::Seventeen,
+        Count::SeventeenThirty,
+        Count::Eighteen,
+        Count::EighteenThirty,
+        Count::Nineteen,
+        Count::NineteenThirty,
+    ];
+
+    /// the spoken time `half_hours` half hours after 00:00, if it exists (00:00 to 19:30)
+    pub fn from_half_hours(half_hours: isize) -> Option<Count> {
+        usize::try_from(half_hours)
+            .ok()
+            .and_then(|i| Self::TIMES.get(i))
+            .copied()
+    }
+}
+
 impl From<Time> for Count {
     fn from(value: Time) -> Self {
         match value {

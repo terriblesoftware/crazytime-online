@@ -13,12 +13,12 @@ use crate::{
         r#match::{MatchInfo, MatchState, MatchTerminationType, NotEnoughCards, RoundOutcome},
         round::{
             ActionChain, ActionChainMoves, Count, Expectation, HitType, InputPlayerAction,
-            InputPlayerMove, PlayerAction, PlayerActionType, PlayerMove, RoundState,
-            RoundTerminationType, TimeInterval,
+            InputPlayerMove, Misbelief, MisbeliefKind, PlayerAction, PlayerActionType, PlayerMove,
+            RoundState, RoundTerminationType,
         },
     },
     lobby::{Ctx, PlayerId},
-    rules::{RuleInfo, RuleManager},
+    rules::{RuleEffect, RuleInfo, RuleManager},
     timers::TimerKey,
 };
 
@@ -551,8 +551,18 @@ impl GameState {
                 previous_moves: &previous_moves,
                 revealed_card_stacks: &current_round.revealed_card_stacks,
             };
-            // what a confused player might hit now (bots only; computed before the real effects run)
-            let tempting_hits = {
+            // what confused players might believe now (bots only; dry runs before the real
+            // effects run): the new rule overlooked, or a wrong effect applied
+            let chain_before = current_round.action_chain.clone();
+            let old_effects = current_round.active_effects.clone();
+            let mut beliefs: Vec<(MisbeliefKind, ActionChain)> = Vec::new();
+            if self.rule_manager.get_new_active_effect(&game_ctx).is_some() {
+                beliefs.push((
+                    MisbeliefKind::Overlooked,
+                    dry_run(&chain_before, &old_effects, &game_ctx),
+                ));
+            }
+            {
                 let readings = misreadings(&previous_moves, &current_round.revealed_card_stacks);
                 let misread: Vec<GameContext> = readings
                     .iter()
@@ -562,28 +572,12 @@ impl GameState {
                         ..game_ctx
                     })
                     .collect();
-                let mut hits: Vec<HitType> = Vec::new();
-                for effect in self.rule_manager.tempting_effects(&game_ctx, &misread) {
-                    if let ActionChain::Moves {
-                        previous_moves,
-                        turn_manager,
-                        move_manager,
-                    } = current_round.action_chain.clone()
-                        && let ActionChain::Hit { hit_type, .. } = (*effect.handler)(
-                            ActionChainMoves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            },
-                            &game_ctx,
-                        )
-                        && !hits.contains(&hit_type)
-                    {
-                        hits.push(hit_type);
-                    }
+                for (kind, effect) in self.rule_manager.tempting_effects(&game_ctx, &misread) {
+                    let mut effects = old_effects.clone();
+                    effects.push(effect);
+                    beliefs.push((kind, dry_run(&chain_before, &effects, &game_ctx)));
                 }
-                hits
-            };
+            }
             if let Some(rule_effect) = self.rule_manager.get_new_active_effect(&game_ctx) {
                 current_round.active_effects.push(rule_effect);
             }
@@ -617,7 +611,36 @@ impl GameState {
                 kept_effects.reverse();
                 kept_effects
             });
+            // keep the beliefs that differ from the truth
+            let truth = current_round
+                .action_chain
+                .expectation(&current_match.players);
+            let mut tempting_hits: Vec<(HitType, MisbeliefKind)> = Vec::new();
+            let mut misbeliefs: Vec<Misbelief> = Vec::new();
+            for (kind, chain) in beliefs {
+                match chain.expectation(&current_match.players) {
+                    Expectation::Hit { hit_type, .. } => {
+                        if !tempting_hits.contains(&(hit_type, kind)) {
+                            tempting_hits.push((hit_type, kind));
+                        }
+                    }
+                    Expectation::Move { players, moves, .. } => {
+                        let same = matches!(&truth, Expectation::Move { players: p, moves: m, .. }
+                            if *p == players && *m == moves);
+                        let belief = Misbelief {
+                            kind,
+                            players,
+                            moves,
+                        };
+                        if !same && !misbeliefs.contains(&belief) {
+                            misbeliefs.push(belief);
+                        }
+                    }
+                    Expectation::Report => {}
+                }
+            }
             current_round.tempting_hits = tempting_hits;
+            current_round.misbeliefs = misbeliefs;
         }
 
         // every action restarts the clock for the next one
@@ -626,12 +649,36 @@ impl GameState {
     }
 }
 
+/// runs `effects` on a copy of `chain` the way a move does (last to first), for dry runs
+fn dry_run(chain: &ActionChain, effects: &[RuleEffect], ctx: &GameContext) -> ActionChain {
+    let mut chain = chain.clone();
+    for effect in effects.iter().rev() {
+        let ActionChain::Moves {
+            previous_moves,
+            turn_manager,
+            move_manager,
+        } = chain
+        else {
+            break;
+        };
+        chain = (*effect.handler)(
+            ActionChainMoves {
+                previous_moves,
+                turn_manager,
+                move_manager,
+            },
+            ctx,
+        );
+    }
+    chain
+}
+
 /// the moves and revealed piles of one way of (mis)reading the table
 type Reading = (Vec<(PlayerId, PlayerMove)>, HashMap<PlayerId, Vec<Card>>);
 
-/// The table as a person might misread it right after a move: the new card's time off by half an
-/// hour, its clock type taken for a similar-looking one, or the call misheard by half an
-/// hour. Feeds the bots' plausible mistakes; never used for judging.
+/// The table as a person might misread it right after a move: an hour digit that looks like
+/// another one (6/9 on a turned card, 3/8, 1/7), or the clock taken for a look-alike type.
+/// Feeds the bots' plausible mistakes; never used for judging.
 fn misreadings(
     previous_moves: &[(PlayerId, PlayerMove)],
     stacks: &HashMap<PlayerId, Vec<Card>>,
@@ -639,84 +686,61 @@ fn misreadings(
     let Some(&(player, last)) = previous_moves.last() else {
         return Vec::new();
     };
-    let near = [
-        TimeInterval::MINUSTHIRTYMINUTES,
-        TimeInterval::THIRTYMINUTES,
-    ];
+    let card = match last {
+        PlayerMove::CountAndLayCard { card, .. } | PlayerMove::LayCard(card) => card,
+        PlayerMove::Count(_) => return Vec::new(),
+    };
+    // only clocks that really look alike: the two ornate mantel clocks, the two blue glows
     let lookalike = |clock: ClockType| match clock {
-        ClockType::Yellow => ClockType::Purple,
-        ClockType::Purple => ClockType::Yellow,
-        ClockType::Atomic => ClockType::TimeMachine,
-        ClockType::TimeMachine => ClockType::Atomic,
-        ClockType::Watch => ClockType::Hourglass,
-        ClockType::Hourglass => ClockType::Watch,
-        ClockType::Sun => ClockType::Watch,
-        ClockType::Chinese => ClockType::Purple,
+        ClockType::Yellow => Some(ClockType::Purple),
+        ClockType::Purple => Some(ClockType::Yellow),
+        ClockType::Atomic => Some(ClockType::TimeMachine),
+        ClockType::TimeMachine => Some(ClockType::Atomic),
+        _ => None,
     };
-    let (card, count) = match last {
-        PlayerMove::CountAndLayCard { card, count } => (Some(card), Some(count)),
-        PlayerMove::LayCard(card) => (Some(card), None),
-        PlayerMove::Count(count) => (None, Some(count)),
+    // hours whose digits are easy to mistake, minutes kept
+    let digit_twin = |time: Time| -> Option<Time> {
+        let half_hours = time.get_index() as isize + 2; // Time::One is 2 half hours after 00:00
+        let (hour, half) = (half_hours / 2, half_hours % 2);
+        let twin = match hour {
+            6 => 9,
+            9 => 6,
+            3 => 8,
+            8 => 3,
+            1 => 7,
+            7 => 1,
+            _ => return None,
+        };
+        Time::ALL
+            .get(usize::try_from(twin * 2 + half - 2).ok()?)
+            .copied()
     };
-    let mut cards: Vec<Card> = Vec::new();
-    if let Some(card) = card {
-        cards.extend(near.iter().map(|i| Card {
-            time: card.time.plus(i),
-            ..card
-        }));
-        cards.push(Card {
-            clock: lookalike(card.clock),
-            ..card
-        });
+    let mut seen: Vec<Card> = Vec::new();
+    if let Some(clock) = lookalike(card.clock) {
+        seen.push(Card { clock, ..card });
     }
-    let counts: Vec<Count> = count
-        .and_then(|count| Time::try_from(&count).ok())
-        .map(|time| {
-            [
-                TimeInterval::MINUSTHIRTYMINUTES,
-                TimeInterval::THIRTYMINUTES,
-            ]
-            .iter()
-            .map(|i| Count::from(time.plus(i)))
-            .collect()
+    if let Some(time) = digit_twin(card.time) {
+        seen.push(Card { time, ..card });
+    }
+    seen.into_iter()
+        .map(|misread| {
+            let mut moves = previous_moves.to_vec();
+            if let Some(slot) = moves.last_mut() {
+                slot.1 = match last {
+                    PlayerMove::CountAndLayCard { count, .. } => PlayerMove::CountAndLayCard {
+                        card: misread,
+                        count,
+                    },
+                    _ => PlayerMove::LayCard(misread),
+                };
+            }
+            let mut stacks = stacks.clone();
+            if let Some(top) = stacks.get_mut(&player).and_then(|pile| pile.last_mut()) {
+                *top = misread;
+            }
+            (moves, stacks)
         })
-        .unwrap_or_default();
-    let with = |new_move: PlayerMove, new_card: Option<Card>| {
-        let mut moves = previous_moves.to_vec();
-        if let Some(slot) = moves.last_mut() {
-            slot.1 = new_move;
-        }
-        let mut stacks = stacks.clone();
-        if let (Some(new_card), Some(top)) = (
-            new_card,
-            stacks.get_mut(&player).and_then(|pile| pile.last_mut()),
-        ) {
-            *top = new_card;
-        }
-        (moves, stacks)
-    };
-    let mut out = Vec::new();
-    for misread in cards {
-        let new_move = match last {
-            PlayerMove::CountAndLayCard { count, .. } => PlayerMove::CountAndLayCard {
-                card: misread,
-                count,
-            },
-            _ => PlayerMove::LayCard(misread),
-        };
-        out.push(with(new_move, Some(misread)));
-    }
-    for misheard in counts {
-        let new_move = match last {
-            PlayerMove::CountAndLayCard { card, .. } => PlayerMove::CountAndLayCard {
-                card,
-                count: misheard,
-            },
-            _ => PlayerMove::Count(misheard),
-        };
-        out.push(with(new_move, None));
-    }
-    out
+        .collect()
 }
 
 /// what a confused player at this table might hit right now (bots only)
@@ -735,7 +759,35 @@ impl GameState {
             })
     }
 
-    pub fn tempting_hits(&self) -> &[HitType] {
+    /// who made the latest action this round
+    pub fn last_actor(&self) -> Option<PlayerId> {
+        let round = self.current_match.as_ref()?.current_round.as_ref()?;
+        round.player_actions.last().map(|action| action.player_id)
+    }
+
+    /// the last spoken time this round, if any (bots use it for counting slips)
+    pub fn last_said(&self) -> Option<Time> {
+        let round = self.current_match.as_ref()?.current_round.as_ref()?;
+        round
+            .player_actions
+            .iter()
+            .rev()
+            .find_map(|action| match action.r#type {
+                PlayerActionType::Move(
+                    PlayerMove::CountAndLayCard { count, .. } | PlayerMove::Count(count),
+                ) => Time::try_from(&count).ok(),
+                _ => None,
+            })
+    }
+
+    pub fn misbeliefs(&self) -> &[Misbelief] {
+        self.current_match
+            .as_ref()
+            .and_then(|m| m.current_round.as_ref())
+            .map_or(&[], |round| round.misbeliefs.as_slice())
+    }
+
+    pub fn tempting_hits(&self) -> &[(HitType, MisbeliefKind)] {
         self.current_match
             .as_ref()
             .and_then(|m| m.current_round.as_ref())
@@ -847,4 +899,42 @@ pub struct GameInfo {
 #[derive(Debug)]
 pub enum GameMessage {
     ActionPerformed(InputPlayerAction),
+}
+
+#[cfg(test)]
+mod misreading_tests {
+    use super::*;
+
+    #[test]
+    fn misreads_only_lookalike_digits_and_clocks() {
+        let player = PlayerId::from(0);
+        let read = |card: Card| {
+            let moves = vec![(player, PlayerMove::LayCard(card))];
+            let stacks = HashMap::from([(player, vec![card])]);
+            misreadings(&moves, &stacks)
+                .into_iter()
+                .map(|(_, stacks)| stacks[&player][0])
+                .collect::<Vec<_>>()
+        };
+        let six_thirty = Card {
+            clock: ClockType::Yellow,
+            time: Time::SixThirty,
+        };
+        let seen = read(six_thirty);
+        assert!(seen.contains(&Card {
+            clock: ClockType::Purple,
+            ..six_thirty
+        }));
+        assert!(seen.contains(&Card {
+            time: Time::NineThirty,
+            ..six_thirty
+        }));
+        assert_eq!(seen.len(), 2);
+        // 02:00 has no look-alike digits and a sundial looks like nothing else
+        let two = Card {
+            clock: ClockType::Sun,
+            time: Time::Two,
+        };
+        assert!(read(two).is_empty());
+    }
 }

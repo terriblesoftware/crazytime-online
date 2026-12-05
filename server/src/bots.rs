@@ -5,8 +5,12 @@
 //! - reaction times are log-normal: mostly quick, sometimes a long hesitation;
 //! - a hit is not always spotted: whoever spots it hits first, and the rest *follow the crowd*
 //!   quickly once they see hands on the stop card (the more hands, the faster);
-//! - they sometimes forget an active rule and just count on normally ("rule blindness");
-//! - mistakes get likelier the more rules are active ("pressure");
+//! - moves follow what the bot *believes* the rules are: after each card the server lists the
+//!   wrong beliefs a person could hold (the rule that just triggered overlooked, a mixed-up rule,
+//!   one half of a double rule, a misread card), and a bot sometimes acts on one of them; this can
+//!   even make it move out of turn. The only other slip is counting past the wrap (13:00 after
+//!   12:30, 00:30 before 01:00); no random wrong times;
+//! - slips get likelier the more rules are active ("pressure");
 //! - wrong hits only come from real confusion: the server lists what a confused person might hit
 //!   after each move (a misread card, mixed-up rules, an unnoticed double rule); bots never slap
 //!   the table out of nowhere, and only use the wrong hand when another rule hits that way;
@@ -23,8 +27,8 @@ use ts_rs::TS;
 use crate::{
     card::Time,
     game::round::{
-        Expectation, HitType, InputPlayerAction, InputPlayerMove, ValidCount,
-        ValidInputPlayerMoveType,
+        Count, Expectation, HitType, InputPlayerAction, InputPlayerMove, Misbelief, MisbeliefKind,
+        ValidCount, ValidInputPlayerMoveType,
     },
     lobby::PlayerId,
 };
@@ -52,11 +56,11 @@ pub struct BotPolicy {
     pub report_ms: f64,
     /// spread of the log-normal reaction time
     pub sigma: f64,
-    /// base chance that a move is wrong
+    /// chance to count past the wrap when the count wraps (13:00 instead of 01:00)
     pub mistake: f64,
     /// extra mistake chance per active rule beyond the two defaults
     pub pressure: f64,
-    /// chance to ignore a special rule and count on normally
+    /// chance to overlook a rule that just triggered and move as if it had not
     pub rule_blindness: f64,
     /// chance to spot a hit before anyone else has hit
     pub notice: f64,
@@ -74,7 +78,7 @@ impl BotPolicy {
                 move_ms: 1900.0,
                 hit_ms: 1800.0,
                 follow_ms: 700.0,
-                report_ms: 2600.0,
+                report_ms: 3400.0,
                 sigma: 0.45,
                 mistake: 0.06,
                 pressure: 0.02,
@@ -88,7 +92,7 @@ impl BotPolicy {
                 move_ms: 1300.0,
                 hit_ms: 1300.0,
                 follow_ms: 520.0,
-                report_ms: 1900.0,
+                report_ms: 2600.0,
                 sigma: 0.38,
                 mistake: 0.035,
                 pressure: 0.012,
@@ -102,7 +106,7 @@ impl BotPolicy {
                 move_ms: 900.0,
                 hit_ms: 950.0,
                 follow_ms: 400.0,
-                report_ms: 1300.0,
+                report_ms: 1900.0,
                 sigma: 0.3,
                 mistake: 0.015,
                 pressure: 0.006,
@@ -116,7 +120,7 @@ impl BotPolicy {
                 move_ms: 650.0,
                 hit_ms: 700.0,
                 follow_ms: 320.0,
-                report_ms: 900.0,
+                report_ms: 1400.0,
                 sigma: 0.22,
                 mistake: 0.006,
                 pressure: 0.003,
@@ -156,6 +160,18 @@ impl BotPolicy {
     fn confusion_chance(&self, active_rules: usize) -> f64 {
         (self.confusion * (1.0 + 0.15 * active_rules.saturating_sub(2) as f64)).clamp(0.0, 0.9)
     }
+
+    /// chance to act on a wrong belief of this kind: missing a rule is the common mistake,
+    /// misreading a card rarer, and mixing up which effect belongs to a rule rarer still
+    fn belief_chance(&self, kind: MisbeliefKind, active_rules: usize) -> f64 {
+        let confusion = self.confusion_chance(active_rules);
+        match kind {
+            MisbeliefKind::Overlooked => self.rule_blindness,
+            MisbeliefKind::DoubleRule => (self.rule_blindness * 1.5).min(0.9),
+            MisbeliefKind::Misread => confusion,
+            MisbeliefKind::MixedUp => confusion * 0.25,
+        }
+    }
 }
 
 /// what a bot has decided to do when its think-timer fires
@@ -178,10 +194,17 @@ pub struct BotView<'a> {
     pub active_rules: usize,
     /// players in the match
     pub seated: usize,
-    /// hits a confused player might make after the latest move (see `RoundState::tempting_hits`)
-    pub tempting: &'a [HitType],
+    /// hits a confused player might make after the latest move, and why
+    /// (see `RoundState::tempting_hits`)
+    pub tempting: &'a [(HitType, MisbeliefKind)],
     /// a move was just made: the moment people look at the new card and might get confused
     pub fresh_move: bool,
+    /// wrong beliefs about the next move (see `RoundState::misbeliefs`)
+    pub misbeliefs: &'a [Misbelief],
+    /// the last spoken time this round
+    pub last_said: Option<Time>,
+    /// who made the latest action (after a mistake, the one who made it)
+    pub last_actor: Option<PlayerId>,
 }
 
 impl BotView<'_> {
@@ -212,35 +235,69 @@ pub fn plan(view: &BotView, policy: &BotPolicy, rng: &mut impl Rng) -> Option<(D
         Expectation::Hit { .. } if !concerns(view) => None,
         Expectation::Hit { .. } => match view.hitters() {
             // nobody has hit yet: only a bot that spots it goes first
-            0 => rng
-                .random_bool(policy.notice)
-                .then(|| (policy.reaction(policy.hit_ms, rng), BotPlan::Respond)),
+            0 => {
+                if rng.random_bool(policy.notice) {
+                    Some((policy.reaction(policy.hit_ms, rng), BotPlan::Respond))
+                } else {
+                    // didn't see it: if it is the bot's turn as far as it knows, it plays on
+                    play_on(view, policy, rng)
+                }
+            }
             hitters => Some((policy.follow(hitters, view.seated, rng), BotPlan::Follow)),
         },
+        // whoever just made the mistake believes it was right, and does not report it
+        Expectation::Report if view.last_actor == Some(view.bot) => None,
         Expectation::Report => Some((policy.reaction(policy.report_ms, rng), BotPlan::Respond)),
     }
 }
 
-/// a confused reaction to the move that was just made, if any
-fn confused(view: &BotView, policy: &BotPolicy, rng: &mut impl Rng) -> Option<(Duration, BotPlan)> {
-    if !view.fresh_move || view.tempting.is_empty() {
+/// a move made on a wrong belief that it is the bot's turn (when a hit or another player is due)
+fn play_on(view: &BotView, policy: &BotPolicy, rng: &mut impl Rng) -> Option<(Duration, BotPlan)> {
+    if !view.fresh_move || view.hand_is_empty {
         return None;
     }
-    let chance = policy.confusion_chance(view.active_rules);
-    if rng.random_bool(chance) {
-        let hit = *view.tempting.choose(rng)?;
+    let belief = view
+        .misbeliefs
+        .iter()
+        .filter(|belief| belief.players.contains(&view.bot))
+        .find(|belief| rng.random_bool(policy.belief_chance(belief.kind, view.active_rules)))?;
+    let chosen = *belief.moves.choose(rng)?;
+    Some((
+        policy.reaction(policy.move_ms, rng),
+        BotPlan::Overreact(InputPlayerAction::Move(InputPlayerMove::from(chosen))),
+    ))
+}
+
+/// a confused reaction to the move that was just made, if any
+fn confused(view: &BotView, policy: &BotPolicy, rng: &mut impl Rng) -> Option<(Duration, BotPlan)> {
+    if !view.fresh_move {
+        return None;
+    }
+    // thinking it is its own turn
+    if let Some(out_of_turn) = play_on(view, policy, rng) {
+        return Some(out_of_turn);
+    }
+    if view.tempting.is_empty() {
+        return None;
+    }
+    let believed = view
+        .tempting
+        .iter()
+        .find(|(_, kind)| rng.random_bool(policy.belief_chance(*kind, view.active_rules)));
+    if let Some((hit, _)) = believed {
         return Some((
             policy.reaction(policy.hit_ms, rng),
-            BotPlan::Overreact(InputPlayerAction::Hit(hit)),
+            BotPlan::Overreact(InputPlayerAction::Hit(*hit)),
         ));
     }
     // or the opposite: thinking the player missed a rule and crying error
-    rng.random_bool(chance * 0.2).then(|| {
-        (
-            policy.reaction(policy.report_ms, rng),
-            BotPlan::Overreact(InputPlayerAction::ReportError),
-        )
-    })
+    rng.random_bool(policy.confusion_chance(view.active_rules) * 0.15)
+        .then(|| {
+            (
+                policy.reaction(policy.report_ms, rng),
+                BotPlan::Overreact(InputPlayerAction::ReportError),
+            )
+        })
 }
 
 /// A quicker reaction for a bot that is still waiting while others hit, if it beats `remaining`.
@@ -269,45 +326,47 @@ pub fn act(
     rng: &mut impl Rng,
 ) -> Option<InputPlayerAction> {
     if let BotPlan::Overreact(action) = plan {
-        // only if the table is still calm and it is not the bot's own turn
-        let calm = matches!(view.expectation, Expectation::Move { .. }) && !concerns(view);
-        return calm.then(|| action.clone());
+        // only while the moment lasts: nothing else happened, and the bot is not expected anyway
+        let still = !matches!(view.expectation, Expectation::Report)
+            && !(matches!(view.expectation, Expectation::Move { .. }) && concerns(view));
+        return still.then(|| action.clone());
     }
     if !concerns(view) {
         return None;
     }
     match view.expectation {
-        Expectation::Move { moves, natural, .. } => {
+        Expectation::Move { moves, .. } => {
             if view.hand_is_empty {
                 return Some(InputPlayerAction::DeclareWin);
             }
+            // acting on a wrong belief about the rules (the bot is the one moving in it too)
+            for belief in view.misbeliefs {
+                if belief.players.contains(&view.bot)
+                    && rng.random_bool(policy.belief_chance(belief.kind, view.active_rules))
+                {
+                    let chosen = *belief.moves.choose(rng)?;
+                    return Some(InputPlayerAction::Move(InputPlayerMove::from(chosen)));
+                }
+            }
             let correct = *moves.choose(rng)?;
-            let chosen = if rng.random_bool(policy.mistake_chance(view.active_rules)) {
-                wrong_move(correct, rng)
-            } else if moves.as_slice() != [*natural] && rng.random_bool(policy.rule_blindness) {
-                // forgot about the rule
-                *natural
-            } else {
-                correct
-            };
-            Some(InputPlayerAction::Move(InputPlayerMove::from(chosen)))
+            if let Some(slip) = wrap_slip(correct, view.last_said)
+                && rng.random_bool(policy.mistake_chance(view.active_rules))
+            {
+                return Some(InputPlayerAction::Move(InputPlayerMove::CountAndLayCard(
+                    slip,
+                )));
+            }
+            Some(InputPlayerAction::Move(InputPlayerMove::from(correct)))
         }
         Expectation::Hit { hit_type, .. } => {
             // the wrong hand only when another rule in play hits that way
-            let others: Vec<HitType> = view
-                .tempting
-                .iter()
-                .copied()
-                .filter(|other| other != hit_type)
-                .collect();
-            let mixed_up = !others.is_empty()
-                && rng.random_bool(policy.confusion_chance(view.active_rules) * 0.6);
-            let hit = if mixed_up {
-                *others.choose(rng)?
-            } else {
-                *hit_type
-            };
-            Some(InputPlayerAction::Hit(hit))
+            let wrong = view.tempting.iter().find(|(other, kind)| {
+                other != hit_type
+                    && rng.random_bool(policy.belief_chance(*kind, view.active_rules) * 0.6)
+            });
+            Some(InputPlayerAction::Hit(
+                wrong.map_or(*hit_type, |(other, _)| *other),
+            ))
         }
         // every look is a chance to notice; missing it now means looking again later
         Expectation::Report => rng
@@ -316,24 +375,27 @@ pub fn act(
     }
 }
 
-/// a plausible mistake: the right kind of move with a different time
-fn wrong_move(correct: ValidInputPlayerMoveType, rng: &mut impl Rng) -> ValidInputPlayerMoveType {
-    let correct_time = match correct {
-        ValidInputPlayerMoveType::CountAndLayCard(ValidCount::Time(time))
-        | ValidInputPlayerMoveType::Count(ValidCount::Time(time)) => Some(time),
-        _ => None,
+/// Counting past the wrap, the one slip people make on their own: 13:00 instead of 01:00 after
+/// 12:30, or 00:30 instead of 12:30 before 01:00 when counting backwards. `None` when the
+/// correct count does not wrap.
+fn wrap_slip(correct: ValidInputPlayerMoveType, last_said: Option<Time>) -> Option<Count> {
+    let ValidInputPlayerMoveType::CountAndLayCard(ValidCount::Time(next)) = correct else {
+        return None;
     };
-    let wrong: Vec<Time> = Time::ALL
-        .into_iter()
-        .filter(|time| Some(*time) != correct_time)
-        .collect();
-    let time = ValidCount::Time(*wrong.choose(rng).unwrap_or(&Time::One));
-    match correct {
-        ValidInputPlayerMoveType::Count(_) => ValidInputPlayerMoveType::Count(time),
-        ValidInputPlayerMoveType::CountAndLayCard(_) | ValidInputPlayerMoveType::LayCard => {
-            ValidInputPlayerMoveType::CountAndLayCard(time)
-        }
+    let last = last_said?;
+    // the step as counted, -11.5h..+12h in half hours
+    let mut step = next.get_index() as isize - last.get_index() as isize;
+    if step > 12 {
+        step -= 24;
+    } else if step <= -12 {
+        step += 24;
     }
+    // Time::One is 2 half hours after 00:00
+    let unwrapped = last.get_index() as isize + 2 + step;
+    let wrapped = next.get_index() as isize + 2;
+    (unwrapped != wrapped)
+        .then(|| Count::from_half_hours(unwrapped))
+        .flatten()
 }
 
 #[cfg(test)]
@@ -370,7 +432,20 @@ mod tests {
             seated: 4,
             tempting: &[],
             fresh_move: true,
+            misbeliefs: &[],
+            last_said: None,
+            last_actor: None,
         }
+    }
+
+    #[test]
+    fn the_bot_that_erred_does_not_report_itself() {
+        let mut rng = StdRng::seed_from_u64(9);
+        let report = Expectation::Report;
+        let mut erred = view(1, &report);
+        erred.last_actor = Some(PlayerId::from(1));
+        assert!(plan(&erred, &PERFECT, &mut rng).is_none());
+        assert!(plan(&view(2, &report), &PERFECT, &mut rng).is_some());
     }
 
     const PERFECT: BotPolicy = BotPolicy {
@@ -409,52 +484,105 @@ mod tests {
         );
     }
 
+    fn forward_belief(players: &[usize]) -> Misbelief {
+        Misbelief {
+            kind: MisbeliefKind::Overlooked,
+            players: players.iter().copied().map(PlayerId::from).collect(),
+            moves: vec![ValidInputPlayerMoveType::CountAndLayCard(ValidCount::Time(
+                Time::Four,
+            ))],
+        }
+    }
+
     #[test]
-    fn rule_blind_bots_count_on_normally() {
+    fn a_bot_that_overlooks_the_new_rule_moves_by_the_old_rules() {
         let mut rng = StdRng::seed_from_u64(0);
-        let natural = ValidInputPlayerMoveType::CountAndLayCard(ValidCount::Time(Time::Four));
-        let expectation = Expectation::Move {
-            players: vec![PlayerId::from(1)],
-            moves: vec![three()],
-            natural,
-        };
         let blind = BotPolicy {
             rule_blindness: 1.0,
             ..PERFECT
         };
+        let expectation = exp_move(&[1]);
+        let beliefs = [forward_belief(&[1])];
+        let mut seen = view(1, &expectation);
+        seen.misbeliefs = &beliefs;
         assert_eq!(
-            act(&view(1, &expectation), &BotPlan::Respond, &blind, &mut rng),
+            act(&seen, &BotPlan::Respond, &blind, &mut rng),
             Some(InputPlayerAction::Move(InputPlayerMove::CountAndLayCard(
                 Count::Four
+            )))
+        );
+        // a bot that notices the rule plays correctly
+        assert_eq!(
+            act(&seen, &BotPlan::Respond, &PERFECT, &mut rng),
+            Some(InputPlayerAction::Move(InputPlayerMove::CountAndLayCard(
+                Count::Three
             )))
         );
     }
 
     #[test]
-    fn mistakes_are_wrong_but_well_formed() {
-        let mut rng = StdRng::seed_from_u64(0);
+    fn a_confused_bot_may_move_out_of_turn() {
+        let mut rng = StdRng::seed_from_u64(1);
+        let blind = BotPolicy {
+            rule_blindness: 1.0,
+            ..PERFECT
+        };
+        // player 2 should move, but bot 1 believes it is its turn
+        let expectation = exp_move(&[2]);
+        let beliefs = [forward_belief(&[1])];
+        let mut seen = view(1, &expectation);
+        seen.misbeliefs = &beliefs;
+        let (_, bot_plan) = plan(&seen, &blind, &mut rng).unwrap();
+        assert!(matches!(
+            bot_plan,
+            BotPlan::Overreact(InputPlayerAction::Move(_))
+        ));
+        // without a wrong belief it stays still
+        assert!(plan(&view(1, &expectation), &blind, &mut rng).is_none());
+    }
+
+    #[test]
+    fn no_random_wrong_times() {
+        let mut rng = StdRng::seed_from_u64(2);
         let sloppy = BotPolicy {
             mistake: 1.0,
             ..PERFECT
         };
-        let mut wrong = 0;
-        for _ in 0..200 {
-            let action = act(
-                &view(2, &exp_move(&[2])),
-                &BotPlan::Respond,
-                &sloppy,
-                &mut rng,
+        // 02:30 -> 03:00 does not wrap, so even a sloppy bot says 03:00
+        let expectation = exp_move(&[1]);
+        let mut seen = view(1, &expectation);
+        seen.last_said = Some(Time::TwoThirty);
+        for _ in 0..100 {
+            assert_eq!(
+                act(&seen, &BotPlan::Respond, &sloppy, &mut rng),
+                Some(InputPlayerAction::Move(InputPlayerMove::CountAndLayCard(
+                    Count::Three
+                )))
             );
-            // always a well-formed count-and-lay; the mistake chance is capped at 90%
-            let Some(InputPlayerAction::Move(InputPlayerMove::CountAndLayCard(count))) = action
-            else {
-                panic!("unexpected action {action:?}");
-            };
-            if count != Count::Three {
-                wrong += 1;
-            }
         }
-        assert!((160..200).contains(&wrong), "{wrong} of 200 were wrong");
+    }
+
+    #[test]
+    fn counting_past_the_wrap() {
+        let to = |time| ValidInputPlayerMoveType::CountAndLayCard(ValidCount::Time(time));
+        // forwards: 12:30 -> 01:00, said as 13:00
+        assert_eq!(
+            wrap_slip(to(Time::One), Some(Time::TwelveThirty)),
+            Some(Count::Thirteen)
+        );
+        // forwards by an hour: 12:00 -> 01:00, said as 13:00
+        assert_eq!(
+            wrap_slip(to(Time::One), Some(Time::Twelve)),
+            Some(Count::Thirteen)
+        );
+        // backwards: 01:00 -> 12:30, said as 00:30
+        assert_eq!(
+            wrap_slip(to(Time::TwelveThirty), Some(Time::One)),
+            Some(Count::ZeroThirty)
+        );
+        // no wrap, no slip
+        assert_eq!(wrap_slip(to(Time::Five), Some(Time::Four)), None);
+        assert_eq!(wrap_slip(to(Time::Five), None), None);
     }
 
     #[test]
@@ -539,7 +667,7 @@ mod tests {
             assert!(plan(&view(1, &calm), &confused, &mut rng).is_none());
         }
         let mut tempted = view(1, &calm);
-        tempted.tempting = &[HitType::Double];
+        tempted.tempting = &[(HitType::Double, MisbeliefKind::Misread)];
         let (_, bot_plan) = plan(&tempted, &confused, &mut rng).unwrap();
         assert_eq!(
             bot_plan,
@@ -565,7 +693,10 @@ mod tests {
             );
         }
         let mut mixed = view(1, &hit);
-        mixed.tempting = &[HitType::Single, HitType::UpsideDown];
+        mixed.tempting = &[
+            (HitType::Single, MisbeliefKind::Misread),
+            (HitType::UpsideDown, MisbeliefKind::Misread),
+        ];
         let wrong = (0..200)
             .filter(|_| {
                 act(&mixed, &BotPlan::Respond, &confused, &mut rng)

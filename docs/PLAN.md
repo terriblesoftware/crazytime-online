@@ -257,7 +257,10 @@ D70 action log tab · D71 scanned card art (user decision, amends D1) · D72 dea
 evenly by default; cards per player is an optional cap · D73 human-like bots (user feedback 2026-12-05):
 hits are spotted or missed, the crowd follows the first hand quickly, wrong hits only from real
 confusion (misread card, mixed-up rules, unnoticed double rule), wrong hand only when another rule
-hits that way · D74 hand sprites from inspiration/hand.png + upside_down_hand.png; palm side paler.
+hits that way; D75 bot moves come from beliefs: an overlooked new rule, an unnoticed double rule,
+a misread card (6/9, 3/8, 1/7, look-alike clocks), rarely a mixed-up rule; the only free slip is
+counting past the wrap (13:00, 00:30); no random wrong times; slower reports, never of one's own
+mistake · D74 hand sprites from inspiration/hand.png + upside_down_hand.png; palm side paler.
 
 ## Appendix B — Sources
 

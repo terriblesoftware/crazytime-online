@@ -9,7 +9,7 @@ use crate::{
     game::{
         GameContext,
         round::{
-            ActionChain, ActionChainMoves, HitType, TimeInterval, ValidCount,
+            ActionChain, ActionChainMoves, HitType, MisbeliefKind, TimeInterval, ValidCount,
             ValidInputPlayerMoveType,
         },
     },
@@ -1095,7 +1095,11 @@ impl RuleManager {
     /// - two or more criteria match (they cancel out), but someone notices only one of them;
     /// - one criteria matches, but someone mixes up which effect belongs to it;
     /// - someone misreads the card or the call (`misread`), and a criteria matches the misreading.
-    pub fn tempting_effects(&self, real: &GameContext, misread: &[GameContext]) -> Vec<RuleEffect> {
+    pub fn tempting_effects(
+        &self,
+        real: &GameContext,
+        misread: &[GameContext],
+    ) -> Vec<(MisbeliefKind, RuleEffect)> {
         let met = |ctx: &GameContext| -> Vec<usize> {
             self.game_rules
                 .iter()
@@ -1105,22 +1109,27 @@ impl RuleManager {
         };
         let effect = |id: &usize| self.game_rules.get(id).map(|(_, rule)| rule.effect.clone());
         let really = met(real);
-        let mut tempting: Vec<RuleEffect> = Vec::new();
+        let mut tempting: Vec<(MisbeliefKind, RuleEffect)> = Vec::new();
         match really.as_slice() {
             [] => {}
             [only] => tempting.extend(
                 self.game_rules
                     .iter()
                     .filter(|(id, _)| *id != only)
-                    .map(|(_, (_, rule))| rule.effect.clone()),
+                    .map(|(_, (_, rule))| (MisbeliefKind::MixedUp, rule.effect.clone())),
             ),
-            several => tempting.extend(several.iter().filter_map(effect)),
+            several => tempting.extend(
+                several
+                    .iter()
+                    .filter_map(effect)
+                    .map(|e| (MisbeliefKind::DoubleRule, e)),
+            ),
         }
         for ctx in misread {
             if let [one] = met(ctx).as_slice()
                 && !really.contains(one)
             {
-                tempting.extend(effect(one));
+                tempting.extend(effect(one).map(|e| (MisbeliefKind::Misread, e)));
             }
         }
         tempting

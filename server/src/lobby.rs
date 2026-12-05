@@ -507,6 +507,9 @@ impl Lobby {
                 seated: current_match.players.n_players(),
                 tempting: game.tempting_hits(),
                 fresh_move,
+                misbeliefs: game.misbeliefs(),
+                last_said: game.last_said(),
+                last_actor: game.last_actor(),
             };
             if self.timers.is_active(TimerKey::Bot(bot)) {
                 // still thinking: seeing others hit makes a waiting player hurry up
@@ -550,6 +553,9 @@ impl Lobby {
             seated: current_match.players.n_players(),
             tempting: game.tempting_hits(),
             fresh_move: false,
+            misbeliefs: game.misbeliefs(),
+            last_said: game.last_said(),
+            last_actor: game.last_actor(),
         };
         let Some(action) = bots::act(&view, &plan, &policy, &mut self.rng) else {
             return;

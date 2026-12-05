@@ -2,6 +2,7 @@ import type { Card } from "$protocol/generated/Card";
 import type { ClockType } from "$protocol/generated/ClockType";
 import type { Time } from "$protocol/generated/Time";
 import { formatTime } from "$protocol/counts";
+import { TEXTURE_CANVAS } from "$theme/art/canvas";
 
 /**
  * Card art from the scans of the physical deck (tools/crop_cards.py → public/art/cards).
@@ -65,7 +66,7 @@ function blank(size = SCAN_PX): [HTMLCanvasElement, CanvasRenderingContext2D] | 
   const c = document.createElement("canvas");
   c.width = size;
   c.height = size;
-  const ctx = c.getContext("2d");
+  const ctx = c.getContext("2d", TEXTURE_CANVAS);
   return ctx ? [c, ctx] : null;
 }
 

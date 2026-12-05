@@ -1,3 +1,4 @@
+import { TEXTURE_CANVAS } from "$theme/art/canvas";
 /**
  * Procedural pixel-art hands (original art). One 22×40 mask, shaded per pixel; the left hand and
  * the palm-up hand are mirrors with different shading. Hand skins (docs/PLAN.md D12) can later
@@ -135,7 +136,7 @@ export function handCanvas(kind: HandKind, palette: HandPalette = DEFAULT_HAND):
   const canvas = document.createElement("canvas");
   canvas.width = HAND_W;
   canvas.height = HAND_H;
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", TEXTURE_CANVAS);
   if (ctx) {
     for (const [x, y, c] of handPixels(kind, palette)) {
       ctx.fillStyle = c;

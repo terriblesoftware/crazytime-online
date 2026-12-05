@@ -23,6 +23,7 @@ import {
   type Point,
 } from "$scene/geometry";
 import { Tweens, ease } from "$scene/tween";
+import { TEXTURE_CANVAS } from "$theme/art/canvas";
 
 export interface TableHooks {
   /** your own hidden pile was clicked */
@@ -774,7 +775,7 @@ export class TableScene {
   }
 
   #drawPortal(deltaMs: number): void {
-    const ctx = this.#portalCanvas.getContext("2d");
+    const ctx = this.#portalCanvas.getContext("2d", TEXTURE_CANVAS);
     if (!ctx) return;
     const dt = Math.min(0.05, deltaMs / 1000);
     const u = this.#urgency;

@@ -1,4 +1,5 @@
 import { paintMeltingClock } from "$theme/art/melting";
+import { TEXTURE_CANVAS } from "$theme/art/canvas";
 
 /** where melting clocks float, as fractions of the backdrop (kept clear of the table and controls) */
 export interface ClockSpot {
@@ -34,7 +35,7 @@ export function drawSpace(
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", TEXTURE_CANVAS);
   if (!ctx) return canvas;
   let state = seed;
   const rand = () => (state = (state * 16807) % 2147483647) / 2147483647;

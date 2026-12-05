@@ -1,6 +1,7 @@
 import type { Card } from "$protocol/generated/Card";
 import { clockHands, formatTime } from "$protocol/counts";
 import { CLOCK_COLOURS, PALETTE } from "$theme/palette";
+import { TEXTURE_CANVAS } from "$theme/art/canvas";
 
 /** Placeholder card art (original): face = analog clock in the type's colour + digital time. */
 
@@ -10,7 +11,7 @@ function canvas(size = CARD_PX): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement("canvas");
   c.width = size;
   c.height = size;
-  const ctx = c.getContext("2d");
+  const ctx = c.getContext("2d", TEXTURE_CANVAS);
   if (!ctx) throw new Error("2d canvas unavailable");
   return [c, ctx];
 }

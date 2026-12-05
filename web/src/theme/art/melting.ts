@@ -1,3 +1,4 @@
+import { TEXTURE_CANVAS } from "$theme/art/canvas";
 /**
  * Melting pocket clocks floating in space (original pixel art, after the inspiration boards).
  * Painted with paths at the backdrop's low resolution, then alpha-snapped so edges stay pixel-hard.
@@ -28,7 +29,7 @@ export function paintMeltingClock(target: CanvasRenderingContext2D, clock: Melti
   const layer = document.createElement("canvas");
   layer.width = size;
   layer.height = size;
-  const ctx = layer.getContext("2d");
+  const ctx = layer.getContext("2d", TEXTURE_CANVAS);
   if (!ctx) return;
   let state = clock.seed;
   const rand = () => (state = (state * 16807) % 2147483647) / 2147483647;

@@ -1,27 +1,36 @@
 use std::collections::HashMap;
 use ts_rs::TS;
 
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
+use rand::Rng;
 use replace_with::replace_with_or_abort;
 use serde::{Deserialize, Serialize};
-use tokio::{sync::mpsc::UnboundedSender, time::sleep};
 
 use crate::{
     ErrorMessage, ServerMessage,
     card::Card,
     game::{
-        r#match::{MatchInfo, MatchState, MatchTerminationType},
+        r#match::{MatchInfo, MatchState, MatchTerminationType, NotEnoughCards, RoundOutcome},
         round::{
-            ActionChain, ActionChainMoves, Count, InputPlayerAction, InputPlayerMove, PlayerAction,
-            PlayerActionType, PlayerMove,
+            ActionChain, ActionChainMoves, Count, Expectation, InputPlayerAction, InputPlayerMove,
+            PlayerAction, PlayerActionType, PlayerMove, RoundState, RoundTerminationType,
         },
     },
-    lobby::{AutoMessage, InternalLobbyMessage, LobbyBroadcaster, LobbyPlayers, PlayerId},
+    lobby::{Ctx, PlayerId},
     rules::{RuleInfo, RuleManager},
+    timers::TimerKey,
 };
 
 pub mod r#match;
 pub mod round;
+
+/// `now + delay`, saturating instead of panicking on absurd delays
+pub fn after(now: DateTime<Utc>, delay: std::time::Duration) -> DateTime<Utc> {
+    Duration::from_std(delay)
+        .ok()
+        .and_then(|delay| now.checked_add_signed(delay))
+        .unwrap_or(DateTime::<Utc>::MAX_UTC)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -169,302 +178,268 @@ impl From<&LobbySettings> for ActiveGameSettings {
     }
 }
 
+impl LobbySettings {
+    /// rejects settings that would break the game; the message is shown to the host
+    pub fn validate(&self) -> Result<(), String> {
+        const MAX_DURATION: std::time::Duration = std::time::Duration::from_secs(600);
+        if !(3..=64).contains(&self.max_players) {
+            return Err("max players must be between 3 and 64".into());
+        }
+        if !(1..=crate::card::TOTAL_CARDS).contains(&self.n_cards_per_player) {
+            return Err(format!(
+                "cards per player must be between 1 and {}",
+                crate::card::TOTAL_CARDS
+            ));
+        }
+        if self.cards_removed_at_correct_error_report > crate::card::TOTAL_CARDS {
+            return Err("cards removed after a correct report is too high".into());
+        }
+        if self.expected_error_reaction_time < Duration::zero()
+            || self.expected_error_reaction_time > Duration::seconds(10)
+        {
+            return Err("error reaction time must be between 0 and 10 seconds".into());
+        }
+        if self.action_timeout_rate < std::time::Duration::from_secs(1)
+            || self.action_timeout_rate > MAX_DURATION
+        {
+            return Err("action timeout must be between 1 second and 10 minutes".into());
+        }
+        if [self.auto_start_match, self.auto_start_round]
+            .into_iter()
+            .flatten()
+            .any(|delay| delay > MAX_DURATION)
+        {
+            return Err("auto-start delays must be at most 10 minutes".into());
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug)]
 pub struct GameState {
     pub settings: ActiveGameSettings,
     pub current_match: Option<MatchState>,
-    pub previous_matches: Vec<MatchState>,
+    pub last_match_winner: Option<PlayerId>,
+    pub matches_played: usize,
     pub rule_manager: RuleManager,
-    lobby_tx: UnboundedSender<InternalLobbyMessage>,
+    /// the host holds automatic round/match starts while this is set
+    pub auto_start_paused: bool,
+    /// set while an automatic match start is pending
+    pub next_match_at: Option<DateTime<Utc>>,
 }
+
 impl GameState {
-    pub fn new(settings: &LobbySettings, lobby_tx: UnboundedSender<InternalLobbyMessage>) -> Self {
-        let settings = ActiveGameSettings::from(settings);
+    pub fn new(settings: &LobbySettings, rng: &mut impl Rng) -> Self {
         Self {
-            settings,
+            settings: ActiveGameSettings::from(settings),
             current_match: None,
-            previous_matches: Vec::new(),
-            rule_manager: RuleManager::new(),
-            lobby_tx,
+            last_match_winner: None,
+            matches_played: 0,
+            rule_manager: RuleManager::new(rng),
+            auto_start_paused: false,
+            next_match_at: None,
         }
     }
 
-    pub fn handle_message(
+    pub fn info(&self) -> GameInfo {
+        GameInfo {
+            settings: self.settings.clone(),
+            current_match: self.current_match.as_ref().map(MatchState::info),
+            last_match_winner: self.last_match_winner,
+            active_rules: self.rule_manager.active_rules_info(),
+            auto_start_paused: self.auto_start_paused,
+            next_match_at: self.next_match_at,
+        }
+    }
+
+    /// deals a new match to `seat_order` (lobby order) and schedules its first round
+    pub fn start_match(
         &mut self,
-        player_id: PlayerId,
-        message: GameMessage,
-        broadcaster: &LobbyBroadcaster,
-    ) {
-        match message {
-            GameMessage::ActionPerformed(action) => {
-                let Some(ref mut current_match) = self.current_match else {
-                    broadcaster
-                        .send_to_player(&player_id, ServerMessage::Error(ErrorMessage::NotInMatch));
-                    return;
-                };
-                if !current_match.players.contains(&player_id) {
-                    broadcaster
-                        .send_to_player(&player_id, ServerMessage::Error(ErrorMessage::NotInMatch));
-                    return;
-                }
-                let Some(ref mut current_round) = current_match.current_round else {
-                    broadcaster
-                        .send_to_player(&player_id, ServerMessage::Error(ErrorMessage::NotInRound));
-                    return;
-                };
-                // parse the action and broadcast it
-                let time = Utc::now();
-                let player_action_type = match action {
-                    InputPlayerAction::Move(input_player_move) => {
-                        let player_move = match input_player_move {
-                            InputPlayerMove::CountAndLayCard(count) => {
-                                let Some(card) = current_match.players.take_card(&player_id) else {
-                                    broadcaster.send_to_player(
-                                        &player_id,
-                                        ServerMessage::Error(ErrorMessage::NoCards),
-                                    );
-                                    return;
-                                };
-                                current_round
-                                    .revealed_card_stacks
-                                    .entry(player_id)
-                                    .and_modify(|stack| {
-                                        stack.push(card);
-                                    })
-                                    .or_insert(Vec::from([card]));
-                                PlayerMove::CountAndLayCard { card, count }
-                            }
-                            InputPlayerMove::Count(count) => PlayerMove::Count(count),
-                            InputPlayerMove::LayCard => {
-                                let Some(card) = current_match.players.take_card(&player_id) else {
-                                    broadcaster.send_to_player(
-                                        &player_id,
-                                        ServerMessage::Error(ErrorMessage::NoCards),
-                                    );
-                                    return;
-                                };
-                                current_round
-                                    .revealed_card_stacks
-                                    .entry(player_id)
-                                    .and_modify(|stack| {
-                                        stack.push(card);
-                                    })
-                                    .or_insert(Vec::from([card]));
-                                PlayerMove::LayCard(card)
-                            }
-                        };
-                        PlayerActionType::Move(player_move)
-                    }
-                    InputPlayerAction::Hit(hit_type) => PlayerActionType::Hit(hit_type),
-                    InputPlayerAction::ReportError => PlayerActionType::ReportError,
-                    InputPlayerAction::DeclareWin => PlayerActionType::DeclareWin,
-                };
-                let player_action = PlayerAction {
-                    player_id,
-                    time,
-                    r#type: player_action_type.clone(),
-                };
-                current_round.player_actions.push(player_action.clone());
-                if let Some(timeout_task) = current_round.move_timeout_task.take() {
-                    timeout_task.abort();
-                }
-                broadcaster.broadcast(ServerMessage::ActionPerformed(player_action));
+        ctx: &mut Ctx,
+        seat_order: Vec<PlayerId>,
+    ) -> Result<(), ErrorMessage> {
+        if self.current_match.is_some() {
+            return Err(ErrorMessage::AlreadyInMatch);
+        }
+        if seat_order.len() < 3 {
+            return Err(ErrorMessage::TooFewPlayers);
+        }
+        let mut new_match =
+            MatchState::new(seat_order, self.settings.n_cards_per_player, &mut *ctx.rng)
+                .map_err(|NotEnoughCards| ErrorMessage::NotEnoughCards)?;
+        // the previous match winner starts; otherwise a random player
+        new_match.next_starter = self.last_match_winner;
+        ctx.timers.cancel(TimerKey::AutoStartMatch);
+        self.next_match_at = None;
+        ctx.out
+            .broadcast(ServerMessage::MatchStarted(new_match.info()));
+        self.current_match = Some(new_match);
+        self.schedule_round(ctx);
+        Ok(())
+    }
 
-                // check rules and do server verification of action, and broadcast accordingly
-                if let Some(round_termination) = current_round.action_chain.process_action(
-                    player_id,
-                    action,
-                    &self.settings,
-                    &current_match.players,
-                    time,
-                ) {
-                    if current_match.round_terminated(
-                        round_termination,
-                        broadcaster,
-                        &self.settings,
-                    ) {
-                        self.previous_matches
-                            .push(self.current_match.take().unwrap());
-                        if let Ok(rule_info) = self.rule_manager.add_rule() {
-                            broadcaster.broadcast(ServerMessage::RuleAdded(rule_info));
-                        }
-                        if let Some(duration) = self.settings.auto_start_match {
-                            let lobby_tx = self.lobby_tx.clone();
-                            tokio::spawn(async move {
-                                tokio::time::sleep(duration).await;
-                                lobby_tx
-                                    .send(InternalLobbyMessage::AutoMessage(
-                                        AutoMessage::AutoStartMatch,
-                                    ))
-                                    .inspect_err(|e| tracing::error!(error = %e))
-                                    .ok();
-                            });
-                        }
-                        return;
-                    }
-                    if let Some(duration) = self.settings.auto_start_round {
-                        let lobby_tx = self.lobby_tx.clone();
-                        tokio::spawn(async move {
-                            tokio::time::sleep(duration).await;
-                            lobby_tx
-                                .send(InternalLobbyMessage::AutoMessage(
-                                    AutoMessage::AutoStartRound,
-                                ))
-                                .inspect_err(|e| tracing::error!(error = %e))
-                                .ok();
-                        });
-                    }
+    pub fn start_round(&mut self, ctx: &mut Ctx) -> Result<(), ErrorMessage> {
+        let Some(current_match) = self.current_match.as_mut() else {
+            return Err(ErrorMessage::NotInMatch);
+        };
+        if current_match.current_round.is_some() {
+            return Err(ErrorMessage::AlreadyInRound);
+        }
+        let Some(starter) = current_match.take_starter(&mut *ctx.rng) else {
+            return Err(ErrorMessage::TooFewPlayers);
+        };
+        ctx.timers.cancel(TimerKey::AutoStartRound);
+        current_match.next_round_at = None;
+        let round = RoundState::new(starter);
+        ctx.out.broadcast(ServerMessage::RoundStarted(round.info()));
+        current_match.current_round = Some(round);
+        ctx.timers
+            .set(TimerKey::ActionTimeout, self.settings.action_timeout_rate);
+        Ok(())
+    }
 
-                    return;
-                }
-                // else check for new rule effects and run them, of course only if a valid move was made though
-                if let PlayerActionType::Move(_player_move) = player_action_type // this already exists in previous_moves
-                    && let ActionChain::Moves { .. } = current_round.action_chain
-                {
-                    let game_ctx = GameContext {
-                        players: current_match.players.get_player_vec(),
-                        n_cards_in_pool: current_match.card_pool.n_cards(),
-                        // current_move: &player_move,
-                        previous_match_winner: self.previous_matches.iter().rev().find_map(
-                            |state| {
-                                if let Some(MatchTerminationType::PlayerWonMatch(player)) =
-                                    state.match_termination
-                                {
-                                    Some(player)
-                                } else {
-                                    None
-                                }
-                            },
-                        ),
-                        // round_starting_player: &current_round.starting_player,
-                        // player_actions: &current_round.player_actions,
-                        previous_moves: &current_round.get_previous_moves(),
-                        revealed_card_stacks: &current_round.revealed_card_stacks,
-                    };
-                    if let Some(rule_effect) = self.rule_manager.get_new_active_effect(&game_ctx) {
-                        current_round.active_effects.push(rule_effect.clone());
-                    }
-                    replace_with_or_abort(&mut current_round.active_effects, |active_effects| {
-                        let mut kept_effects = Vec::with_capacity(active_effects.len());
-                        replace_with_or_abort(
-                            &mut current_round.action_chain,
-                            |mut action_chain| {
-                                for mut effect in active_effects.into_iter().rev() {
-                                    // if a prior effect changed this to a hit pile or whatever, don't run any further effects
-                                    if let ActionChain::Moves {
-                                        previous_moves,
-                                        turn_manager,
-                                        move_manager,
-                                    } = action_chain
-                                    {
-                                        action_chain = (*effect.handler)(
-                                            ActionChainMoves {
-                                                previous_moves,
-                                                turn_manager,
-                                                move_manager,
-                                            },
-                                            &game_ctx,
-                                        );
-                                        if !effect.duration.decrease() {
-                                            kept_effects.push(effect);
-                                        }
-                                    }
-                                }
-                                action_chain
-                            },
-                        );
-                        kept_effects
-                    });
-                }
+    pub fn cancel_match(&mut self, ctx: &mut Ctx) -> Result<(), ErrorMessage> {
+        if self.current_match.take().is_none() {
+            return Err(ErrorMessage::NotInMatch);
+        }
+        for key in [TimerKey::ActionTimeout, TimerKey::AutoStartRound] {
+            ctx.timers.cancel(key);
+        }
+        ctx.out.broadcast(ServerMessage::MatchEnded(
+            MatchTerminationType::MatchCancelled,
+        ));
+        Ok(())
+    }
 
-                // start new timer
-                current_round.move_timeout_task = Some(
-                    tokio::spawn({
-                        let lobby_tx = self.lobby_tx.clone();
-                        let action_timeout_rate = self.settings.action_timeout_rate;
-                        async move {
-                            sleep(action_timeout_rate).await;
-                            lobby_tx
-                                .send(InternalLobbyMessage::AutoMessage(
-                                    AutoMessage::ActionTimeout,
-                                ))
-                                .inspect_err(|e| tracing::error!(error = %e))
-                                .ok();
-                        }
-                    })
-                    .abort_handle(),
-                )
+    pub fn set_auto_start_paused(&mut self, ctx: &mut Ctx, paused: bool) {
+        if self.auto_start_paused == paused {
+            return;
+        }
+        self.auto_start_paused = paused;
+        ctx.out
+            .broadcast(ServerMessage::AutoStartPausedChanged(paused));
+        if paused {
+            ctx.timers.cancel(TimerKey::AutoStartRound);
+            ctx.timers.cancel(TimerKey::AutoStartMatch);
+            self.next_match_at = None;
+            if let Some(current_match) = self.current_match.as_mut() {
+                current_match.next_round_at = None;
             }
+        } else if self.current_match.is_some() {
+            self.schedule_round(ctx);
+        } else {
+            self.schedule_match(ctx);
         }
     }
 
-    pub fn handle_auto_message(&mut self, message: AutoMessage, _broadcaster: &LobbyBroadcaster) {
-        match message {
-            AutoMessage::ActionTimeout => {
-                if let Some(ref mut current_match) = self.current_match
-                    && let Some(ref mut current_round) = current_match.current_round
-                {
-                    let _guilty = match &current_round.action_chain {
-                        ActionChain::Moves {
-                            turn_manager,
-                            previous_moves,
-                            ..
-                        } => turn_manager.get_expected_players(
-                            previous_moves.last().map(|player_move| &player_move.player),
-                            &current_match.players,
-                        ),
-                        ActionChain::Hit { players, .. } => players.clone(),
-                        ActionChain::ReportError { .. } => current_match
-                            .players
-                            .get_player_vec()
-                            .iter()
-                            .copied()
-                            .collect(),
-                    };
-                    // TODO decide if everyone loses the round or if one person is chosen at random to lose
-                    // probably everyone should lose the round
+    /// starts the auto-start-round countdown, if enabled and not paused
+    fn schedule_round(&mut self, ctx: &mut Ctx) {
+        let (Some(current_match), Some(delay)) =
+            (self.current_match.as_mut(), self.settings.auto_start_round)
+        else {
+            return;
+        };
+        if self.auto_start_paused || current_match.current_round.is_some() {
+            return;
+        }
+        let starts_at = after(ctx.now, delay);
+        current_match.next_round_at = Some(starts_at);
+        ctx.timers.set(TimerKey::AutoStartRound, delay);
+        ctx.out
+            .broadcast(ServerMessage::RoundScheduled { starts_at });
+    }
 
-                    // let round_termination = RoundTerminationType::Timeout(player_id);
-                    // current_match.round_terminated(round_termination, broadcaster, &self.settings);
+    /// starts the auto-start-match countdown, if enabled and not paused
+    fn schedule_match(&mut self, ctx: &mut Ctx) {
+        let Some(delay) = self.settings.auto_start_match else {
+            return;
+        };
+        if self.auto_start_paused || self.current_match.is_some() {
+            return;
+        }
+        let starts_at = after(ctx.now, delay);
+        self.next_match_at = Some(starts_at);
+        ctx.timers.set(TimerKey::AutoStartMatch, delay);
+        ctx.out
+            .broadcast(ServerMessage::MatchScheduled { starts_at });
+    }
 
-                    // if let Some(duration) = self.settings.auto_start_round {
-                    //     let lobby_tx = self.lobby_tx.clone();
-                    //     tokio::spawn(async move {
-                    //         tokio::time::sleep(duration).await;
-                    //         lobby_tx
-                    //             .send(InternalLobbyMessage::AutoMessage(
-                    //                 AutoMessage::AutoStartRound,
-                    //             ))
-                    //             .inspect_err(|e| tracing::error!(error = %e))
-                    //             .ok();
-                    //     });
-                    // }
+    /// `seat_order` is used if the timer starts a new match
+    pub fn handle_timer(&mut self, ctx: &mut Ctx, key: TimerKey, seat_order: Vec<PlayerId>) {
+        match key {
+            TimerKey::ActionTimeout => {
+                let Some(current_match) = self.current_match.as_ref() else {
+                    return;
+                };
+                let Some(round) = current_match.current_round.as_ref() else {
+                    return;
+                };
+                let losers = match round.action_chain.expectation(&current_match.players) {
+                    Expectation::Move { players, .. } | Expectation::Hit { players, .. } => players,
+                    // nobody reported the error: everyone was wrong
+                    Expectation::Report => current_match.players.get_player_vec().clone(),
+                };
+                self.finish_round(ctx, RoundTerminationType::Timeout(losers));
+            }
+            TimerKey::AutoStartRound => {
+                if let Some(current_match) = self.current_match.as_mut() {
+                    current_match.next_round_at = None;
+                }
+                self.start_round(ctx).ok();
+            }
+            TimerKey::AutoStartMatch => {
+                self.next_match_at = None;
+                if let Err(error) = self.start_match(ctx, seat_order) {
+                    tracing::debug!(?error, "automatic match start skipped");
                 }
             }
-            AutoMessage::AutoStartMatch => {
-                // TODO
-            }
-            AutoMessage::AutoStartRound => {
-                // TODO
-            }
+            TimerKey::Disconnect(_) | TimerKey::Bot(_) => {}
         }
     }
 
-    pub fn handle_player_left(&mut self, player: &PlayerId, broadcaster: &LobbyBroadcaster) {
-        if let Some(ref mut current_match) = self.current_match
-            && let Some(card_pile) = current_match.players.remove_player(player)
-        {
-            if current_match.players.n_players() < 3 {
-                current_match.match_termination = Some(MatchTerminationType::MatchCancelled);
-                self.previous_matches
-                    .push(self.current_match.take().unwrap());
-                broadcaster.broadcast(ServerMessage::MatchEnded(
-                    MatchTerminationType::MatchCancelled,
+    fn finish_round(&mut self, ctx: &mut Ctx, termination: RoundTerminationType) {
+        ctx.timers.cancel(TimerKey::ActionTimeout);
+        let Some(current_match) = self.current_match.as_mut() else {
+            return;
+        };
+        match current_match.end_round(termination, ctx.out, &self.settings, &mut *ctx.rng) {
+            RoundOutcome::MatchContinues => self.schedule_round(ctx),
+            RoundOutcome::MatchWon(winner) => {
+                self.current_match = None;
+                self.last_match_winner = Some(winner);
+                self.matches_played += 1;
+                ctx.out.broadcast(ServerMessage::MatchEnded(
+                    MatchTerminationType::PlayerWonMatch(winner),
                 ));
-            } else {
-                current_match.card_pool.add_cards(card_pile.into_iter());
-                // TODO fix action chain and RoundState which still both reference the PlayerId
+                if let Ok(rule_info) = self.rule_manager.add_rule() {
+                    ctx.out.broadcast(ServerMessage::RuleAdded(rule_info));
+                }
+                self.schedule_match(ctx);
             }
+        }
+    }
+
+    /// a lobby player left: void their round, drop their seat, cancel the match below 3 players
+    pub fn handle_player_left(&mut self, ctx: &mut Ctx, player: &PlayerId) {
+        let Some(current_match) = self.current_match.as_mut() else {
+            return;
+        };
+        if !current_match.players.contains(player) {
+            return;
+        }
+        let round_was_running = current_match.current_round.is_some();
+        current_match.remove_player(player, ctx.out);
+        if round_was_running {
+            ctx.timers.cancel(TimerKey::ActionTimeout);
+        }
+        if current_match.players.n_players() < 3 {
+            self.current_match = None;
+            ctx.timers.cancel(TimerKey::AutoStartRound);
+            ctx.out.broadcast(ServerMessage::MatchEnded(
+                MatchTerminationType::MatchCancelled,
+            ));
+        } else if round_was_running {
+            self.schedule_round(ctx);
         }
     }
 
@@ -472,56 +447,142 @@ impl GameState {
         &mut self,
         lobby_settings: LobbySettings,
     ) -> Option<ActiveGameSettings> {
-        if self.settings.update(lobby_settings) {
-            Some(self.settings.clone())
-        } else {
-            None
-        }
+        self.settings
+            .update(lobby_settings)
+            .then(|| self.settings.clone())
     }
 
-    pub fn info(&self) -> GameInfo {
-        GameInfo {
-            settings: self.settings.clone(),
-            current_match: self
-                .current_match
-                .as_ref()
-                .map(|current_match| current_match.info()),
-            last_match_winner: self.previous_matches.iter().rev().find_map(|state| {
-                if let Some(MatchTerminationType::PlayerWonMatch(player)) = state.match_termination
-                {
-                    Some(player)
+    /// what the server currently expects in the running round (for timeouts and dev bots)
+    pub fn expectation(&self) -> Option<Expectation> {
+        let current_match = self.current_match.as_ref()?;
+        let round = current_match.current_round.as_ref()?;
+        Some(round.action_chain.expectation(&current_match.players))
+    }
+
+    pub fn handle_action(&mut self, ctx: &mut Ctx, player_id: PlayerId, action: InputPlayerAction) {
+        let Some(current_match) = self.current_match.as_mut() else {
+            ctx.out
+                .send_to_player(&player_id, ServerMessage::Error(ErrorMessage::NotInMatch));
+            return;
+        };
+        if !current_match.players.contains(&player_id) {
+            ctx.out
+                .send_to_player(&player_id, ServerMessage::Error(ErrorMessage::NotInMatch));
+            return;
+        }
+        let Some(current_round) = current_match.current_round.as_mut() else {
+            ctx.out
+                .send_to_player(&player_id, ServerMessage::Error(ErrorMessage::NotInRound));
+            return;
+        };
+        let time = ctx.now;
+        let player_action_type = match action {
+            InputPlayerAction::Move(input_player_move) => {
+                let lays_card = !matches!(input_player_move, InputPlayerMove::Count(_));
+                let card = if lays_card {
+                    let Some(card) = current_match.players.take_card(&player_id) else {
+                        ctx.out.send_to_player(
+                            &player_id,
+                            ServerMessage::Error(ErrorMessage::NoCards),
+                        );
+                        return;
+                    };
+                    current_round
+                        .revealed_card_stacks
+                        .entry(player_id)
+                        .or_default()
+                        .push(card);
+                    Some(card)
                 } else {
                     None
-                }
-            }),
-            active_rules: self.rule_manager.active_rules_info(),
-        }
-    }
-}
+                };
+                PlayerActionType::Move(match (input_player_move, card) {
+                    (InputPlayerMove::CountAndLayCard(count), Some(card)) => {
+                        PlayerMove::CountAndLayCard { card, count }
+                    }
+                    (InputPlayerMove::LayCard, Some(card)) => PlayerMove::LayCard(card),
+                    (InputPlayerMove::Count(count), _) => PlayerMove::Count(count),
+                    // a card is always taken above when the move lays one
+                    (InputPlayerMove::CountAndLayCard(_) | InputPlayerMove::LayCard, None) => {
+                        return;
+                    }
+                })
+            }
+            InputPlayerAction::Hit(hit_type) => PlayerActionType::Hit(hit_type),
+            InputPlayerAction::ReportError => PlayerActionType::ReportError,
+            InputPlayerAction::DeclareWin => PlayerActionType::DeclareWin,
+        };
+        let player_action = PlayerAction {
+            player_id,
+            time,
+            r#type: player_action_type.clone(),
+        };
+        current_round.player_actions.push(player_action.clone());
+        ctx.out
+            .broadcast(ServerMessage::ActionPerformed(player_action));
 
-pub enum StartMatchError {
-    AlreadyOngoingMatch,
-    TooHighNCardsPerPlayer,
-    TooFewPlayers,
-}
+        // server-side judging of the action
+        if let Some(round_termination) = current_round.action_chain.process_action(
+            player_id,
+            action,
+            &self.settings,
+            &current_match.players,
+            time,
+        ) {
+            self.finish_round(ctx, round_termination);
+            return;
+        }
 
-impl GameState {
-    pub fn start_match(
-        &mut self,
-        players: &LobbyPlayers,
-        broadcaster: &LobbyBroadcaster,
-    ) -> Result<(), StartMatchError> {
-        if self.current_match.is_some() {
-            return Err(StartMatchError::AlreadyOngoingMatch);
+        // a valid move may activate rule effects
+        if let PlayerActionType::Move(_) = player_action_type
+            && let ActionChain::Moves { .. } = current_round.action_chain
+        {
+            let previous_moves = current_round.get_previous_moves();
+            let game_ctx = GameContext {
+                players: current_match.players.get_player_vec(),
+                n_cards_in_pool: current_match.card_pool.n_cards(),
+                previous_match_winner: self.last_match_winner,
+                previous_moves: &previous_moves,
+                revealed_card_stacks: &current_round.revealed_card_stacks,
+            };
+            if let Some(rule_effect) = self.rule_manager.get_new_active_effect(&game_ctx) {
+                current_round.active_effects.push(rule_effect);
+            }
+            replace_with_or_abort(&mut current_round.active_effects, |active_effects| {
+                let mut kept_effects = Vec::with_capacity(active_effects.len());
+                replace_with_or_abort(&mut current_round.action_chain, |mut action_chain| {
+                    for mut effect in active_effects.into_iter().rev() {
+                        // if a prior effect changed this to a hit pile or whatever, don't run any further effects
+                        if let ActionChain::Moves {
+                            previous_moves,
+                            turn_manager,
+                            move_manager,
+                        } = action_chain
+                        {
+                            action_chain = (*effect.handler)(
+                                ActionChainMoves {
+                                    previous_moves,
+                                    turn_manager,
+                                    move_manager,
+                                },
+                                &game_ctx,
+                            );
+                            if !effect.duration.decrease() {
+                                kept_effects.push(effect);
+                            }
+                        }
+                    }
+                    action_chain
+                });
+                // effects are evaluated last-to-first, so restore the original order
+                kept_effects.reverse();
+                kept_effects
+            });
         }
-        if players.len() < 3 {
-            return Err(StartMatchError::TooFewPlayers);
-        }
-        let current_match = MatchState::new(players, self.settings.n_cards_per_player)
-            .map_err(|_| StartMatchError::TooHighNCardsPerPlayer)?;
-        broadcaster.broadcast(ServerMessage::MatchStarted(current_match.info()));
-        self.current_match = Some(current_match);
-        Ok(())
+
+        // every action restarts the clock for the next one
+        ctx.timers
+            .set(TimerKey::ActionTimeout, self.settings.action_timeout_rate);
     }
 }
 
@@ -540,6 +601,17 @@ pub struct GameContext<'a> {
 }
 
 impl<'a> GameContext<'a> {
+    /// the player who made the move that is being evaluated
+    pub fn current_player(&self) -> Option<PlayerId> {
+        self.previous_moves.last().map(|(player, _)| *player)
+    }
+
+    /// seat index of `current_player`
+    pub fn current_player_index(&self) -> Option<usize> {
+        let current = self.current_player()?;
+        self.players.iter().position(|player| *player == current)
+    }
+
     /// returns None if no card was revealed last move
     pub fn get_just_revealed_card(&self) -> Option<Card> {
         if let Some(PlayerMove::CountAndLayCard { card, .. } | PlayerMove::LayCard(card)) =
@@ -601,17 +673,21 @@ impl<'a> GameContext<'a> {
     }
 }
 
-// fetched on request
-#[derive(Clone, Serialize, TS)]
+/// the game part of the lobby snapshot
+#[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct GameInfo {
     pub settings: ActiveGameSettings,
     pub current_match: Option<MatchInfo>,
     pub last_match_winner: Option<PlayerId>,
     pub active_rules: Vec<RuleInfo>,
+    pub auto_start_paused: bool,
+    /// set while an automatic match start is pending
+    pub next_match_at: Option<DateTime<Utc>>,
 }
 
-//these are internal messages
+// internal messages
+#[derive(Debug)]
 pub enum GameMessage {
     ActionPerformed(InputPlayerAction),
 }

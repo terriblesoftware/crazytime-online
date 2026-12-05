@@ -9,12 +9,12 @@ use crate::{
     game::{
         GameContext,
         round::{
-            ActionChain, ActionChainMoves, Count, HitType, TimeInterval, ValidCount,
+            ActionChain, ActionChainMoves, HitType, TimeInterval, ValidCount,
             ValidInputPlayerMoveType,
         },
     },
 };
-use rand::seq::SliceRandom;
+use rand::{Rng, seq::SliceRandom};
 use serde::Serialize;
 
 pub type CriteriaFn = Box<dyn Fn(&GameContext) -> bool + Send>;
@@ -80,7 +80,7 @@ pub struct Rule {
     effect: RuleEffect,
 }
 
-#[derive(Clone, Serialize, TS)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct RuleInfo {
     id: usize,
@@ -117,7 +117,7 @@ pub struct RuleManager {
 }
 
 impl RuleManager {
-    pub fn new() -> Self {
+    pub fn new(rng: &mut impl Rng) -> Self {
         let mut game_rules: BTreeMap<usize, (Criteria, Rule)> = BTreeMap::new();
         game_rules.insert(0,
             (
@@ -440,12 +440,13 @@ impl RuleManager {
                              move_manager,
                          },
                          game_ctx| {
-                            let current_player = game_ctx.previous_moves.last().unwrap().0;
-                            let current_index = game_ctx
-                                .players
-                                .iter()
-                                .position(|plr| *plr == current_player)
-                                .unwrap();
+                            let Some(current_index) = game_ctx.current_player_index() else {
+                                return ActionChain::Moves {
+                                    previous_moves,
+                                    turn_manager,
+                                    move_manager,
+                                };
+                            };
                             let new_index = (current_index as isize + 2 * turn_manager.direction.0)
                                 .rem_euclid(game_ctx.players.len() as isize);
 
@@ -473,11 +474,11 @@ impl RuleManager {
                              mut move_manager,
                          },
                          game_ctx| {
-                            if let Some(last_count) = game_ctx.get_just_said_count() {
+                            if let Some(Ok(last_count)) =
+                                game_ctx.get_just_said_count().map(ValidCount::try_from)
+                            {
                                 move_manager.set_next_move(
-                                    ValidInputPlayerMoveType::CountAndLayCard(
-                                        ValidCount::try_from(last_count).unwrap(),
-                                    ),
+                                    ValidInputPlayerMoveType::CountAndLayCard(last_count),
                                 );
                             } else {
                                 move_manager.set_next_move(ValidInputPlayerMoveType::LayCard);
@@ -504,18 +505,19 @@ impl RuleManager {
                              mut move_manager,
                          },
                          game_ctx| {
-                            let highest_time = game_ctx
+                            let Some(highest_time) = game_ctx
                                 .revealed_card_stacks
                                 .values()
                                 .flat_map(|stack| stack.last())
-                                .fold(None, |acc, candidate| {
-                                    if acc.is_some_and(|best_time| best_time >= candidate.time) {
-                                        acc
-                                    } else {
-                                        Some(candidate.time)
-                                    }
-                                })
-                                .unwrap();
+                                .map(|card| card.time)
+                                .max()
+                            else {
+                                return ActionChain::Moves {
+                                    previous_moves,
+                                    turn_manager,
+                                    move_manager,
+                                };
+                            };
 
                             move_manager.set_next_move(ValidInputPlayerMoveType::CountAndLayCard(
                                 ValidCount::Time(highest_time),
@@ -595,9 +597,9 @@ impl RuleManager {
                              move_manager,
                          },
                          game_ctx| {
-                            let current_player = game_ctx.previous_moves.last().unwrap().0;
-
-                            turn_manager.set_next_player(current_player);
+                            if let Some(current_player) = game_ctx.current_player() {
+                                turn_manager.set_next_player(current_player);
+                            }
 
                             ActionChain::Moves {
                                 previous_moves,
@@ -683,8 +685,7 @@ impl RuleManager {
                          game_ctx| {
                             let Some(last_time) = game_ctx
                                 .get_previous_counts()
-                                .find(|said| *said != Count::NameOfThisRule)
-                                .map(|count| Time::try_from(&count).unwrap())
+                                .find_map(|count| Time::try_from(&count).ok())
                             else {
                                 return ActionChain::Moves {
                                     previous_moves,
@@ -720,8 +721,7 @@ impl RuleManager {
                          game_ctx| {
                             let Some(last_time) = game_ctx
                                 .get_previous_counts()
-                                .find(|said| *said != Count::NameOfThisRule)
-                                .map(|count| Time::try_from(&count).unwrap())
+                                .find_map(|count| Time::try_from(&count).ok())
                             else {
                                 return ActionChain::Moves {
                                     previous_moves,
@@ -970,13 +970,10 @@ impl RuleManager {
                     "the players left and right of the current player should hit in the middle. the latest player loses the round",
                 ),
                 effect: RuleEffect::new(
-                    Arc::new(|_, game_ctx| {
-                        let current_player = game_ctx.previous_moves.last().unwrap().0;
-                        let index = game_ctx
-                            .players
-                            .iter()
-                            .position(|player| *player == current_player)
-                            .unwrap();
+                    Arc::new(|moves: ActionChainMoves, game_ctx| {
+                        let Some(index) = game_ctx.current_player_index() else {
+                            return moves.into_chain();
+                        };
                         let (player_1, player_2) = (
                             game_ctx.players[(index as isize - 1)
                                 .rem_euclid(game_ctx.players.len() as isize)
@@ -1064,9 +1061,8 @@ impl RuleManager {
             // },
         ];
 
-        let mut rng = rand::rng();
-        criteria_pool.shuffle(&mut rng);
-        rule_pool.shuffle(&mut rng);
+        criteria_pool.shuffle(rng);
+        rule_pool.shuffle(rng);
 
         Self {
             game_rules,
@@ -1140,11 +1136,5 @@ impl RuleManager {
                 rule: rule.description.clone(),
             })
             .collect()
-    }
-}
-
-impl Default for RuleManager {
-    fn default() -> Self {
-        Self::new()
     }
 }

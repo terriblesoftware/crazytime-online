@@ -4,12 +4,18 @@ use axum::{
     response::IntoResponse,
     routing::get,
 };
+use chrono::Utc;
 use crazytime_server::{
     ClientMessage, ErrorMessage, ServerMessage, ServerPacket, SessionId,
-    session::{LobbyCoordinatorMessage, lobby_coordinator_task},
+    session::{CoordinatorConfig, LobbyCoordinatorMessage, lobby_coordinator_task},
 };
 use serde::Deserialize;
-use std::{net::SocketAddr, pin::Pin, time::Duration};
+use std::{
+    net::SocketAddr,
+    pin::Pin,
+    sync::atomic::{AtomicU64, Ordering},
+    time::Duration,
+};
 use tokio::{
     select,
     sync::mpsc::{self, UnboundedSender},
@@ -22,21 +28,25 @@ struct AppState {
     lobby_coordinator_tx: UnboundedSender<LobbyCoordinatorMessage>,
 }
 
-impl AppState {
-    fn new(lobby_coordinator_tx: UnboundedSender<LobbyCoordinatorMessage>) -> Self {
-        Self {
-            lobby_coordinator_tx,
-        }
-    }
-}
+static NEXT_CONNECTION_ID: AtomicU64 = AtomicU64::new(1);
 
 #[tokio::main]
 async fn main() -> color_eyre::Result<()> {
     color_eyre::install()?;
+    tracing_subscriber::fmt::init();
+
+    let config = CoordinatorConfig {
+        dev_bots: std::env::var("CRAZYTIME_DEV_BOTS").is_ok_and(|value| value == "1"),
+    };
+    if config.dev_bots {
+        tracing::warn!("dev bots enabled: hosts can add computer players");
+    }
 
     let (lobby_coordinator_tx, lobby_coordinator_rx) = mpsc::unbounded_channel();
-    let lobby_coordinator = tokio::spawn(lobby_coordinator_task(lobby_coordinator_rx));
-    let state = AppState::new(lobby_coordinator_tx.clone());
+    let lobby_coordinator = tokio::spawn(lobby_coordinator_task(lobby_coordinator_rx, config));
+    let state = AppState {
+        lobby_coordinator_tx: lobby_coordinator_tx.clone(),
+    };
 
     let app = Router::new()
         .route("/", get(ws_endpoint))
@@ -51,14 +61,14 @@ async fn main() -> color_eyre::Result<()> {
 
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
     let listener = tokio::net::TcpListener::bind(addr).await?;
+    tracing::info!(%addr, "listening");
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await
-        .inspect_err(|e| tracing::error!(error = %e, "ping send failed"))
+        .inspect_err(|e| tracing::error!(error = %e, "server error"))
         .ok();
     lobby_coordinator_tx
         .send(LobbyCoordinatorMessage::ServerShutdown)
-        .inspect_err(|e| tracing::error!(error = %e, "ping send failed"))
         .ok();
     lobby_coordinator.await?;
     Ok(())
@@ -66,15 +76,22 @@ async fn main() -> color_eyre::Result<()> {
 
 async fn shutdown_signal() {
     let ctrl_c = async {
-        tokio::signal::ctrl_c().await.unwrap();
+        tokio::signal::ctrl_c().await.ok();
     };
     #[cfg(unix)]
     let terminate = async {
-        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-            .expect("failed to install signal handler")
-            .recv()
-            .await;
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut signal) => {
+                signal.recv().await;
+            }
+            Err(error) => {
+                tracing::error!(%error, "cannot listen for SIGTERM");
+                std::future::pending::<()>().await;
+            }
+        }
     };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
     tokio::select! {
         _ = ctrl_c => {},
         _ = terminate => {},
@@ -97,6 +114,8 @@ async fn ws_endpoint(
 ) -> impl IntoResponse {
     ws.on_upgrade(async move |mut socket| {
         let session_id = input.session_id;
+        let connection_id = NEXT_CONNECTION_ID.fetch_add(1, Ordering::Relaxed);
+        let coordinator = app_state.lobby_coordinator_tx;
         let (connection_tx, mut connection_rx) = mpsc::unbounded_channel();
 
         let idle_duration = Duration::from_secs(10);
@@ -104,68 +123,72 @@ async fn ws_endpoint(
         let idle_timer = sleep(idle_duration);
         tokio::pin!(idle_timer);
         let mut pong_wait_timer: Option<Pin<Box<Sleep>>> = None;
+        let mut sequence_id = 0;
 
-        let mut sequential_message_id = 0;
-
-        app_state.lobby_coordinator_tx.send(LobbyCoordinatorMessage::SessionConnected {
-            session_id,
-            connection_tx: connection_tx.clone()
-        })
-            .inspect_err(|e| tracing::error!(error = %e)).ok();
-        'ws_runtime: loop {
+        coordinator
+            .send(LobbyCoordinatorMessage::SessionConnected {
+                session_id,
+                connection_id,
+                connection_tx: connection_tx.clone(),
+            })
+            .ok();
+        let disconnected = || {
+            coordinator
+                .send(LobbyCoordinatorMessage::SessionDisconnected {
+                    session_id,
+                    connection_id,
+                })
+                .ok();
+        };
+        loop {
             select! {
-                // this polls the idle timer, and if it's ready (finished sleeping), this will run
                 _ = &mut idle_timer, if pong_wait_timer.is_none() => {
-                    socket.send(ws::Message::Ping(bytes::Bytes::new())).await.inspect_err(|e| tracing::error!(error = %e, "ping send failed")).ok();
+                    socket.send(ws::Message::Ping(bytes::Bytes::new())).await.ok();
                     pong_wait_timer = Some(Box::pin(sleep(pong_wait_duration)));
                 }
-                // async block is needed becuase select! expects a future, and this is an Option<impl Future>
-                // this block is identical as Some(Ok(ws::Message::Close) below)
-                _ = async { pong_wait_timer.as_mut().unwrap().await }, if pong_wait_timer.is_some() => {
-                    app_state.lobby_coordinator_tx.send(LobbyCoordinatorMessage::SessionDisconnected(session_id)).inspect_err(|e| tracing::error!(error = %e, "ping send failed")).ok();
-                    break 'ws_runtime;
+                // no pong in time: treat as a dropped connection
+                Some(()) = async { match pong_wait_timer.as_mut() { Some(timer) => { timer.await; Some(()) } None => None } }, if pong_wait_timer.is_some() => {
+                    disconnected();
+                    break;
                 }
                 ws_message = socket.recv() => {
                     idle_timer.as_mut().reset(Instant::now() + idle_duration);
                     match ws_message {
-                        Some(Ok(ws::Message::Text(text))) => {
-                            let Ok(message) = serde_json::from_str::<ClientMessage>(&text) else {
-                                connection_tx.send(ServerMessage::Error(ErrorMessage::InvalidClientMessage)).inspect_err(|e| tracing::error!(error = %e)).ok();
-                                continue 'ws_runtime;
-                            };
-                            app_state.lobby_coordinator_tx.send(LobbyCoordinatorMessage::ClientMessage { session_id, message }).inspect_err(|e| tracing::error!(error = %e)).ok();
+                        Some(Ok(ws::Message::Text(text))) => match serde_json::from_str::<ClientMessage>(&text) {
+                            Ok(message) => {
+                                coordinator.send(LobbyCoordinatorMessage::ClientMessage { session_id, connection_id, message }).ok();
+                            }
+                            Err(_) => {
+                                connection_tx.send(ServerMessage::Error(ErrorMessage::InvalidClientMessage)).ok();
+                            }
                         },
                         Some(Ok(ws::Message::Ping(_))) => {
-                            socket.send(ws::Message::Pong(bytes::Bytes::new())).await.inspect_err(|e| tracing::error!(error = %e)).ok();
+                            socket.send(ws::Message::Pong(bytes::Bytes::new())).await.ok();
                         }
                         Some(Ok(ws::Message::Pong(_))) => {
                             pong_wait_timer = None;
                         }
-                        Some(Ok(ws::Message::Close(_))) | None => {
-                            // the connection closed. user might later reconnect by starting a new connection with the same
-                            // session_id, in which they can recover their lobby
-                            app_state.lobby_coordinator_tx.send(LobbyCoordinatorMessage::SessionDisconnected(session_id)).inspect_err(|e| tracing::error!(error = %e, "ping send failed")).ok();
-                            break 'ws_runtime;
+                        // the client may reconnect later with the same session id and get its seat back
+                        Some(Ok(ws::Message::Close(_))) | Some(Err(_)) | None => {
+                            disconnected();
+                            break;
                         }
-                        Some(_) => {
-                            connection_tx.send(ServerMessage::Error(ErrorMessage::InvalidClientMessage)).inspect_err(|e| tracing::error!(error = %e)).ok();
+                        Some(Ok(ws::Message::Binary(_))) => {
+                            connection_tx.send(ServerMessage::Error(ErrorMessage::InvalidClientMessage)).ok();
                         }
                     }
                 }
                 server_message = connection_rx.recv() => {
-                    match server_message {
-                        Some(message) => {
-                            let json = serde_json::to_string(&ServerPacket { sequence_id: sequential_message_id, message: &message }).unwrap();
-                            sequential_message_id += 1; // to detect lost packages
-                            socket.send(ws::Message::Text(json.into())).await.inspect_err(|e| tracing::error!(error = %e)).ok();
-
-                            if let ServerMessage::Error(ErrorMessage::SessionAlreadyConnected) = message {
-                                break 'ws_runtime;
-                            }
-                        }
-                        None => {
-                            panic!("impossible!");
-                        }
+                    let Some(message) = server_message else { break };
+                    let packet = ServerPacket { sequence_id, server_time: Utc::now(), message: &message };
+                    sequence_id += 1;
+                    match serde_json::to_string(&packet) {
+                        Ok(json) => { socket.send(ws::Message::Text(json.into())).await.ok(); }
+                        Err(error) => tracing::error!(%error, "failed to serialize server message"),
+                    }
+                    if let ServerMessage::Error(ErrorMessage::ConnectedElsewhere) = message {
+                        socket.send(ws::Message::Close(None)).await.ok();
+                        break;
                     }
                 }
             };

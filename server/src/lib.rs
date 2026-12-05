@@ -5,6 +5,7 @@ use std::{
 use ts_rs::TS;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -13,48 +14,53 @@ use crate::{
         r#match::{MatchInfo, MatchTerminationType},
         round::{InputPlayerAction, PlayerAction, RoundInfo, RoundTerminationType},
     },
-    lobby::{LeftLobbyReason, LobbyCode, LobbyInfo, PlayerId},
+    lobby::{LeftLobbyReason, LobbyCode, LobbyInfo, LobbyPlayerInfo, PlayerId},
     rules::RuleInfo,
 };
 
+pub mod bots;
 pub mod card;
 pub mod game;
 pub mod lobby;
 pub mod rules;
 pub mod session;
+pub mod timers;
 pub mod wire;
 
 /// every server -> client websocket frame. `sequence_id` increases by one per frame on a connection;
-/// a gap means a lost frame and the client should refetch the lobby snapshot.
+/// a gap means a lost frame and the client should refetch the lobby snapshot. `server_time` lets
+/// clients estimate their clock offset for countdowns and the tick-tack feedback.
 #[derive(Serialize, TS)]
 #[ts(export)]
 pub struct ServerPacket<'a> {
     pub sequence_id: usize,
+    pub server_time: DateTime<Utc>,
     pub message: &'a ServerMessage,
 }
 
 /// a message sent from the server to a client
-#[derive(Clone, Serialize, TS)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub enum ServerMessage {
-    // only sent on server termination (like ctrl+C)
+    /// only sent on server termination (like ctrl+C)
     ServerClosed,
 
     // lobby
-
-    // this is provided whenever a users connects to a lobby or if they fetch lobby info
+    /// full snapshot: sent when connecting/reconnecting to a lobby and in reply to `FetchLobbyInfo`
     ConnectedToLobby(LobbyInfo),
-
-    // LeftLobbyReason is not perfect, as the Disconnected variant will never be constructed (since if you're disconnected you
-    // wont be able to receive that message anyways), but making two separate enums for representing this mostly overlapping
-    // kind of state is more than it is worth in my opinion, at least right now.
+    /// you are no longer in the lobby (left, kicked, timed out while disconnected, or lobby full)
     LeftLobby(LeftLobbyReason),
-
-    // this updates the lobby settings, and will still apply to the current game if it also causes ActiveGameSettings to update
+    /// the lobby settings changed; also applies to the running game if `ActiveGameSettingsUpdated` follows
     LobbySettingsUpdated(LobbySettings),
-    PlayerJoined(PlayerId),
+    PlayerJoined(LobbyPlayerInfo),
+    PlayerRenamed {
+        player_id: PlayerId,
+        name: String,
+    },
     PlayerOffline(PlayerId),
     PlayerBackOnline(PlayerId),
+    /// if the player was in the current match: their hand and revealed cards go to the pool and
+    /// their seat disappears. A running round is then voided (`RoundEnded(Voided)`).
     PlayerLeft {
         player_id: PlayerId,
         reason: LeftLobbyReason,
@@ -62,12 +68,19 @@ pub enum ServerMessage {
     HostChanged(PlayerId),
 
     // game
-    GameStarted(GameInfo), // will most likely also send MatchStarted at the same time, though not RoundStarted obviously
+    /// usually followed by `MatchStarted` (not `RoundStarted`)
+    GameStarted(GameInfo),
     GameEnded,
-    // if a lobby setting change triggers the current game
+    /// a lobby settings change that also changed the running game
     ActiveGameSettingsUpdated(ActiveGameSettings),
     RuleAdded(RuleInfo),
     RuleRemoved(usize),
+    /// the host paused/resumed automatic starting of the next round/match
+    AutoStartPausedChanged(bool),
+    /// the next match starts automatically at this server time (cancelled by a pause)
+    MatchScheduled {
+        starts_at: DateTime<Utc>,
+    },
 
     // match
     MatchStarted(MatchInfo),
@@ -78,17 +91,13 @@ pub enum ServerMessage {
     },
     PlayerPickedUpRevealedCards {
         player_id: PlayerId,
-        // i choose to not make this a Vec<Card>, even though it technically
-        // is publically feasible to figure which cards are picked up out in
-        // many situations. but i will make it harder by randomizing which ones
-        // of the revealed cards were actually picked up, like the player never
-        // saw the picking up motion, just that all revealed cards are now gone
-        // and both the user's pile has grown by e.g 5 cards, and the pool by 3.
-        //
-        // only problem i see with this being an usize instead of Vec<Card> is that
-        // maybe the usize might be bigger than the actual amount of cards revealed,
-        // but ill just make sure to never induce this state in code.
+        // deliberately a count and not the cards: which of the revealed cards end up with the
+        // loser and which go to the pool is random and hidden. Sent once per loser.
         n_cards: usize,
+    },
+    /// the next round starts automatically at this server time (cancelled by a pause)
+    RoundScheduled {
+        starts_at: DateTime<Utc>,
     },
 
     // round
@@ -100,30 +109,48 @@ pub enum ServerMessage {
     Error(ErrorMessage),
 }
 
-#[derive(Clone, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub enum ErrorMessage {
     InvalidClientMessage,
-    SessionAlreadyConnected,
+    /// this session was opened in another tab/connection; this connection is closed
+    ConnectedElsewhere,
 
     NotInLobby,
     NotInGame,
     NotInMatch,
     NotInRound,
-    // if you try to lay a card but you don't have any
+    /// you tried to lay a card but have none
     NoCards,
     AlreadyInLobby,
     AlreadyInGame,
     AlreadyInMatch,
     AlreadyInRound,
     LobbyDoesNotExist,
-    // if you are not host and try send host messages
+    LobbyFull,
+    /// you are not host and sent a host-only message
     InsufficientPermissions,
-    Other(String),
+    /// names are 1-20 characters after trimming, without control characters
+    InvalidName,
+    /// another player in the lobby already has this name (case-insensitive)
+    NameTaken,
+    InvalidSettings(String),
+    /// fewer than 3 players
+    TooFewPlayers,
+    /// the card pool cannot deal `n_cards_per_player` to every player
+    NotEnoughCards,
+    /// every criteria/effect has already been used
+    RulePoolExhausted,
+    UnknownPlayer,
+    UnknownRule,
+    /// the host cannot kick themselves
+    CannotKickSelf,
+    /// adding bots requires the server to run with CRAZYTIME_DEV_BOTS=1
+    DevBotsDisabled,
 }
 
 /// a message sent from a client to the server
-#[derive(Deserialize, TS)]
+#[derive(Debug, Deserialize, TS)]
 #[ts(export)]
 pub enum ClientMessage {
     JoinLobby(LobbyCode),
@@ -132,14 +159,20 @@ pub enum ClientMessage {
 
     // lobby
     FetchLobbyInfo,
+    /// 1-20 characters, unique in the lobby
+    SetName(String),
     StartGame,
     StartMatch,
     StartRound,
     TransferHost(PlayerId),
-    // not implemented
-    // AddBot,
     KickPlayer(PlayerId),
     SetSettings(LobbySettings),
+    /// host: hold automatic round/match starts (e.g. to debrief) until resumed
+    SetAutoStartPaused(bool),
+    /// host: end the current match without a winner
+    CancelMatch,
+    /// host, dev servers only: add a computer player
+    AddBot,
     // game
     AddNewRule,
     RemoveRule(usize),
@@ -155,6 +188,10 @@ pub struct SessionId([u8; 32]);
 impl SessionId {
     pub fn new() -> Self {
         Self(rand::random())
+    }
+
+    pub fn from_bytes(bytes: [u8; 32]) -> Self {
+        Self(bytes)
     }
 }
 

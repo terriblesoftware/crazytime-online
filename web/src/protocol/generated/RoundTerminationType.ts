@@ -2,4 +2,4 @@
 import type { ActionError } from "./ActionError";
 import type { PlayerId } from "./PlayerId";
 
-export type RoundTerminationType = { "ErrorReported": { reporter: PlayerId, errors: Array<ActionError>, } } | { "FaultyErrorReport": PlayerId } | { "HitPileLast": PlayerId } | { "FaultyWinDeclaration": PlayerId } | { "Timeout": PlayerId } | { "PlayerWonMatch": PlayerId };
+export type RoundTerminationType = { "ErrorReported": { reporter: PlayerId, errors: Array<ActionError>, } } | { "FaultyErrorReport": PlayerId } | { "HitPileLast": PlayerId } | { "FaultyWinDeclaration": PlayerId } | { "Timeout": Array<PlayerId> } | { "PlayerWonMatch": PlayerId } | { "Voided": { player_left: PlayerId, } };

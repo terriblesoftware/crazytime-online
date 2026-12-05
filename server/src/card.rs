@@ -1,23 +1,20 @@
 use std::collections::VecDeque;
 use ts_rs::TS;
 
-use rand::seq::SliceRandom;
+use rand::{Rng, seq::SliceRandom};
 use serde::Serialize;
 
 use crate::game::round::{Count, TimeInterval};
 
+/// number of cards in the game; hands + revealed stacks + pool always add up to this during a match
+pub const TOTAL_CARDS: usize = 63;
+
 #[derive(Debug)]
 pub struct CardPool(VecDeque<Card>);
 
-impl Default for CardPool {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl CardPool {
-    /// with fixed card pool
-    pub fn new() -> Self {
+    /// the fixed 63-card pool of the physical game, shuffled
+    pub fn new(rng: &mut impl Rng) -> Self {
         let mut card_pool = [
             // sun
             Card {
@@ -280,8 +277,7 @@ impl CardPool {
                 time: Time::NineThirty,
             },
         ];
-        let mut rng = rand::rng();
-        card_pool.shuffle(&mut rng);
+        card_pool.shuffle(rng);
 
         Self(VecDeque::from(card_pool))
     }

@@ -1,3 +1,10 @@
+//! Routes websocket connections to lobbies.
+//!
+//! Every websocket gets a fresh `ConnectionId`. A session has at most one live connection: a newer
+//! one (another tab, a reconnect racing the old socket's close) takes over and the old connection is
+//! told `ConnectedElsewhere`. Events from connections that are no longer current are ignored, which
+//! removes the reconnect races entirely.
+
 use std::collections::HashMap;
 
 use tokio::{
@@ -9,132 +16,140 @@ use tokio_util::task::JoinMap;
 use crate::{
     ClientMessage, ErrorMessage, ServerMessage, SessionId,
     game::GameMessage,
-    lobby::{ConnectionTx, HostMessage, InternalLobbyMessage, LobbyCode, LobbyMessage, lobby_task},
+    lobby::{
+        ConnectionTx, HostMessage, Lobby, LobbyCode, LobbyConfig, LobbyEvent, LobbyMessage,
+        lobby_task,
+    },
 };
+
+pub type ConnectionId = u64;
+
+#[derive(Debug)]
+pub enum LobbyCoordinatorMessage {
+    SessionConnected {
+        session_id: SessionId,
+        connection_id: ConnectionId,
+        connection_tx: ConnectionTx,
+    },
+    SessionDisconnected {
+        session_id: SessionId,
+        connection_id: ConnectionId,
+    },
+    ClientMessage {
+        session_id: SessionId,
+        connection_id: ConnectionId,
+        message: ClientMessage,
+    },
+    ServerShutdown,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct CoordinatorConfig {
+    pub dev_bots: bool,
+}
+
+struct Connection {
+    id: ConnectionId,
+    tx: ConnectionTx,
+}
 
 pub async fn lobby_coordinator_task(
     mut lobby_coordinator_rx: UnboundedReceiver<LobbyCoordinatorMessage>,
+    config: CoordinatorConfig,
 ) {
-    let mut active_lobbies: JoinMap<LobbyCode, _> = JoinMap::new();
-    let mut lobby_senders: HashMap<LobbyCode, UnboundedSender<InternalLobbyMessage>> =
-        HashMap::new();
-    let mut session_lobby_map: HashMap<SessionId, LobbyCode> = HashMap::new();
-    // contains all active sessions, where disconnected ones are automatically removed
-    let mut active_sessions: HashMap<SessionId, ConnectionTx> = HashMap::new();
+    let mut lobbies: JoinMap<LobbyCode, ()> = JoinMap::new();
+    let mut lobby_senders: HashMap<LobbyCode, UnboundedSender<LobbyEvent>> = HashMap::new();
+    let mut session_lobby: HashMap<SessionId, LobbyCode> = HashMap::new();
+    let mut connections: HashMap<SessionId, Connection> = HashMap::new();
+    let (released_tx, mut released_rx) = mpsc::unbounded_channel::<(SessionId, LobbyCode)>();
 
-    // for removing a player from the session_lobby_map if they've been disconnected for too long
-    let (remove_session_tx, mut remove_session_rx) = mpsc::unbounded_channel();
+    let send_to_lobby = |senders: &HashMap<LobbyCode, UnboundedSender<LobbyEvent>>,
+                         code: &LobbyCode,
+                         event: LobbyEvent| {
+        if let Some(sender) = senders.get(code) {
+            sender.send(event).ok();
+        }
+    };
 
-    'runtime: loop {
+    loop {
         select! {
-            biased; // so all patterns below run in order prioritized
+            biased;
 
-            // remove lobbies which task has ended (those lobbies which are closed)
-            Some((lobby_code, _result)) = active_lobbies.join_next(), if !active_lobbies.is_empty() => {
-                lobby_senders.remove(&lobby_code);
-                session_lobby_map.retain(|_session, lobby| lobby != &lobby_code);
+            // a lobby closed
+            Some((code, _)) = lobbies.join_next(), if !lobbies.is_empty() => {
+                lobby_senders.remove(&code);
+                session_lobby.retain(|_, lobby| *lobby != code);
             }
 
-            // if a session is removed from a lobby, the lobby sends this signal
-            Some(session_id) = remove_session_rx.recv() => {
-                session_lobby_map.remove(&session_id);
+            // a session left a lobby (left, kicked, timed out, or the lobby was full)
+            Some((session_id, code)) = released_rx.recv() => {
+                if session_lobby.get(&session_id) == Some(&code) {
+                    session_lobby.remove(&session_id);
+                }
             }
 
-            Some(message) = lobby_coordinator_rx.recv() => {
+            message = lobby_coordinator_rx.recv() => {
+                let Some(message) = message else { break };
                 match message {
-                    LobbyCoordinatorMessage::SessionConnected { session_id, connection_tx } => {
-                        if active_sessions.contains_key(&session_id) {
-                            connection_tx.send(ServerMessage::Error(ErrorMessage::SessionAlreadyConnected))
-                                .inspect_err(|e| tracing::error!(error = %e)).ok();
-
-                            continue 'runtime;
+                    LobbyCoordinatorMessage::SessionConnected { session_id, connection_id, connection_tx } => {
+                        if let Some(previous) = connections.insert(session_id, Connection { id: connection_id, tx: connection_tx.clone() }) {
+                            previous.tx.send(ServerMessage::Error(ErrorMessage::ConnectedElsewhere)).ok();
                         }
-                        active_sessions.insert(session_id, connection_tx.clone());
-                        if let Some(lobby_code) = session_lobby_map.get(&session_id) {
-                            lobby_senders.get(lobby_code).unwrap().send(InternalLobbyMessage::SessionConnected { session_id, connection_tx })
-                                    .inspect_err(|e| tracing::error!(error = %e)).ok();
+                        if let Some(code) = session_lobby.get(&session_id) {
+                            send_to_lobby(&lobby_senders, code, LobbyEvent::SessionConnected { session_id, connection_tx });
                         }
                     }
-                    LobbyCoordinatorMessage::SessionDisconnected(session_id) => {
-                        active_sessions.remove(&session_id);
-                        if let Some(lobby_code) = session_lobby_map.get(&session_id) {
-                            lobby_senders.get(lobby_code).unwrap().send(InternalLobbyMessage::SessionOffline(session_id))
-                                    .inspect_err(|e| tracing::error!(error = %e)).ok();
-                        }
-                    }
-                    LobbyCoordinatorMessage::ClientMessage { session_id, message } => {
-                        let connection_tx = active_sessions.get(&session_id).unwrap().clone();
-                        match message {
-                            ClientMessage::JoinLobby(lobby_code) => {
-                                if let Some(_lobby) = session_lobby_map.get(&session_id) {
-                                    connection_tx.send(ServerMessage::Error(ErrorMessage::AlreadyInLobby))
-                                        .inspect_err(|e| tracing::error!(error = %e)).ok();
-                                    continue 'runtime;
-                                }
-                                let Some(sender) = lobby_senders.get(&lobby_code) else {
-                                    connection_tx.send(ServerMessage::Error(ErrorMessage::LobbyDoesNotExist))
-                                        .inspect_err(|e| tracing::error!(error = %e)).ok();
-                                    continue 'runtime;
-                                };
-                                sender.send(InternalLobbyMessage::SessionConnected{session_id, connection_tx: connection_tx.clone()}).inspect_err(|e| tracing::error!(error = %e)).ok();
-
-                                session_lobby_map.insert(session_id, lobby_code.clone());
-                            },
-                            ClientMessage::HostLobby => {
-                                if let Some(_lobby) = session_lobby_map.get(&session_id) {
-                                    connection_tx.send(ServerMessage::Error(ErrorMessage::AlreadyInLobby))
-                                        .inspect_err(|e| tracing::error!(error = %e)).ok();
-                                    continue 'runtime;
-                                }
-
-                                // generate new lobby code without collisions
-                                let lobby_code = loop {
-                                    let code = LobbyCode::new();
-                                    if !active_lobbies.contains_key(&code) {
-                                        break code;
-                                    }
-                                };
-
-                                let (lobby_tx, lobby_rx) = mpsc::unbounded_channel();
-                                active_lobbies.spawn(lobby_code.clone(), lobby_task(lobby_code.clone(), session_id, connection_tx.clone(), lobby_rx, lobby_tx.clone(), remove_session_tx.clone()));
-                                lobby_senders.insert(lobby_code.clone(), lobby_tx);
-                                session_lobby_map.insert(session_id, lobby_code.clone());
-                            },
-                            // messages where you're supposed to already be in a lobby
-                            message => {
-                                // transfer flattened client message to lobby message
-                                let message = match message {
-                                    ClientMessage::LeaveLobby => LobbyMessage::LeaveLobby,
-                                    ClientMessage::FetchLobbyInfo => LobbyMessage::FetchLobbyInfo,
-                                    ClientMessage::StartGame => LobbyMessage::HostMessage(HostMessage::StartGame),
-                                    ClientMessage::StartMatch => LobbyMessage::HostMessage(HostMessage::StartMatch),
-                                    ClientMessage::StartRound => LobbyMessage::HostMessage(HostMessage::StartRound),
-                                    ClientMessage::AddNewRule => LobbyMessage::HostMessage(HostMessage::AddNewRule),
-                                    ClientMessage::RemoveRule(id) => LobbyMessage::HostMessage(HostMessage::RemoveRule(id)),
-                                    ClientMessage::TransferHost(player_id) => LobbyMessage::HostMessage(HostMessage::TransferHost(player_id)),
-                                    ClientMessage::KickPlayer(player_id) => LobbyMessage::HostMessage(HostMessage::KickPlayer(player_id)),
-                                    ClientMessage::SetSettings(lobby_settings) => LobbyMessage::HostMessage(HostMessage::SetSettings(lobby_settings)),
-                                    ClientMessage::PerformAction(input_player_action) => LobbyMessage::GameMessage(GameMessage::ActionPerformed(input_player_action)),
-                                    _ => {panic!("impossible!")}
-                                };
-                                let Some(lobby_code) = session_lobby_map.get(&session_id) else {
-                                    connection_tx.send(ServerMessage::Error(ErrorMessage::NotInLobby))
-                                        .inspect_err(|e| tracing::error!(error = %e)).ok();
-                                    continue 'runtime;
-                                };
-                                let sender = lobby_senders.get(lobby_code).unwrap();
-                                sender.send(InternalLobbyMessage::LobbyMessage { session_id, message })
-                                        .inspect_err(|e| tracing::error!(error = %e)).ok();
+                    LobbyCoordinatorMessage::SessionDisconnected { session_id, connection_id } => {
+                        if connections.get(&session_id).is_some_and(|current| current.id == connection_id) {
+                            connections.remove(&session_id);
+                            if let Some(code) = session_lobby.get(&session_id) {
+                                send_to_lobby(&lobby_senders, code, LobbyEvent::SessionOffline(session_id));
                             }
                         }
                     }
-                    LobbyCoordinatorMessage::ServerShutdown => {
-                        for connection_tx in active_sessions.values() {
-                            connection_tx.send(ServerMessage::ServerClosed)
-                                .inspect_err(|e| tracing::error!(error = %e)).ok();
-
+                    LobbyCoordinatorMessage::ClientMessage { session_id, connection_id, message } => {
+                        let Some(tx) = connections.get(&session_id).filter(|current| current.id == connection_id).map(|current| current.tx.clone()) else {
+                            continue; // from a connection that has been replaced
+                        };
+                        let reply_error = |error| { tx.send(ServerMessage::Error(error)).ok(); };
+                        match route(message) {
+                            Route::Join(code) => {
+                                if session_lobby.contains_key(&session_id) {
+                                    reply_error(ErrorMessage::AlreadyInLobby);
+                                } else if lobby_senders.contains_key(&code) {
+                                    send_to_lobby(&lobby_senders, &code, LobbyEvent::SessionConnected { session_id, connection_tx: tx.clone() });
+                                    session_lobby.insert(session_id, code);
+                                } else {
+                                    reply_error(ErrorMessage::LobbyDoesNotExist);
+                                }
+                            }
+                            Route::Host => {
+                                if session_lobby.contains_key(&session_id) {
+                                    reply_error(ErrorMessage::AlreadyInLobby);
+                                    continue;
+                                }
+                                let code = std::iter::repeat_with(LobbyCode::new)
+                                    .find(|code| !lobby_senders.contains_key(code))
+                                    .unwrap_or_default();
+                                let lobby = Lobby::new(code.clone(), session_id, LobbyConfig { dev_bots: config.dev_bots, seed: None });
+                                let (lobby_tx, lobby_rx) = mpsc::unbounded_channel();
+                                // queued before the task starts, so it is the lobby's first event
+                                lobby_tx.send(LobbyEvent::SessionConnected { session_id, connection_tx: tx.clone() }).ok();
+                                lobbies.spawn(code.clone(), lobby_task(lobby, lobby_rx, released_tx.clone()));
+                                lobby_senders.insert(code.clone(), lobby_tx);
+                                session_lobby.insert(session_id, code);
+                            }
+                            Route::Lobby(message) => match session_lobby.get(&session_id) {
+                                Some(code) => send_to_lobby(&lobby_senders, code, LobbyEvent::Message { session_id, message }),
+                                None => reply_error(ErrorMessage::NotInLobby),
+                            },
                         }
-                        break 'runtime;
+                    }
+                    LobbyCoordinatorMessage::ServerShutdown => {
+                        for connection in connections.values() {
+                            connection.tx.send(ServerMessage::ServerClosed).ok();
+                        }
+                        break;
                     }
                 }
             }
@@ -142,15 +157,33 @@ pub async fn lobby_coordinator_task(
     }
 }
 
-pub enum LobbyCoordinatorMessage {
-    SessionConnected {
-        session_id: SessionId,
-        connection_tx: ConnectionTx,
-    },
-    SessionDisconnected(SessionId),
-    ClientMessage {
-        session_id: SessionId,
-        message: ClientMessage,
-    },
-    ServerShutdown,
+enum Route {
+    Join(LobbyCode),
+    Host,
+    Lobby(LobbyMessage),
+}
+
+fn route(message: ClientMessage) -> Route {
+    let host = |message| Route::Lobby(LobbyMessage::Host(message));
+    match message {
+        ClientMessage::JoinLobby(code) => Route::Join(code),
+        ClientMessage::HostLobby => Route::Host,
+        ClientMessage::LeaveLobby => Route::Lobby(LobbyMessage::LeaveLobby),
+        ClientMessage::FetchLobbyInfo => Route::Lobby(LobbyMessage::FetchLobbyInfo),
+        ClientMessage::SetName(name) => Route::Lobby(LobbyMessage::SetName(name)),
+        ClientMessage::PerformAction(action) => {
+            Route::Lobby(LobbyMessage::Game(GameMessage::ActionPerformed(action)))
+        }
+        ClientMessage::StartGame => host(HostMessage::StartGame),
+        ClientMessage::StartMatch => host(HostMessage::StartMatch),
+        ClientMessage::StartRound => host(HostMessage::StartRound),
+        ClientMessage::TransferHost(player) => host(HostMessage::TransferHost(player)),
+        ClientMessage::KickPlayer(player) => host(HostMessage::KickPlayer(player)),
+        ClientMessage::SetSettings(settings) => host(HostMessage::SetSettings(settings)),
+        ClientMessage::SetAutoStartPaused(paused) => host(HostMessage::SetAutoStartPaused(paused)),
+        ClientMessage::CancelMatch => host(HostMessage::CancelMatch),
+        ClientMessage::AddBot => host(HostMessage::AddBot),
+        ClientMessage::AddNewRule => host(HostMessage::AddNewRule),
+        ClientMessage::RemoveRule(id) => host(HostMessage::RemoveRule(id)),
+    }
 }

@@ -10,7 +10,6 @@ use std::{
     collections::{HashMap, HashSet},
     num::NonZeroIsize,
 };
-use tokio::task::AbortHandle;
 use ts_rs::TS;
 
 #[derive(Debug)]
@@ -30,8 +29,6 @@ pub struct RoundState {
 
     // for when a round is finished
     pub round_termination: Option<RoundTerminationType>,
-
-    pub move_timeout_task: Option<AbortHandle>,
 }
 
 impl RoundState {
@@ -54,7 +51,6 @@ impl RoundState {
                 },
             },
             round_termination: None,
-            move_timeout_task: None,
         }
     }
 
@@ -204,24 +200,15 @@ impl TurnManager {
         if let Some(ref allowed_players) = self.next_player {
             return allowed_players.clone();
         }
-        if let Some(previous_player) = previous_player {
-            let players_that_left = match_players.get_players_that_left();
-            if let Some(player_left_index) = players_that_left
-                .iter()
-                .rev()
-                .position(|prev_player| prev_player.id == *previous_player)
-            {
-                let _players_that_left_since = &players_that_left[player_left_index..];
-            }
-
-            let previous_player_idx = match_players.get_index(previous_player).unwrap();
-            HashSet::from([*match_players
-                .get(
-                    (previous_player_idx as isize + self.direction.0)
-                        .rem_euclid(match_players.n_players() as isize)
-                        as usize,
-                )
-                .unwrap()])
+        // a round is voided whenever a match player leaves, so the previous player is always seated
+        let n_players = match_players.n_players() as isize;
+        if let Some(previous_player) = previous_player
+            && n_players > 0
+            && let Some(previous_index) = match_players.get_index(previous_player)
+            && let Some(next) = match_players
+                .get((previous_index as isize + self.direction.0).rem_euclid(n_players) as usize)
+        {
+            HashSet::from([*next])
         } else {
             HashSet::from([self.starting_player])
         }
@@ -273,20 +260,33 @@ pub enum RoundTerminationType {
     FaultyErrorReport(PlayerId),
     HitPileLast(PlayerId),
     FaultyWinDeclaration(PlayerId),
-    Timeout(PlayerId),
+    /// nobody did the expected thing in time. Who loses depends on what was expected: the player(s)
+    /// expected to move, every player that had not hit yet, or everyone when an error went unreported.
+    /// The revealed cards are split between all of them.
+    Timeout(Vec<PlayerId>),
     PlayerWonMatch(PlayerId),
+    /// a match player left mid-round: nobody loses, the leaver's cards go to the pool and everyone
+    /// else's revealed cards go back to the bottom of their own pile
+    Voided {
+        player_left: PlayerId,
+    },
 }
 impl RoundTerminationType {
-    pub fn get_loser(&self) -> Option<&PlayerId> {
+    /// the players who pick up the revealed cards (empty for a won match or a voided round)
+    pub fn losers(&self) -> Vec<PlayerId> {
         match self {
-            RoundTerminationType::ErrorReported { errors, .. } => {
-                Some(&errors.last().unwrap().player)
+            RoundTerminationType::ErrorReported { errors, .. } => errors
+                .last()
+                .map(|error| error.player)
+                .into_iter()
+                .collect(),
+            RoundTerminationType::FaultyErrorReport(player_id)
+            | RoundTerminationType::HitPileLast(player_id)
+            | RoundTerminationType::FaultyWinDeclaration(player_id) => vec![*player_id],
+            RoundTerminationType::Timeout(players) => players.clone(),
+            RoundTerminationType::PlayerWonMatch(_) | RoundTerminationType::Voided { .. } => {
+                Vec::new()
             }
-            RoundTerminationType::FaultyErrorReport(player_id) => Some(player_id),
-            RoundTerminationType::HitPileLast(player_id) => Some(player_id),
-            RoundTerminationType::FaultyWinDeclaration(player_id) => Some(player_id),
-            RoundTerminationType::Timeout(player_id) => Some(player_id),
-            RoundTerminationType::PlayerWonMatch(_) => None,
         }
     }
 }
@@ -349,7 +349,9 @@ impl ActionChain {
             errors,
             chain_before_first_error,
         } = self
-            && (time - errors.first().unwrap().occured) <= settings.expected_error_reaction_time
+            && errors
+                .first()
+                .is_some_and(|first| time - first.occured <= settings.expected_error_reaction_time)
         {
             chain_before_first_error
         } else {
@@ -497,7 +499,10 @@ impl ActionChain {
                             return None;
                         }
                         // validate if the win declaration is correct
-                        if !match_players.get_hand(&player_id).unwrap().is_empty() {
+                        if match_players
+                            .get_hand(&player_id)
+                            .is_some_and(|hand| !hand.is_empty())
+                        {
                             Some(RoundTerminationType::FaultyWinDeclaration(player_id))
                         } else {
                             Some(RoundTerminationType::PlayerWonMatch(player_id))
@@ -533,7 +538,7 @@ impl RoundState {
     }
 }
 
-#[derive(Clone, Serialize, TS)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct RoundInfo {
     starting_player: PlayerId,
@@ -650,7 +655,7 @@ pub enum PlayerMove {
     LayCard(Card),
 }
 
-#[derive(Clone, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
 #[ts(export)]
 pub enum InputPlayerAction {
     Move(InputPlayerMove),
@@ -659,7 +664,7 @@ pub enum InputPlayerAction {
     DeclareWin,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, TS)]
 #[ts(export)]
 pub enum InputPlayerMove {
     CountAndLayCard(Count),
@@ -672,7 +677,7 @@ pub struct ValidInputPlayerMove {
     pub r#type: ValidInputPlayerMoveType,
 }
 
-#[derive(Debug, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ValidInputPlayerMoveType {
     CountAndLayCard(ValidCount),
     Count(ValidCount),
@@ -694,7 +699,7 @@ impl TryFrom<InputPlayerMove> for ValidInputPlayerMoveType {
     }
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
 pub enum ValidCount {
     Time(Time),
     NameOfThisRule,
@@ -776,4 +781,89 @@ pub enum HitType {
     Double,
     // hit with right hand upside down
     UpsideDown,
+}
+
+impl From<ValidCount> for Count {
+    fn from(value: ValidCount) -> Self {
+        match value {
+            ValidCount::Time(time) => Count::from(time),
+            ValidCount::NameOfThisRule => Count::NameOfThisRule,
+        }
+    }
+}
+
+impl From<ValidInputPlayerMoveType> for InputPlayerMove {
+    fn from(value: ValidInputPlayerMoveType) -> Self {
+        match value {
+            ValidInputPlayerMoveType::CountAndLayCard(count) => Self::CountAndLayCard(count.into()),
+            ValidInputPlayerMoveType::Count(count) => Self::Count(count.into()),
+            ValidInputPlayerMoveType::LayCard => Self::LayCard,
+        }
+    }
+}
+
+impl ActionChainMoves {
+    pub fn into_chain(self) -> ActionChain {
+        ActionChain::Moves {
+            previous_moves: self.previous_moves,
+            turn_manager: self.turn_manager,
+            move_manager: self.move_manager,
+        }
+    }
+}
+
+/// What the server currently considers correct. Never sent to clients (players must work it out
+/// themselves); used for timeouts and by the dev bots.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Expectation {
+    /// one of `players` should make one of `moves` (both sorted, never empty)
+    Move {
+        players: Vec<PlayerId>,
+        moves: Vec<ValidInputPlayerMoveType>,
+    },
+    /// every player in `players` (sorted) still has to hit with `hit_type`
+    Hit {
+        players: Vec<PlayerId>,
+        hit_type: HitType,
+    },
+    /// an error has been made and someone should report it
+    Report,
+}
+
+impl ActionChain {
+    pub fn expectation(&self, match_players: &MatchPlayers) -> Expectation {
+        match self {
+            ActionChain::Moves {
+                previous_moves,
+                turn_manager,
+                move_manager,
+            } => {
+                let previous_player = previous_moves.last().map(|prev| &prev.player);
+                let mut players: Vec<PlayerId> = turn_manager
+                    .get_expected_players(previous_player, match_players)
+                    .into_iter()
+                    .collect();
+                players.sort();
+                let mut moves: Vec<ValidInputPlayerMoveType> = match &move_manager.next_move {
+                    Some(allowed) => allowed.iter().copied().collect(),
+                    None => vec![ValidInputPlayerMoveType::CountAndLayCard(ValidCount::Time(
+                        move_manager.get_next_expected_time(
+                            previous_moves.iter().rev().map(|prev| &prev.r#type),
+                        ),
+                    ))],
+                };
+                moves.sort();
+                Expectation::Move { players, moves }
+            }
+            ActionChain::Hit { players, hit_type } => {
+                let mut players: Vec<PlayerId> = players.iter().copied().collect();
+                players.sort();
+                Expectation::Hit {
+                    players,
+                    hit_type: *hit_type,
+                }
+            }
+            ActionChain::ReportError { .. } => Expectation::Report,
+        }
+    }
 }

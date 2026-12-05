@@ -4,6 +4,7 @@ import type { ErrorMessage } from "./ErrorMessage";
 import type { GameInfo } from "./GameInfo";
 import type { LeftLobbyReason } from "./LeftLobbyReason";
 import type { LobbyInfo } from "./LobbyInfo";
+import type { LobbyPlayerInfo } from "./LobbyPlayerInfo";
 import type { LobbySettings } from "./LobbySettings";
 import type { MatchInfo } from "./MatchInfo";
 import type { MatchTerminationType } from "./MatchTerminationType";
@@ -16,4 +17,4 @@ import type { RuleInfo } from "./RuleInfo";
 /**
  * a message sent from the server to a client
  */
-export type ServerMessage = "ServerClosed" | { "ConnectedToLobby": LobbyInfo } | { "LeftLobby": LeftLobbyReason } | { "LobbySettingsUpdated": LobbySettings } | { "PlayerJoined": PlayerId } | { "PlayerOffline": PlayerId } | { "PlayerBackOnline": PlayerId } | { "PlayerLeft": { player_id: PlayerId, reason: LeftLobbyReason, } } | { "HostChanged": PlayerId } | { "GameStarted": GameInfo } | "GameEnded" | { "ActiveGameSettingsUpdated": ActiveGameSettings } | { "RuleAdded": RuleInfo } | { "RuleRemoved": number } | { "MatchStarted": MatchInfo } | { "MatchEnded": MatchTerminationType } | { "PlayerGotRidOfCardsToPool": { player_id: PlayerId, n_cards: number, } } | { "PlayerPickedUpRevealedCards": { player_id: PlayerId, n_cards: number, } } | { "RoundStarted": RoundInfo } | { "RoundEnded": RoundTerminationType } | { "ActionPerformed": PlayerAction } | { "Error": ErrorMessage };
+export type ServerMessage = "ServerClosed" | { "ConnectedToLobby": LobbyInfo } | { "LeftLobby": LeftLobbyReason } | { "LobbySettingsUpdated": LobbySettings } | { "PlayerJoined": LobbyPlayerInfo } | { "PlayerRenamed": { player_id: PlayerId, name: string, } } | { "PlayerOffline": PlayerId } | { "PlayerBackOnline": PlayerId } | { "PlayerLeft": { player_id: PlayerId, reason: LeftLobbyReason, } } | { "HostChanged": PlayerId } | { "GameStarted": GameInfo } | "GameEnded" | { "ActiveGameSettingsUpdated": ActiveGameSettings } | { "RuleAdded": RuleInfo } | { "RuleRemoved": number } | { "AutoStartPausedChanged": boolean } | { "MatchScheduled": { starts_at: string, } } | { "MatchStarted": MatchInfo } | { "MatchEnded": MatchTerminationType } | { "PlayerGotRidOfCardsToPool": { player_id: PlayerId, n_cards: number, } } | { "PlayerPickedUpRevealedCards": { player_id: PlayerId, n_cards: number, } } | { "RoundScheduled": { starts_at: string, } } | { "RoundStarted": RoundInfo } | { "RoundEnded": RoundTerminationType } | { "ActionPerformed": PlayerAction } | { "Error": ErrorMessage };

@@ -11,6 +11,7 @@ use chrono::{DateTime, Utc};
 use rand::seq::SliceRandom;
 use serde::Serialize;
 use std::collections::HashMap;
+use ts_rs::TS;
 
 #[derive(Debug)]
 pub struct MatchState {
@@ -131,14 +132,16 @@ impl MatchState {
 }
 
 /// is sent when a new match starts, or a connection is aquired to a lobby with an existing match
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, TS)]
+#[ts(export)]
 pub struct MatchInfo {
     players: Vec<(PlayerId, usize)>,
     n_cards_in_pool: usize,
     current_round: Option<RoundInfo>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
 pub enum MatchTerminationType {
     PlayerWonMatch(PlayerId),
     /// happens if someone leaves and the lobby ends up with fewer than 3 people, or if the host cancels

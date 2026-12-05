@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use ts_rs::TS;
 
 use chrono::{Duration, Utc};
 use replace_with::replace_with_or_abort;
@@ -22,7 +23,8 @@ use crate::{
 pub mod r#match;
 pub mod round;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct LobbySettings {
     /// the max number of players for a lobby
     pub max_players: usize,
@@ -36,6 +38,8 @@ pub struct LobbySettings {
     /// if you made an error in your "correct" move or not, based on how much time passed since the error occured.
     /// If your move would've been incorrect even if that other error didn't happen, this doesn't apply and you'll
     /// still be judged to have made the biggest error.
+    #[serde(with = "crate::wire::time_delta_ms")]
+    #[ts(type = "number")]
     pub expected_error_reaction_time: Duration,
 
     /// if you report an error correctly, how many cards will you get rid of from your pile
@@ -48,16 +52,23 @@ pub struct LobbySettings {
     pub n_cards_per_player: usize,
 
     /// how long an action should take before the player loses on timeout
+    #[serde(with = "crate::wire::duration_ms")]
+    #[ts(type = "number")]
     pub action_timeout_rate: std::time::Duration,
 
     /// the time after a match ends to auto start the next match
+    #[serde(with = "crate::wire::duration_ms_opt")]
+    #[ts(type = "number | null")]
     pub auto_start_match: Option<std::time::Duration>,
 
     /// the time after a round ends to auto start the next round
+    #[serde(with = "crate::wire::duration_ms_opt")]
+    #[ts(type = "number | null")]
     pub auto_start_round: Option<std::time::Duration>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub enum MaxCardsPickedUpWhenLosing {
     Finite(usize),
     Unlimited,
@@ -78,9 +89,12 @@ impl Default for LobbySettings {
     }
 }
 /// game settings within a game
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
 pub struct ActiveGameSettings {
     /// See [`LobbySettings.expected_error_reaction_time`]
+    #[serde(with = "crate::wire::time_delta_ms")]
+    #[ts(type = "number")]
     pub expected_error_reaction_time: Duration,
     /// See [`LobbySettings.cards_removed_at_correct_error_report`]
     pub cards_removed_at_correct_error_report: usize,
@@ -89,10 +103,16 @@ pub struct ActiveGameSettings {
     /// See [`LobbySettings.n_cards_per_player`]
     pub n_cards_per_player: usize,
     /// See [`LobbySettings.action_timeout_rate`]
+    #[serde(with = "crate::wire::duration_ms")]
+    #[ts(type = "number")]
     pub action_timeout_rate: std::time::Duration,
     /// See [`LobbySettings.auto_start_match`]
+    #[serde(with = "crate::wire::duration_ms_opt")]
+    #[ts(type = "number | null")]
     pub auto_start_match: Option<std::time::Duration>,
     /// See [`LobbySettings.auto_start_round`]
+    #[serde(with = "crate::wire::duration_ms_opt")]
+    #[ts(type = "number | null")]
     pub auto_start_round: Option<std::time::Duration>,
 }
 
@@ -582,7 +602,8 @@ impl<'a> GameContext<'a> {
 }
 
 // fetched on request
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, TS)]
+#[ts(export)]
 pub struct GameInfo {
     pub settings: ActiveGameSettings,
     pub current_match: Option<MatchInfo>,

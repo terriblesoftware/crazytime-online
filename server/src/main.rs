@@ -5,10 +5,10 @@ use axum::{
     routing::get,
 };
 use crazytime_server::{
-    ClientMessage, ErrorMessage, ServerMessage, SessionId,
+    ClientMessage, ErrorMessage, ServerMessage, ServerPacket, SessionId,
     session::{LobbyCoordinatorMessage, lobby_coordinator_task},
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::{net::SocketAddr, pin::Pin, time::Duration};
 use tokio::{
     select,
@@ -171,10 +171,4 @@ async fn ws_endpoint(
             };
         }
     })
-}
-
-#[derive(Serialize)]
-pub struct ServerPacket<'a> {
-    sequence_id: usize,
-    message: &'a ServerMessage,
 }

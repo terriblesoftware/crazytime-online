@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use ts_rs::TS;
 
 use rand::seq::SliceRandom;
 use serde::Serialize;
@@ -304,7 +305,8 @@ impl CardPool {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
 pub struct Card {
     pub clock: ClockType,
     pub time: Time,
@@ -326,7 +328,8 @@ impl Card {
     }
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize, TS)]
+#[ts(export)]
 pub enum ClockType {
     Sun,
     Hourglass,
@@ -338,7 +341,8 @@ pub enum ClockType {
     TimeMachine,
 }
 
-#[derive(Debug, Clone, Copy, PartialOrd, Ord, Eq, Hash, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialOrd, Ord, Eq, Hash, PartialEq, Serialize, TS)]
+#[ts(export)]
 pub enum Time {
     One,
     OneThirty,

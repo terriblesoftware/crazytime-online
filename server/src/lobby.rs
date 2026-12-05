@@ -17,6 +17,7 @@ use tokio::{
     time::sleep,
 };
 use tokio_util::task::JoinMap;
+use ts_rs::TS;
 
 pub type ConnectionTx = UnboundedSender<ServerMessage>;
 
@@ -409,7 +410,8 @@ impl Lobby {
 }
 
 // this is fetched on connecting to a lobby
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, TS)]
+#[ts(export)]
 pub struct LobbyInfo {
     you: PlayerId,
     lobby_code: LobbyCode,
@@ -458,7 +460,8 @@ pub enum InternalLobbyMessage {
     SessionOffline(SessionId),
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, TS)]
+#[ts(export)]
 pub enum LeftLobbyReason {
     Left,
     KickedByHost,
@@ -466,7 +469,8 @@ pub enum LeftLobbyReason {
 }
 
 /// the public incremental id everyone in the lobby knows
-#[derive(Debug, Clone, Copy, Eq, PartialEq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct PlayerId(usize);
 
 impl From<usize> for PlayerId {
@@ -475,7 +479,8 @@ impl From<usize> for PlayerId {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct LobbyCode(String);
 
 impl LobbyCode {

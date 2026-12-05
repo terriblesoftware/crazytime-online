@@ -2,6 +2,7 @@ use std::{
     fmt::{Debug, Display},
     str::FromStr,
 };
+use ts_rs::TS;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
@@ -21,9 +22,20 @@ pub mod game;
 pub mod lobby;
 pub mod rules;
 pub mod session;
+pub mod wire;
+
+/// every server -> client websocket frame. `sequence_id` increases by one per frame on a connection;
+/// a gap means a lost frame and the client should refetch the lobby snapshot.
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub struct ServerPacket<'a> {
+    pub sequence_id: usize,
+    pub message: &'a ServerMessage,
+}
 
 /// a message sent from the server to a client
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, TS)]
+#[ts(export)]
 pub enum ServerMessage {
     // only sent on server termination (like ctrl+C)
     ServerClosed,
@@ -88,7 +100,8 @@ pub enum ServerMessage {
     Error(ErrorMessage),
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, TS)]
+#[ts(export)]
 pub enum ErrorMessage {
     InvalidClientMessage,
     SessionAlreadyConnected,
@@ -110,7 +123,8 @@ pub enum ErrorMessage {
 }
 
 /// a message sent from a client to the server
-#[derive(Deserialize)]
+#[derive(Deserialize, TS)]
+#[ts(export)]
 pub enum ClientMessage {
     JoinLobby(LobbyCode),
     HostLobby,

@@ -2,6 +2,7 @@ use std::{
     collections::{BTreeMap, HashSet},
     sync::Arc,
 };
+use ts_rs::TS;
 
 use crate::{
     card::{Card, ClockType, Time},
@@ -79,7 +80,8 @@ pub struct Rule {
     effect: RuleEffect,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, TS)]
+#[ts(export)]
 pub struct RuleInfo {
     id: usize,
     rule: Description,
@@ -87,7 +89,8 @@ pub struct RuleInfo {
 }
 
 // potential future support of multiple languages
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
 pub struct Description {
     english: String,
 }

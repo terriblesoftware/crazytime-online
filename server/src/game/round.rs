@@ -11,6 +11,7 @@ use std::{
     num::NonZeroIsize,
 };
 use tokio::task::AbortHandle;
+use ts_rs::TS;
 
 #[derive(Debug)]
 pub struct RoundState {
@@ -253,14 +254,16 @@ pub enum ActionChain {
     },
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
 pub struct ActionError {
     pub player: PlayerId,
     pub reason: ErrorReason,
     pub occured: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
 pub enum RoundTerminationType {
     ErrorReported {
         reporter: PlayerId,
@@ -288,7 +291,8 @@ impl RoundTerminationType {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
 pub enum ErrorReason {
     MoveOutOfTurn,
     InvalidMove,
@@ -529,7 +533,8 @@ impl RoundState {
     }
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, TS)]
+#[ts(export)]
 pub struct RoundInfo {
     starting_player: PlayerId,
     player_actions: Vec<PlayerAction>,
@@ -560,7 +565,8 @@ impl TimeInterval {
     }
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub enum Count {
     Zero,
     ZeroThirty,
@@ -636,14 +642,16 @@ impl From<Time> for Count {
 }
 
 // same as InputPlayerMove but with cards revealed, and broadcast capabilities
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, Serialize, TS)]
+#[ts(export)]
 pub enum PlayerMove {
     CountAndLayCard { card: Card, count: Count },
     Count(Count),
     LayCard(Card),
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, TS)]
+#[ts(export)]
 pub enum InputPlayerAction {
     Move(InputPlayerMove),
     Hit(HitType),
@@ -651,7 +659,8 @@ pub enum InputPlayerAction {
     DeclareWin,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Deserialize, TS)]
+#[ts(export)]
 pub enum InputPlayerMove {
     CountAndLayCard(Count),
     Count(Count),
@@ -728,14 +737,16 @@ impl InputPlayerMove {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
 pub struct PlayerAction {
     pub player_id: PlayerId,
     pub time: DateTime<Utc>,
     pub r#type: PlayerActionType,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
 pub enum PlayerActionType {
     Move(PlayerMove),
     Hit(HitType),
@@ -756,7 +767,8 @@ impl PlayerDirection {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, TS)]
+#[ts(export)]
 pub enum HitType {
     // hit with right hand
     Single,

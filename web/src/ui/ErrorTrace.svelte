@@ -33,12 +33,13 @@
       case "Move": {
         const m = tag(a.value);
         switch (m.type) {
+          // the card is face down until it is laid, so it is never part of the mistake itself
           case "CountAndLayCard":
-            return T.saidAndLaid(formatCount(m.value.count), card(m.value.card));
+            return T.saidAndLaid(formatCount(m.value.count));
           case "Count":
             return T.said(formatCount(m.value));
           case "LayCard":
-            return T.laid(card(m.value));
+            return T.laid;
         }
         break;
       }

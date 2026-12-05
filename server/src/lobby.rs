@@ -662,7 +662,7 @@ pub struct LobbyPlayerInfo {
 }
 
 /// skin tones and sleeve colours a human can pick (the client has the palettes)
-pub const SKIN_TONES: u8 = 6;
+pub const SKIN_TONES: u8 = 8;
 pub const SLEEVE_COLOURS: u8 = 6;
 
 /// how a player's hands look on the table; bots always have robot hands

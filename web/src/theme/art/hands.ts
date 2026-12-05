@@ -23,15 +23,24 @@ interface Sleeve {
   readonly shade: string;
 }
 
-/** skin tones, light to deep (the server allows indices below its SKIN_TONES) */
+/**
+ * Skin tones (the server allows indices below its SKIN_TONES): three natural ones, light to dark,
+ * then fantasy colours. Later: gloves and other accessories as further skin fields.
+ */
 export const SKIN_TONES: readonly Tone[] = [
-  { base: "#f2c8a8", light: "#fde0c8", shade: "#d29a7a", line: "#b07258" },
-  { base: "#d9996f", light: "#ecb894", shade: "#a8684a", line: "#8e5338" },
+  { base: "#f0c4a2", light: "#fddcc2", shade: "#cf9474", line: "#ad6e52" },
   { base: "#c68452", light: "#dca070", shade: "#93582f", line: "#7a4524" },
-  { base: "#a87046", light: "#c48a5a", shade: "#7a4a28", line: "#63391c" },
-  { base: "#7f4f2e", light: "#9a6641", shade: "#5a3318", line: "#482612" },
-  { base: "#5a3820", light: "#74492b", shade: "#3e2312", line: "#2f190b" },
+  { base: "#6e4428", light: "#8a5a38", shade: "#4c2c16", line: "#3c2110" },
+  // fantasy: alien green, cosmic purple, ice blue, rose pink, gilded gold
+  { base: "#6fbf4a", light: "#9ad86e", shade: "#468a2c", line: "#336a1e" },
+  { base: "#9a62d8", light: "#b98cec", shade: "#6c3fa8", line: "#532e85" },
+  { base: "#5aa8e0", light: "#8cc8f2", shade: "#3478b0", line: "#255d8c" },
+  { base: "#e87aa8", light: "#f6a6c6", shade: "#bc4f80", line: "#9a3a66" },
+  { base: "#e0b23c", light: "#f2d26a", shade: "#a87e1e", line: "#865f12" },
 ];
+
+/** how many of SKIN_TONES are natural (the picker groups them apart from the fantasy ones) */
+export const NATURAL_TONES = 3;
 
 /** sleeve colours (the server allows indices below its SLEEVE_COLOURS) */
 export const SLEEVES: readonly Sleeve[] = [

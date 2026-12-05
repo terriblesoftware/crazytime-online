@@ -4,7 +4,7 @@
   import { isHost, type LobbyModel } from "$model/model";
   import type { BotDifficulty } from "$protocol/generated/BotDifficulty";
   import type { HandSkin } from "$protocol/generated/HandSkin";
-  import { DEFAULT_SKIN, SKIN_TONES, SLEEVES, handSvg } from "$theme/art/hands";
+  import { DEFAULT_SKIN, NATURAL_TONES, SKIN_TONES, SLEEVES, handSvg } from "$theme/art/hands";
   import { t } from "$i18n/en";
 
   /**
@@ -142,6 +142,7 @@
       {#each SKIN_TONES as tone, i (i)}
         <button
           class="swatch"
+          class:fantasy={i === NATURAL_TONES}
           class:on={human.tone === i}
           style:background={tone.base}
           aria-label={t.sidebar.skinToneN(i + 1)}
@@ -298,16 +299,21 @@
   }
   .swatches {
     display: flex;
-    gap: 5px;
+    flex-wrap: wrap;
+    gap: 4px;
   }
   .swatch {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
     padding: 0;
     border: 2px solid #0a0710;
     border-radius: 50%;
     box-shadow: inset 0 2px 0 rgb(255 255 255 / 25%);
     cursor: pointer;
+  }
+  /* a little gap between the natural tones and the fantasy ones */
+  .swatch.fantasy {
+    margin-left: 6px;
   }
   .swatch.on {
     outline: 2px solid var(--gold);

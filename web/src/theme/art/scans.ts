@@ -30,6 +30,19 @@ export const SCAN_PX = 320;
 const url = (name: string) => `${import.meta.env.BASE_URL}art/cards/${name}.webp`;
 export const extraArtUrl = (name: ExtraArt): string => url(name);
 
+/** one painting per clock type, for rule cards that name a type (hands at a neutral time) */
+const TYPE_PICTURE: Readonly<Record<ClockType, Time>> = {
+  Sun: "Twelve",
+  Hourglass: "Two",
+  Chinese: "Five",
+  Yellow: "Ten",
+  Purple: "Twelve",
+  Watch: "Ten",
+  Atomic: "TwelveThirty",
+  TimeMachine: "Five",
+};
+export const clockArtUrl = (clock: ClockType): string => url(`${clock}-${TYPE_PICTURE[clock]}`);
+
 /** rule card art as CSS variables (--art-criteria-front, --art-effect-back, …) on the page root */
 export function installRuleArt(root: HTMLElement = document.documentElement): void {
   for (const name of ["criteria-front", "effect-front", "criteria-back", "effect-back"] as const) {

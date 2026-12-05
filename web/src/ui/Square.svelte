@@ -9,6 +9,7 @@
   import type { RuleInfo } from "$protocol/generated/RuleInfo";
   import { t } from "$i18n/en";
   import Clock from "$ui/Clock.svelte";
+  import ErrorButton from "$ui/ErrorButton.svelte";
   import HandMenu from "$ui/HandMenu.svelte";
   import RuleReveal from "$ui/RuleReveal.svelte";
   import Verdict from "$ui/Verdict.svelte";
@@ -17,7 +18,8 @@
 
   let square: HTMLElement | undefined = $state();
   let stage: HTMLElement | undefined = $state();
-  let errorButton: HTMLButtonElement | undefined = $state();
+  let errorButton: HTMLElement | undefined = $state();
+  let slams = $state(0);
   let table: TableHandle | null = $state.raw(null);
 
   let clock: ClockState = $state(CLOCK_OFF);
@@ -200,7 +202,7 @@
 
   function report() {
     if (!canAct) return;
-    errorButton?.animate([{ transform: "translateY(0.8cqmin)" }, { transform: "none" }], { duration: 120 });
+    slams++;
     session.act("ReportError");
   }
 
@@ -330,15 +332,7 @@
   <div class="stage" bind:this={stage}></div>
 
   {#if seat}
-    <button
-      class="error-button"
-      bind:this={errorButton}
-      disabled={!canAct}
-      onclick={report}
-      title="Report an error (E)"
-    >
-      {t.game.error}
-    </button>
+    <ErrorButton bind:root={errorButton} disabled={!canAct} press={report} {slams} />
     {#if seat.hidden === 0 && round}
       <button class="won" onclick={() => session.act("DeclareWin")}>{t.game.iWon}</button>
     {/if}
@@ -460,32 +454,6 @@
     from {
       box-shadow: inset 0 0 0 5cqmin rgb(226 70 59 / 45%);
     }
-  }
-  .error-button {
-    position: absolute;
-    left: 2.5cqmin;
-    bottom: 3.5cqmin;
-    z-index: 8;
-    width: 13cqmin;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    border: 0.7cqmin solid #2a0b09;
-    background: radial-gradient(circle at 38% 32%, #ff7a6a 0 18%, var(--danger) 19% 70%, #a8261d 71%);
-    color: #fff;
-    font: 700 2.6cqmin var(--font-pix);
-    text-shadow: 0.3cqmin 0.3cqmin 0 #6a120c;
-    box-shadow: 0 1cqmin 0 #5c120c;
-    transition:
-      transform 50ms,
-      box-shadow 50ms;
-  }
-  .error-button:active:not(:disabled) {
-    transform: translateY(0.8cqmin);
-    box-shadow: 0 0.2cqmin 0 #5c120c;
-  }
-  .error-button:disabled {
-    filter: saturate(0.4) brightness(0.7);
-    cursor: default;
   }
   .won {
     position: absolute;

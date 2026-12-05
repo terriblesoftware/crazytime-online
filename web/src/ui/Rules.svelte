@@ -2,6 +2,7 @@
   import { session } from "$app/session.svelte";
   import type { RuleInfo } from "$protocol/generated/RuleInfo";
   import { t } from "$i18n/en";
+  import RuleText from "$ui/RuleText.svelte";
 
   let { rules, host }: { rules: readonly RuleInfo[]; host: boolean } = $props();
 
@@ -44,7 +45,7 @@
         onmouseleave={() => (peek = null)}
         onblur={() => (peek = null)}
       >
-        <span class="text">{rule.criteria.english}</span>
+        <span class="text"><span><RuleText text={rule.criteria.english} /></span></span>
         {#if removable(rule)}
           <button
             class="x"
@@ -94,7 +95,9 @@
     aria-hidden="true"
   >
     <div class="card crit big">
-      <span class="text">{peek.rule.criteria.english}</span><span class="k">{t.game.when}</span>
+      <span class="text"><span><RuleText text={peek.rule.criteria.english} /></span></span><span class="k">
+        {t.game.when}
+      </span>
     </div>
     <div class="card eff big">
       <span class="text">{peek.rule.rule.english}</span><span class="k">{t.game.then}</span>

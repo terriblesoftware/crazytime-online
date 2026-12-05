@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { RuleInfo } from "$protocol/generated/RuleInfo";
   import { t } from "$i18n/en";
+  import RuleText from "$ui/RuleText.svelte";
 
   let { rule, done }: { rule: RuleInfo; done: () => void } = $props();
   let flipped = $state(0);
@@ -72,7 +73,9 @@
     <div class="rc" class:flip={flipped >= 1} bind:this={first}>
       <div class="in">
         <div class="bk crit"></div>
-        <div class="fc crit"><span class="text">{rule.criteria.english}</span></div>
+        <div class="fc crit">
+          <span class="text"><span><RuleText text={rule.criteria.english} /></span></span>
+        </div>
       </div>
     </div>
     <div class="rc" class:flip={flipped >= 2}>

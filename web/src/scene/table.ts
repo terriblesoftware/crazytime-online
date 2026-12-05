@@ -10,6 +10,8 @@ import { drawCardBack, drawCardFace } from "$theme/art/cards";
 import { drawScannedExtra, drawScannedFace, preloadCardArt } from "$theme/art/scans";
 import { HAND_H, HAND_TIP_Y, HAND_W, handCanvas, type HandKind } from "$theme/art/hands";
 import { TABLE_CLOCKS, drawSpace } from "$theme/art/space";
+import { drawFelt } from "$theme/art/felt";
+import { PORTAL_H, PORTAL_W, paintPortal } from "$theme/art/portal";
 import { PALETTE } from "$theme/palette";
 import {
   bubbleAnchor,
@@ -64,7 +66,10 @@ export class TableScene {
   readonly #backdrop = new Sprite();
   /** everything in table units (0..100) */
   readonly #world = new Container();
+  /** rail, gems and shading around the cloth */
   readonly #felt = new Graphics();
+  readonly #cloth = new Sprite();
+  readonly #clothMask = new Graphics();
   readonly #piles = new Container();
   /** the pulsing frame around the round starter's pile, while there is one */
   #glow: Graphics | null = null;
@@ -94,6 +99,9 @@ export class TableScene {
   #gatherReady: Promise<void> = Promise.resolve();
   #portalAngle = 0;
   #portalSwirl = 0;
+  #portalTime = 0;
+  /** dev only: a fixed urgency to preview the melt */
+  #urgencyPreview: number | null = null;
   #urgency = 0;
   #direction = 1;
   #ownPileBounds: { x: number; y: number; w: number; h: number } | null = null;
@@ -101,11 +109,22 @@ export class TableScene {
   private constructor(app: Application, hooks: TableHooks) {
     this.#app = app;
     this.#hooks = hooks;
-    this.#portalCanvas.width = 40;
-    this.#portalCanvas.height = 40;
+    this.#portalCanvas.width = PORTAL_W;
+    this.#portalCanvas.height = PORTAL_H;
     this.#portal = new Sprite(this.#pixelTexture("portal", () => this.#portalCanvas));
     app.stage.addChild(this.#backdrop, this.#world, this.#overlay);
-    this.#world.addChild(this.#felt, this.#piles, this.#target, this.#pool, this.#hits, this.#fx);
+    this.#cloth.texture = this.#pixelTexture("felt", () => drawFelt());
+    this.#cloth.mask = this.#clothMask;
+    this.#world.addChild(
+      this.#clothMask,
+      this.#cloth,
+      this.#felt,
+      this.#piles,
+      this.#target,
+      this.#pool,
+      this.#hits,
+      this.#fx,
+    );
     this.#overlay.addChild(this.#portal, this.#bubbles);
     this.#target.addChild(this.#targetShape);
     const stop = drawScannedExtra("stop");
@@ -132,6 +151,8 @@ export class TableScene {
         frames: () => this.#frames,
         tweens: () => this.#tweens.active,
         started: () => app.ticker.started,
+        /** preview the portal at a fixed urgency (null = follow the game again) */
+        urgency: (u: number | null) => (this.#urgencyPreview = u),
       };
     }
   }
@@ -284,7 +305,8 @@ export class TableScene {
       this.#backdrop.height = size;
     }
     this.#portal.position.set(size * 0.025, size * 0.025);
-    this.#portal.width = this.#portal.height = size * 0.16;
+    this.#portal.width = size * 0.16;
+    this.#portal.height = (size * 0.16 * PORTAL_H) / PORTAL_W;
     this.#drawFelt();
     this.#drawPiles();
     this.#drawPool(this.#lobby?.game?.match?.pool ?? 0);
@@ -293,25 +315,52 @@ export class TableScene {
   #drawFelt(): void {
     const g = this.#geometry;
     const flat = (points: Point[]) => points.flatMap((p) => [p.x, p.y]);
+    const R = g.radius;
+    // the cloth, cut to the table's shape
+    this.#clothMask
+      .clear()
+      .poly(flat(polygon(R, g.sides)))
+      .fill(0xffffff);
+    this.#cloth.position.set(50 - R, 50 - R);
+    this.#cloth.width = this.#cloth.height = R * 2;
+
     this.#felt.clear();
-    this.#felt
-      .poly(flat(polygon(g.radius + 2.2, g.sides)))
-      .fill(PALETTE.rail)
-      .stroke({ width: 0.5, color: PALETTE.railShadow });
-    this.#felt.poly(flat(polygon(g.radius + 1.3, g.sides))).stroke({ width: 0.45, color: PALETTE.railLight });
-    this.#felt
-      .poly(flat(polygon(g.radius, g.sides)))
-      .fill(PALETTE.felt)
-      .stroke({ width: 0.6, color: "#120d1c" });
-    // a soft inner shade so the felt reads as a surface
-    this.#felt
-      .poly(flat(polygon(g.radius - 3, g.sides)))
-      .stroke({ width: 3, color: PALETTE.feltDeep, alpha: 0.45 });
-    for (const p of polygon(g.radius + 1.3, g.sides)) {
+    // the shadow the rail casts onto the cloth
+    this.#felt.poly(flat(polygon(R - 1.1, g.sides))).stroke({ width: 2.4, color: 0x000000, alpha: 0.32 });
+    this.#felt.poly(flat(polygon(R - 0.3, g.sides))).stroke({ width: 0.8, color: 0x000000, alpha: 0.45 });
+    // a thick metal rail: one quad per edge, shaded by how much it faces the light (top left)
+    const inner = polygon(R, g.sides);
+    const outer = polygon(R + 3.2, g.sides);
+    const light = { x: -Math.SQRT1_2, y: -Math.SQRT1_2 };
+    for (let i = 0; i < g.sides; i++) {
+      const a = inner[i];
+      const b = inner[(i + 1) % g.sides];
+      const oa = outer[i];
+      const ob = outer[(i + 1) % g.sides];
+      if (!a || !b || !oa || !ob) continue;
+      const mx = (a.x + b.x) / 2 - 50;
+      const my = (a.y + b.y) / 2 - 50;
+      const len = Math.hypot(mx, my) || 1;
+      const facing = (mx / len) * light.x + (my / len) * light.y;
+      const shade = 0.62 + 0.38 * facing;
+      const tone = (r: number, gg: number, bb: number) =>
+        (Math.round(r * shade) << 16) | (Math.round(gg * shade) << 8) | Math.round(bb * shade);
+      this.#felt.poly([a.x, a.y, b.x, b.y, ob.x, ob.y, oa.x, oa.y]).fill(tone(118, 108, 150));
+      // a bright lip along the top of the rail
+      const ma = { x: a.x + (oa.x - a.x) * 0.38, y: a.y + (oa.y - a.y) * 0.38 };
+      const mb = { x: b.x + (ob.x - b.x) * 0.38, y: b.y + (ob.y - b.y) * 0.38 };
       this.#felt
-        .rect(p.x - 0.9, p.y - 0.9, 1.8, 1.8)
-        .fill(PALETTE.gem)
-        .stroke({ width: 0.35, color: PALETTE.gemShadow });
+        .moveTo(ma.x, ma.y)
+        .lineTo(mb.x, mb.y)
+        .stroke({ width: 0.45, color: tone(230, 224, 248), alpha: 0.55 + 0.35 * Math.max(0, facing) });
+    }
+    this.#felt.poly(flat(outer)).stroke({ width: 0.5, color: PALETTE.railShadow });
+    this.#felt.poly(flat(inner)).stroke({ width: 0.45, color: 0x0b0812 });
+    // glowing gem studs on the corners
+    for (const p of polygon(R + 1.6, g.sides)) {
+      this.#felt.circle(p.x, p.y, 2).fill({ color: PALETTE.gem, alpha: 0.18 });
+      this.#felt.circle(p.x, p.y, 1.15).fill(PALETTE.gem).stroke({ width: 0.3, color: PALETTE.gemShadow });
+      this.#felt.circle(p.x - 0.35, p.y - 0.38, 0.35).fill({ color: 0xffffff, alpha: 0.85 });
     }
     const c = g.card;
     const shape = this.#targetShape;
@@ -819,62 +868,16 @@ export class TableScene {
     const ctx = this.#portalCanvas.getContext("2d", TEXTURE_CANVAS);
     if (!ctx) return;
     const dt = Math.min(0.05, deltaMs / 1000);
-    const u = this.#urgency;
+    const u = this.#urgencyPreview ?? this.#urgency;
     this.#portalAngle += dt * this.#direction * (30 + u * 700);
     this.#portalSwirl += dt * this.#direction * (1.5 + u * 9);
-    const image = ctx.createImageData(40, 40);
-    const d = image.data;
-    const swirl = [
-      [22, 40, 120],
-      [40, 90, 190],
-      [80, 150, 230],
-      [170, 220, 255],
-      [210, 240, 255],
-    ] as const;
-    for (let y = 0; y < 40; y++) {
-      for (let x = 0; x < 40; x++) {
-        const dx = x - 19.5;
-        const dy = y - 19.5;
-        const r = Math.hypot(dx, dy);
-        const i = (y * 40 + x) * 4;
-        let c: readonly number[] | null = null;
-        if (r < 13.5) {
-          const v = Math.sin(Math.atan2(dy, dx) * 3 + r * 0.55 - this.#portalSwirl) * 0.5 + 0.5;
-          const base = swirl[Math.min(4, Math.floor(v * 3 + r / 14))] ?? swirl[0];
-          c =
-            u > 0
-              ? [base[0] + (255 - base[0]) * u * 0.5, base[1] * (1 - u * 0.5), base[2] * (1 - u * 0.6)]
-              : base;
-        } else if (r < 15) c = [30, 24, 44];
-        else if (r < 18.5) {
-          const shade = dy < 0 ? 1 : 0.7;
-          c = [138 * shade, 133 * shade, 163 * shade];
-        } else if (r < 19.6) c = [18, 14, 28];
-        if (c) {
-          d[i] = c[0] ?? 0;
-          d[i + 1] = c[1] ?? 0;
-          d[i + 2] = c[2] ?? 0;
-          d[i + 3] = 255;
-        }
-      }
-    }
-    for (const a of [0, 90, 180, 270]) {
-      const x = Math.round(19.5 + 16.7 * Math.cos((a * Math.PI) / 180));
-      const y = Math.round(19.5 + 16.7 * Math.sin((a * Math.PI) / 180));
-      const i = (y * 40 + x) * 4;
-      d[i] = 196;
-      d[i + 1] = 108;
-      d[i + 2] = 240;
-      d[i + 3] = 255;
-    }
-    ctx.putImageData(image, 0, 0);
-    ctx.fillStyle = "#ffffff";
-    const hand = (angle: number, length: number) => {
-      for (let k = 0; k <= length; k++)
-        ctx.fillRect(Math.round(19.5 + k * Math.sin(angle)), Math.round(19.5 - k * Math.cos(angle)), 1, 1);
-    };
-    hand((this.#portalAngle * Math.PI) / 180, 11);
-    hand(((this.#portalAngle / 12) * Math.PI) / 180, 7);
+    this.#portalTime += dt;
+    paintPortal(ctx, {
+      angle: this.#portalAngle,
+      swirl: this.#portalSwirl,
+      urgency: u,
+      time: this.#portalTime,
+    });
     this.#portal.texture.source.update();
   }
 }

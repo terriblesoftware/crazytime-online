@@ -1,6 +1,9 @@
 <script lang="ts">
   import { readTypedDigits } from "$protocol/counts";
   import type { ClockState } from "$input/clock";
+  import { extraArtUrl } from "$theme/art/scans";
+
+  const cardBack = extraArtUrl("back");
 
   let {
     clock,
@@ -80,7 +83,10 @@
   });
 </script>
 
-<div class="clock pix">
+<div class="clock" class:on={clock.on}>
+  <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span
+    class="screw br"
+  ></span>
   <button
     class="lcd"
     bind:this={lcd}
@@ -109,51 +115,99 @@
   </button>
   <div class="buttons">
     <button
+      class="key say"
       title="Say only, keep your card (Shift+Enter)"
       aria-label="Say only"
       onclick={() => submit(false)}
     >
-      <svg viewBox="0 0 16 16" shape-rendering="crispEdges">
-        <path
-          fill="currentColor"
-          d="M2 6h3v4H2zM5 5h2v6H5zM7 4h2v8H7zM9 3h2v10H9zM12 6h1v4h-1zM14 4h1v8h-1z"
-        />
+      <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+        <path fill="currentColor" d="M1 6h2v4H1zM3 5h2v6H3zM5 4h2v8H5zM7 3h2v10H7zM9 2h2v12H9z" />
+        <path fill="currentColor" d="M3 10h2v4H3z" opacity="0.7" />
+        <path fill="currentColor" d="M12 5h1v1h-1zM13 4h1v1h-1zM12 10h1v1h-1zM13 11h1v1h-1zM13 7h2v2h-2z" />
       </svg>
     </button>
-    <button title="Say and lay card (Enter)" aria-label="Say and lay card" onclick={() => submit(true)}>
-      <svg viewBox="0 0 16 16" shape-rendering="crispEdges">
-        <path fill="currentColor" fill-rule="evenodd" d="M3 2h10v12H3zM4 3v10h8V3z" /><path
-          fill="currentColor"
-          d="M7 5h2v2h2v2H9v2H7V9H5V7h2z"
-        />
-      </svg>
-    </button>
+    <button
+      class="key lay"
+      title="Say and lay card (Enter)"
+      aria-label="Say and lay card"
+      onclick={() => submit(true)}
+      style:background-image="url({cardBack})"
+    ></button>
   </div>
 </div>
 
 <style>
+  /* a chunky handheld device: riveted dark steel, a recessed LCD behind glass, two keys */
   .clock {
     position: absolute;
-    right: 2.5cqmin;
-    bottom: 2.5cqmin;
+    right: 2cqmin;
+    bottom: 2cqmin;
     z-index: 8;
     display: grid;
     grid-template-columns: auto auto;
-    gap: 0.9cqmin;
-    padding: 1cqmin;
+    gap: 1.2cqmin;
+    padding: 1.8cqmin 2cqmin;
+    border-radius: 2cqmin;
+    background: var(--noise), radial-gradient(120% 100% at 25% 10%, #5c5379, #352d4c 55%, #1f1930);
+    background-blend-mode: overlay, normal;
+    box-shadow:
+      inset 0 0.35cqmin 0 rgb(255 255 255 / 20%),
+      inset 0 -0.5cqmin 0 rgb(0 0 0 / 50%),
+      0 0 0 0.35cqmin #120e1a,
+      0 1.2cqmin 1.8cqmin rgb(0 0 0 / 55%);
+  }
+  .screw {
+    position: absolute;
+    width: 1.2cqmin;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background:
+      linear-gradient(45deg, transparent 44%, #2a2238 45% 56%, transparent 57%),
+      radial-gradient(circle at 35% 30%, #d6d0e6, #7d7498 55%, #3b3452);
+  }
+  .tl {
+    left: 0.6cqmin;
+    top: 0.6cqmin;
+  }
+  .tr {
+    right: 0.6cqmin;
+    top: 0.6cqmin;
+  }
+  .bl {
+    left: 0.6cqmin;
+    bottom: 0.6cqmin;
+  }
+  .br {
+    right: 0.6cqmin;
+    bottom: 0.6cqmin;
   }
   .lcd {
-    width: 21cqmin;
-    height: 9.5cqmin;
-    padding: 0 1cqmin;
+    position: relative;
+    width: 22cqmin;
+    height: 10.5cqmin;
+    padding: 0 1.2cqmin;
     display: grid;
     place-items: center;
-    background: var(--lcd);
-    border: 0.5cqmin solid #24202f;
+    border: 0;
+    border-radius: 1cqmin;
+    background: radial-gradient(120% 90% at 50% 120%, rgb(108 240 138 / 5%), transparent 60%), var(--lcd);
     box-shadow:
-      inset 0 0 0 0.3cqmin #000,
-      inset 0 0 3cqmin rgb(108 240 138 / 6%);
+      inset 0 0.6cqmin 1cqmin rgb(0 0 0 / 95%),
+      0 0 0 0.35cqmin #0a0810,
+      0 0.3cqmin 0 0.35cqmin rgb(255 255 255 / 12%);
     cursor: pointer;
+    overflow: hidden;
+  }
+  /* glare on the glass */
+  .lcd::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(160deg, rgb(255 255 255 / 10%) 0 28%, transparent 29%);
+  }
+  .on .lcd {
+    background: radial-gradient(120% 90% at 50% 120%, rgb(108 240 138 / 11%), transparent 60%), var(--lcd);
   }
   .lcd svg {
     width: 100%;
@@ -176,26 +230,53 @@
   }
   .buttons {
     display: grid;
-    gap: 0.8cqmin;
+    gap: 1cqmin;
     align-content: center;
   }
-  .buttons button {
-    width: 4.4cqmin;
+  .key {
+    width: 5.2cqmin;
     aspect-ratio: 1;
     padding: 0;
     display: grid;
     place-items: center;
-    background: #d8d2e6;
-    color: var(--ink);
-    border: 0.35cqmin solid var(--frame-hi);
-    box-shadow: inset 0 -0.4cqmin 0 #8f88a6;
+    border: 0;
+    border-radius: 0.8cqmin;
+    cursor: pointer;
+    transition:
+      transform 60ms,
+      box-shadow 60ms;
   }
-  .buttons button:active {
-    box-shadow: none;
-    transform: translateY(0.3cqmin);
+  /* a white plastic key with a megaphone */
+  .say {
+    color: #2b2438;
+    background: linear-gradient(#f4f1fa, #c9c2da);
+    box-shadow:
+      inset 0 0.25cqmin 0 #fff,
+      0 0.55cqmin 0 #7f7898,
+      0 0.55cqmin 0 0.25cqmin #0d0a14,
+      0 0.9cqmin 0.8cqmin rgb(0 0 0 / 55%);
   }
-  .buttons svg {
-    width: 70%;
-    height: 70%;
+  .say svg {
+    width: 68%;
+    height: 68%;
+  }
+  /* a real card: press it to lay your card */
+  .lay {
+    background-size: cover;
+    background-position: center;
+    box-shadow:
+      0 0.3cqmin 0 #b8a04a,
+      0 0.55cqmin 0 #6e5a1e,
+      0 0.55cqmin 0 0.25cqmin #0d0a14,
+      0 0.9cqmin 0.8cqmin rgb(0 0 0 / 55%);
+  }
+  .key:hover {
+    filter: brightness(1.08);
+  }
+  .key:active {
+    transform: translateY(0.5cqmin);
+    box-shadow:
+      0 0.05cqmin 0 #7f7898,
+      0 0 0 0.25cqmin #0d0a14;
   }
 </style>

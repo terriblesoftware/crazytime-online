@@ -307,9 +307,10 @@ export class TableScene {
       this.#backdrop.width = size;
       this.#backdrop.height = size;
     }
-    this.#portal.position.set(size * 0.025, size * 0.025);
-    this.#portal.width = size * 0.16;
-    this.#portal.height = (size * 0.16 * PORTAL_H) / PORTAL_W;
+    // the clock's ring spans 74 of the canvas's 96 pixels
+    this.#portal.position.set(size * 0.005, size * 0.005);
+    this.#portal.width = size * 0.2;
+    this.#portal.height = (size * 0.2 * PORTAL_H) / PORTAL_W;
     this.#drawFelt();
     this.#drawPiles();
     this.#drawPool(this.#lobby?.game?.match?.pool ?? 0);
@@ -874,8 +875,10 @@ export class TableScene {
     if (!ctx) return;
     const dt = Math.min(0.05, deltaMs / 1000);
     const u = this.#urgencyPreview ?? this.#urgency;
-    this.#portalAngle += dt * this.#direction * (30 + u * 700);
-    this.#portalSwirl += dt * this.#direction * (1.5 + u * 9);
+    // the hands tick backwards (forwards while the count direction is reversed): about one tick
+    // a second when calm, faster and faster as time runs out, then spinning freely
+    this.#portalAngle -= dt * this.#direction * (6 + u * u * 1400);
+    this.#portalSwirl += dt * this.#direction * (0.5 + u * 10);
     this.#portalTime += dt;
     paintPortal(ctx, {
       angle: this.#portalAngle,

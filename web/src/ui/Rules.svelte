@@ -22,7 +22,10 @@
     let left = box.left + box.width / 2 > col.left + col.width / 2 ? box.right - width : box.left;
     left =
       width > col.width - 12 ? col.left + 6 : Math.max(col.left + 6, Math.min(left, col.right - 6 - width));
-    const top = Math.max(8, Math.min(innerHeight - card - 8, box.top + box.height / 2 - card / 2));
+    // just below the hovered card (above it if there is no room), so the card itself and its
+    // remove button stay visible and clickable
+    const below = box.bottom + 8;
+    const top = below + card <= innerHeight - 8 ? below : Math.max(8, box.top - card - 8);
     peek = { rule, left, top, width: card };
   }
 </script>
@@ -168,18 +171,29 @@
   .card:hover {
     filter: brightness(1.05);
   }
+  /* a small red remove key on the card's corner */
   .x {
     position: absolute;
-    top: 0;
-    right: 0;
-    width: 18px;
-    height: 18px;
+    top: -6px;
+    right: -6px;
+    z-index: 2;
+    width: 22px;
+    height: 22px;
     padding: 0;
-    border: 0;
-    background: var(--ink);
-    color: var(--face);
-    font: 10px var(--font-pix);
+    border: 2px solid #2a0806;
+    border-radius: 6px;
+    background: linear-gradient(#f26355, #c8342a);
+    color: #fff;
+    font: 700 11px var(--font-pix);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 35%),
+      0 2px 0 #6e140d,
+      0 3px 5px rgb(0 0 0 / 50%);
     display: none;
+    cursor: pointer;
+  }
+  .x:hover {
+    filter: brightness(1.12);
   }
   .card:hover .x,
   .card:focus-within .x {

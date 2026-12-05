@@ -29,7 +29,7 @@
 <section class="start">
   <SpaceBackdrop />
   <div class="column">
-    <h1 class="logo"><img src={LOGO_URL} alt={t.title} /><small>{t.tagline}</small></h1>
+    <h1 class="logo"><img src={LOGO_URL} alt={t.title} /></h1>
     <form class="box pix" onsubmit={join} novalidate>
       <div class="row">
         <input
@@ -120,12 +120,6 @@
     width: min(520px, 86vw);
     height: auto;
     filter: drop-shadow(0 6px 0 rgb(0 0 0 / 45%));
-  }
-  .logo small {
-    margin-top: 4px;
-    font: 400 10px var(--font-pix);
-    color: var(--muted);
-    letter-spacing: 0.1em;
   }
   @keyframes drop {
     from {

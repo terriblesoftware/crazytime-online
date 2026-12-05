@@ -1,7 +1,6 @@
 /** Every player-facing string (docs/PLAN.md D42). Another language = another file with this shape. */
 export const en = {
   title: "Chaoz Time",
-  tagline: "working title",
   start: {
     codePlaceholder: "CODE",
     join: "JOIN",

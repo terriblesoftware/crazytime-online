@@ -83,7 +83,7 @@ pub struct Rule {
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct RuleInfo {
-    id: usize,
+    pub id: usize,
     rule: Description,
     criteria: Description,
 }

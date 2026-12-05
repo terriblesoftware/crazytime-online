@@ -8,7 +8,6 @@ const seconds = Number(process.argv[3] ?? 90);
 const level = process.argv[4] ?? "Casual";
 const { browser, page, problems } = await launch();
 await hostWithBots(page, "http://localhost:5173/", [level, level, level, level, level]);
-await page.getByRole("button", { name: "START GAME" }).click();
 await page.waitForTimeout(800);
 await send(page, { SetAutopilot: level });
 await send(page, "StartMatch");

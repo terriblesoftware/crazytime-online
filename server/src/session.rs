@@ -173,11 +173,15 @@ fn route(message: ClientMessage) -> Route {
         ClientMessage::LeaveLobby => Route::Lobby(LobbyMessage::LeaveLobby),
         ClientMessage::FetchLobbyInfo => Route::Lobby(LobbyMessage::FetchLobbyInfo),
         ClientMessage::SetName(name) => Route::Lobby(LobbyMessage::SetName(name)),
+        ClientMessage::SetSkin(skin) => Route::Lobby(LobbyMessage::SetSkin(skin)),
+        ClientMessage::ResetRules => host(HostMessage::ResetRules),
+        ClientMessage::SetBotDifficulty(bot, difficulty) => {
+            host(HostMessage::SetBotDifficulty(bot, difficulty))
+        }
         ClientMessage::SetAutopilot(level) => Route::Lobby(LobbyMessage::SetAutopilot(level)),
         ClientMessage::PerformAction(action) => {
             Route::Lobby(LobbyMessage::Game(GameMessage::ActionPerformed(action)))
         }
-        ClientMessage::StartGame => host(HostMessage::StartGame),
         ClientMessage::StartMatch => host(HostMessage::StartMatch),
         ClientMessage::StartRound => host(HostMessage::StartRound),
         ClientMessage::TransferHost(player) => host(HostMessage::TransferHost(player)),

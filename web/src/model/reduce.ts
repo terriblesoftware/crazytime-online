@@ -36,6 +36,20 @@ export function reduce(model: Model, message: ServerMessage): Model {
         players: l.players.map((p) => (p.id === player_id ? { ...p, name } : p)),
       }));
     }
+    case "BotDifficultyChanged": {
+      const { player_id, difficulty } = msg.value;
+      return lobby(model, (l) => ({
+        ...l,
+        players: l.players.map((p) => (p.id === player_id ? { ...p, bot: difficulty } : p)),
+      }));
+    }
+    case "PlayerSkinChanged": {
+      const { player_id, skin } = msg.value;
+      return lobby(model, (l) => ({
+        ...l,
+        players: l.players.map((p) => (p.id === player_id ? { ...p, skin } : p)),
+      }));
+    }
     case "PlayerOffline":
       return setOnline(model, msg.value, false);
     case "PlayerBackOnline":
@@ -51,10 +65,6 @@ export function reduce(model: Model, message: ServerMessage): Model {
     case "HostChanged":
       return lobby(model, (l) => ({ ...l, host: msg.value }));
 
-    case "GameStarted":
-      return lobby(model, (l) => ({ ...l, game: fromGameInfo(msg.value) }));
-    case "GameEnded":
-      return lobby(model, (l) => ({ ...l, game: null }));
     case "ActiveGameSettingsUpdated":
       return game(model, (g) => ({ ...g, settings: msg.value }));
     case "RuleAdded":
@@ -201,7 +211,7 @@ export function fromLobbyInfo(info: LobbyInfo): LobbyModel {
     players: info.players,
     host: info.host,
     settings: info.settings,
-    game: info.current_game ? fromGameInfo(info.current_game) : null,
+    game: fromGameInfo(info.game),
   };
 }
 

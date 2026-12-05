@@ -261,7 +261,13 @@ hits that way; D76 (2026-12-05, replaces D29 and the Space key): the clock needs
 digits and N type into it any time; Enter says and lays (it needs a typed time); a click on your
 pile lays the card, saying the typed time if valid, else just laying (the only way to lay silently); D77 (user decision): at most one
 laid card per second per player (LayingTooFast), and a loser picks up at most
-max(pickup setting, cards they laid out of turn this round), so dumping cards does not pay; typing `d3` means d:30 (13 = 01:30, 130 = 13:00) · D75 bot moves come from beliefs: an overlooked new rule, an unnoticed double rule,
+max(pickup setting, cards they laid out of turn this round), so dumping cards does not pay;
+D78 (user decision, 2026-12-05): no lobby screen and no Game layer: hosting seats you at the table,
+which always exists (settings, rules and matches live as long as the lobby); between matches the
+whole lobby sits at the table (ghost seats up to three, reshaping as people come and go); leaving
+mid-round voids the round while ≥3 remain (else the match); rules persist with a host RESET RULES;
+the Lobby tab holds players (with their hands), bots and their difficulty, your name and hand skin
+(6 skin tones × 6 sleeves; bots always have robot hands), and the invite (code, link, QR); typing `d3` means d:30 (13 = 01:30, 130 = 13:00) · D75 bot moves come from beliefs: an overlooked new rule, an unnoticed double rule,
 a misread card (6/9, 3/8, 1/7, look-alike clocks), rarely a mixed-up rule; the only free slip is
 counting past the wrap (13:00, 00:30); no random wrong times; slower reports, never of one's own
 mistake · D74 hand sprites from inspiration/hand.png + upside_down_hand.png; palm side paler.

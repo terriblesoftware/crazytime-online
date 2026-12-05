@@ -35,7 +35,6 @@ fn manual_settings() -> LobbySettings {
 
 fn start_round(sim: &mut Sim) {
     sim.host(HostMessage::SetSettings(manual_settings()));
-    sim.host(HostMessage::StartGame);
     sim.host(HostMessage::StartMatch);
     sim.host(HostMessage::StartRound);
 }
@@ -111,12 +110,12 @@ fn last_human_leaving_closes_the_lobby() {
 #[test]
 fn host_only_messages_are_rejected_for_others() {
     let mut sim = three_players();
-    sim.send("bea", LobbyMessage::Host(HostMessage::StartGame));
+    sim.send("bea", LobbyMessage::Host(HostMessage::StartMatch));
     assert!(has(sim.log("bea"), |m| matches!(
         m,
         ServerMessage::Error(ErrorMessage::InsufficientPermissions)
     )));
-    assert!(sim.lobby.game().is_none());
+    assert!(sim.lobby.game().current_match.is_none());
 }
 
 #[test]
@@ -260,7 +259,6 @@ fn pause_holds_the_next_round() {
         auto_start_match: None,
         ..LobbySettings::default()
     }));
-    sim.host(HostMessage::StartGame);
     sim.host(HostMessage::StartMatch);
     assert!(has(sim.log("bea"), |m| matches!(
         m,
@@ -297,7 +295,7 @@ fn reconnect_gets_a_fresh_snapshot() {
         _ => None,
     });
     let snapshot = snapshot.expect("snapshot after reconnect");
-    assert!(snapshot["current_game"]["current_match"]["current_round"].is_object());
+    assert!(snapshot["game"]["current_match"]["current_round"].is_object());
 }
 
 /// Bots (and an autopilot host) play matches back to back with automatic starts. Every event checks
@@ -315,19 +313,14 @@ fn soak(seed: u64, matches: usize, players: usize, all_rules: bool, difficulty: 
         auto_start_match: Some(Duration::from_secs(2)),
         ..LobbySettings::default()
     }));
-    sim.host(HostMessage::StartGame);
     if all_rules {
         for _ in 0..30 {
             sim.host(HostMessage::AddNewRule);
         }
     }
     sim.host(HostMessage::StartMatch);
-    let finished = sim.run_until(3_000_000, |sim| {
-        sim.lobby
-            .game()
-            .is_some_and(|game| game.matches_played >= matches)
-    });
-    let game = sim.lobby.game().unwrap();
+    let finished = sim.run_until(3_000_000, |sim| sim.lobby.game().matches_played >= matches);
+    let game = sim.lobby.game();
     eprintln!(
         "seed {seed}: {} matches, {} events, {} rules, sim time {}",
         game.matches_played,
@@ -338,7 +331,7 @@ fn soak(seed: u64, matches: usize, players: usize, all_rules: bool, difficulty: 
     assert!(
         finished,
         "seed {seed}: only {} of {matches} matches finished after {} events",
-        sim.lobby.game().map_or(0, |g| g.matches_played),
+        sim.lobby.game().matches_played,
         sim.events
     );
 }
@@ -381,11 +374,8 @@ fn autopilot_plays_a_seat_on_dev_servers() {
         auto_start_match: None,
         ..LobbySettings::default()
     }));
-    sim.host(HostMessage::StartGame);
     sim.host(HostMessage::StartMatch);
-    assert!(sim.run_until(200_000, |sim| {
-        sim.lobby.game().is_some_and(|g| g.matches_played >= 1)
-    }));
+    assert!(sim.run_until(200_000, |sim| { sim.lobby.game().matches_played >= 1 }));
     let host = sim.id("host");
     assert!(sim.log("host").iter().any(|m| matches!(m, ServerMessage::ActionPerformed(a) if serde_json::to_value(a).unwrap()["player_id"] == serde_json::json!(host))));
 }
@@ -461,4 +451,81 @@ fn dumping_cards_out_of_turn_gets_them_all_back() {
     // the pickup cap is 5, but all 8 dumped cards come back
     assert_eq!(picked, Some(8));
     sim.check_invariants();
+}
+
+#[test]
+fn players_get_skins_and_bots_get_robot_hands() {
+    use crazytime_server::lobby::HandSkin;
+    let mut sim = three_players();
+    sim.send(
+        "bea",
+        LobbyMessage::SetSkin(HandSkin::Human { tone: 3, sleeve: 2 }),
+    );
+    let bea = sim.id("bea");
+    assert!(has(sim.log("host"), |m| matches!(
+        m,
+        ServerMessage::PlayerSkinChanged { player_id, skin: HandSkin::Human { tone: 3, sleeve: 2 } } if *player_id == bea
+    )));
+    // robot hands are reserved for bots; out-of-range palettes are refused
+    sim.send("cid", LobbyMessage::SetSkin(HandSkin::Robot));
+    sim.send(
+        "cid",
+        LobbyMessage::SetSkin(HandSkin::Human {
+            tone: 99,
+            sleeve: 0,
+        }),
+    );
+    let refused = sim
+        .log("cid")
+        .iter()
+        .filter(|m| matches!(m, ServerMessage::Error(ErrorMessage::InvalidSkin)))
+        .count();
+    assert_eq!(refused, 2);
+}
+
+#[test]
+fn the_host_can_reset_added_rules() {
+    let mut sim = three_players();
+    sim.host(HostMessage::AddNewRule);
+    sim.host(HostMessage::AddNewRule);
+    assert_eq!(sim.lobby.game().rule_manager.active_rules_info().len(), 4);
+    sim.host(HostMessage::ResetRules);
+    // the two default rules stay
+    assert_eq!(sim.lobby.game().rule_manager.active_rules_info().len(), 2);
+    let removed = sim
+        .log("host")
+        .iter()
+        .filter(|m| matches!(m, ServerMessage::RuleRemoved(_)))
+        .count();
+    assert_eq!(removed, 2);
+}
+
+#[test]
+fn the_host_can_change_a_bots_difficulty() {
+    let mut sim = Sim::new(3);
+    sim.host(HostMessage::AddBot(BotDifficulty::Rookie));
+    let bot = sim
+        .log("host")
+        .iter()
+        .find_map(|m| match m {
+            ServerMessage::PlayerJoined(info) => serde_json::to_value(info).ok(),
+            _ => None,
+        })
+        .expect("a bot joined");
+    let id: crazytime_server::lobby::PlayerId = serde_json::from_value(bot["id"].clone()).unwrap();
+    sim.host(HostMessage::SetBotDifficulty(id, BotDifficulty::Ace));
+    assert!(has(sim.log("host"), |m| matches!(
+        m,
+        ServerMessage::BotDifficultyChanged {
+            difficulty: BotDifficulty::Ace,
+            ..
+        }
+    )));
+    // humans are not bots
+    let host = sim.id("host");
+    sim.host(HostMessage::SetBotDifficulty(host, BotDifficulty::Ace));
+    assert!(has(sim.log("host"), |m| matches!(
+        m,
+        ServerMessage::Error(ErrorMessage::UnknownPlayer)
+    )));
 }

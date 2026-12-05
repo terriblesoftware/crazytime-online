@@ -47,7 +47,7 @@ describe("cuesFor", () => {
         players: [],
         host: 0,
         settings: { ...settings, max_players: 12 },
-        current_game: {
+        game: {
           settings,
           current_match: null,
           last_match_winner: null,

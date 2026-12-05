@@ -103,8 +103,8 @@ export function cuesFor(prev: Model, message: ServerMessage, next: Model): Cue[]
     case "PlayerOffline":
     case "PlayerBackOnline":
     case "HostChanged":
-    case "GameStarted":
-    case "GameEnded":
+    case "PlayerSkinChanged":
+    case "BotDifficultyChanged":
     case "ActiveGameSettingsUpdated":
     case "RuleRemoved":
     case "AutoStartPausedChanged":

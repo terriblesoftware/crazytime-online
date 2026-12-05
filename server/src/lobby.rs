@@ -63,6 +63,7 @@ pub enum LobbyMessage {
     LeaveLobby,
     FetchLobbyInfo,
     SetName(String),
+    SetSkin(HandSkin),
     SetAutopilot(Option<BotDifficulty>),
     Game(GameMessage),
     Host(HostMessage),
@@ -70,17 +71,20 @@ pub enum LobbyMessage {
 
 #[derive(Debug)]
 pub enum HostMessage {
-    StartGame,
     StartMatch,
     StartRound,
     AddNewRule,
     RemoveRule(usize),
+    /// remove every added rule (the two default rules stay)
+    ResetRules,
     TransferHost(PlayerId),
     KickPlayer(PlayerId),
     SetSettings(LobbySettings),
     SetAutoStartPaused(bool),
     CancelMatch,
     AddBot(BotDifficulty),
+    /// change how well a bot plays
+    SetBotDifficulty(PlayerId, BotDifficulty),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,7 +108,8 @@ pub struct Lobby {
     players: LobbyPlayers,
     broadcaster: LobbyBroadcaster,
     settings: LobbySettings,
-    game: Option<GameState>,
+    /// the table: settings, rules and the current match; lives as long as the lobby
+    game: GameState,
     timers: Timers,
     rng: StdRng,
     dev_bots: bool,
@@ -124,16 +129,19 @@ fn after(now: DateTime<Utc>, delay: std::time::Duration) -> DateTime<Utc> {
 impl Lobby {
     /// the host is seated immediately but counts as offline until their `SessionConnected`
     pub fn new(code: LobbyCode, host_session: SessionId, config: LobbyConfig) -> Self {
+        let mut rng = config
+            .seed
+            .map_or_else(rand::make_rng::<StdRng>, StdRng::seed_from_u64);
+        let settings = LobbySettings::default();
+        let game = GameState::new(&settings, &mut rng);
         Self {
             code,
             players: LobbyPlayers::new(host_session),
             broadcaster: LobbyBroadcaster::new(),
-            settings: LobbySettings::default(),
-            game: None,
+            settings,
+            game,
             timers: Timers::default(),
-            rng: config
-                .seed
-                .map_or_else(rand::make_rng::<StdRng>, StdRng::seed_from_u64),
+            rng,
             dev_bots: config.dev_bots,
             released_sessions: Vec::new(),
             bot_plans: HashMap::new(),
@@ -145,8 +153,8 @@ impl Lobby {
         &self.code
     }
 
-    pub fn game(&self) -> Option<&GameState> {
-        self.game.as_ref()
+    pub fn game(&self) -> &GameState {
+        &self.game
     }
 
     pub fn host(&self) -> PlayerId {
@@ -207,7 +215,7 @@ impl Lobby {
         status
     }
 
-    fn ctx(&mut self, now: DateTime<Utc>) -> (Ctx<'_>, &mut Option<GameState>, &LobbyPlayers) {
+    fn ctx(&mut self, now: DateTime<Utc>) -> (Ctx<'_>, &mut GameState, &LobbyPlayers) {
         (
             Ctx {
                 now,
@@ -297,9 +305,7 @@ impl Lobby {
                 .broadcast(ServerMessage::HostChanged(new_host));
         }
         let (mut ctx, game, _) = self.ctx(now);
-        if let Some(game) = game {
-            game.handle_player_left(&mut ctx, &player_id);
-        }
+        game.handle_player_left(&mut ctx, &player_id);
         LobbyStatus::Open
     }
 
@@ -314,6 +320,12 @@ impl Lobby {
                 return self.remove_player(now, player_id, LeftLobbyReason::Left);
             }
             LobbyMessage::FetchLobbyInfo => self.send_snapshot(player_id),
+            LobbyMessage::SetSkin(skin) => match self.players.set_skin(&player_id, skin) {
+                Ok(()) => self
+                    .broadcaster
+                    .broadcast(ServerMessage::PlayerSkinChanged { player_id, skin }),
+                Err(error) => self.reply_error(&player_id, error),
+            },
             LobbyMessage::SetName(name) => {
                 if let Err(error) = self.players.rename(&player_id, &name) {
                     self.reply_error(&player_id, error);
@@ -335,12 +347,7 @@ impl Lobby {
             }
             LobbyMessage::Game(GameMessage::ActionPerformed(action)) => {
                 let (mut ctx, game, _) = self.ctx(now);
-                match game {
-                    Some(game) => game.handle_action(&mut ctx, player_id, action),
-                    None => ctx
-                        .out
-                        .send_to_player(&player_id, ServerMessage::Error(ErrorMessage::NotInGame)),
-                }
+                game.handle_action(&mut ctx, player_id, action);
             }
             LobbyMessage::Host(host_message) => {
                 if player_id != self.players.host {
@@ -360,29 +367,16 @@ impl Lobby {
         message: HostMessage,
     ) -> Result<(), ErrorMessage> {
         match message {
-            HostMessage::StartGame => {
-                if self.game.is_some() {
-                    return Err(ErrorMessage::AlreadyInGame);
-                }
-                let game = GameState::new(&self.settings, &mut self.rng);
-                self.broadcaster
-                    .broadcast(ServerMessage::GameStarted(game.info()));
-                self.game = Some(game);
-            }
             HostMessage::StartMatch => {
                 let (mut ctx, game, players) = self.ctx(now);
-                game.as_mut()
-                    .ok_or(ErrorMessage::NotInGame)?
-                    .start_match(&mut ctx, players.seat_order())?;
+                game.start_match(&mut ctx, players.seat_order())?;
             }
             HostMessage::StartRound => {
                 let (mut ctx, game, _) = self.ctx(now);
-                game.as_mut()
-                    .ok_or(ErrorMessage::NotInGame)?
-                    .start_round(&mut ctx)?;
+                game.start_round(&mut ctx)?;
             }
             HostMessage::AddNewRule => {
-                let game = self.game.as_mut().ok_or(ErrorMessage::NotInGame)?;
+                let game = &mut self.game;
                 let rule_info = game
                     .rule_manager
                     .add_rule()
@@ -390,8 +384,22 @@ impl Lobby {
                 self.broadcaster
                     .broadcast(ServerMessage::RuleAdded(rule_info));
             }
+            HostMessage::ResetRules => {
+                let game = &mut self.game;
+                let ids: Vec<usize> = game
+                    .rule_manager
+                    .active_rules_info()
+                    .iter()
+                    .map(|r| r.id)
+                    .collect();
+                for id in ids {
+                    if game.rule_manager.remove_rule(&id) {
+                        self.broadcaster.broadcast(ServerMessage::RuleRemoved(id));
+                    }
+                }
+            }
             HostMessage::RemoveRule(id) => {
-                let game = self.game.as_mut().ok_or(ErrorMessage::NotInGame)?;
+                let game = &mut self.game;
                 if !game.rule_manager.remove_rule(&id) {
                     return Err(ErrorMessage::UnknownRule);
                 }
@@ -420,24 +428,26 @@ impl Lobby {
                 self.settings = settings.clone();
                 self.broadcaster
                     .broadcast(ServerMessage::LobbySettingsUpdated(settings.clone()));
-                if let Some(game) = self.game.as_mut()
-                    && let Some(active) = game.lobby_settings_updated(settings)
-                {
+                if let Some(active) = self.game.lobby_settings_updated(settings) {
                     self.broadcaster
                         .broadcast(ServerMessage::ActiveGameSettingsUpdated(active));
                 }
             }
             HostMessage::SetAutoStartPaused(paused) => {
                 let (mut ctx, game, _) = self.ctx(now);
-                game.as_mut()
-                    .ok_or(ErrorMessage::NotInGame)?
-                    .set_auto_start_paused(&mut ctx, paused);
+                game.set_auto_start_paused(&mut ctx, paused);
             }
             HostMessage::CancelMatch => {
                 let (mut ctx, game, _) = self.ctx(now);
-                game.as_mut()
-                    .ok_or(ErrorMessage::NotInGame)?
-                    .cancel_match(&mut ctx)?;
+                game.cancel_match(&mut ctx)?;
+            }
+            HostMessage::SetBotDifficulty(bot, difficulty) => {
+                self.players.set_bot_difficulty(&bot, difficulty)?;
+                self.broadcaster
+                    .broadcast(ServerMessage::BotDifficultyChanged {
+                        player_id: bot,
+                        difficulty,
+                    });
             }
             HostMessage::AddBot(difficulty) => {
                 if !self.dev_bots {
@@ -469,9 +479,7 @@ impl Lobby {
             }
             TimerKey::ActionTimeout | TimerKey::AutoStartRound | TimerKey::AutoStartMatch => {
                 let (mut ctx, game, players) = self.ctx(now);
-                if let Some(game) = game {
-                    game.handle_timer(&mut ctx, key, players.seat_order());
-                }
+                game.handle_timer(&mut ctx, key, players.seat_order());
                 LobbyStatus::Open
             }
         }
@@ -479,9 +487,7 @@ impl Lobby {
 
     /// schedules a think-timer for every autopilot player that wants to act on the current table
     fn drive_bots(&mut self, now: DateTime<Utc>) {
-        let Some(game) = self.game.as_ref() else {
-            return;
-        };
+        let game = &self.game;
         let Some(expectation) = game.expectation() else {
             self.bot_moves_seen = None;
             return;
@@ -539,9 +545,7 @@ impl Lobby {
         else {
             return;
         };
-        let Some(game) = self.game.as_ref() else {
-            return;
-        };
+        let game = &self.game;
         let (Some(expectation), Some(current_match)) =
             (game.expectation(), game.current_match.as_ref())
         else {
@@ -563,15 +567,13 @@ impl Lobby {
             return;
         };
         let (mut ctx, game, _) = self.ctx(now);
-        if let Some(game) = game {
-            game.handle_action(&mut ctx, bot, action);
-        }
+        game.handle_action(&mut ctx, bot, action);
     }
 
     fn send_snapshot(&self, player_id: PlayerId) {
         self.broadcaster.send_to_player(
             &player_id,
-            ServerMessage::ConnectedToLobby(self.info(player_id)),
+            ServerMessage::ConnectedToLobby(Box::new(self.info(player_id))),
         );
     }
 
@@ -582,7 +584,7 @@ impl Lobby {
             players: self.players.infos(),
             host: self.players.host,
             settings: self.settings.clone(),
-            current_game: self.game.as_ref().map(GameState::info),
+            game: self.game.info(),
         }
     }
 }
@@ -644,7 +646,8 @@ pub struct LobbyInfo {
     players: Vec<LobbyPlayerInfo>,
     host: PlayerId,
     settings: LobbySettings,
-    current_game: Option<GameInfo>,
+    /// the table (always there): settings, rules and the current match
+    game: GameInfo,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -655,6 +658,19 @@ pub struct LobbyPlayerInfo {
     online: bool,
     /// set for computer players
     bot: Option<BotDifficulty>,
+    skin: HandSkin,
+}
+
+/// skin tones and sleeve colours a human can pick (the client has the palettes)
+pub const SKIN_TONES: u8 = 6;
+pub const SLEEVE_COLOURS: u8 = 6;
+
+/// how a player's hands look on the table; bots always have robot hands
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub enum HandSkin {
+    Human { tone: u8, sleeve: u8 },
+    Robot,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -737,6 +753,7 @@ impl LobbyBroadcaster {
 struct LobbyPlayer {
     session: SessionId,
     name: String,
+    skin: HandSkin,
     online: bool,
     bot: Option<BotDifficulty>,
     /// set for bots, and for humans whose seat the server plays (dev/testing)
@@ -785,6 +802,14 @@ impl LobbyPlayers {
             LobbyPlayer {
                 session,
                 name,
+                skin: match bot {
+                    Some(_) => HandSkin::Robot,
+                    // newcomers get different sleeves, so hands are easy to tell apart
+                    None => HandSkin::Human {
+                        tone: 1,
+                        sleeve: (id.0 % SLEEVE_COLOURS as usize) as u8,
+                    },
+                },
                 online: true,
                 bot,
                 autopilot: bot.map(BotPolicy::for_difficulty),
@@ -829,6 +854,38 @@ impl LobbyPlayers {
             .ok_or(ErrorMessage::UnknownPlayer)?;
         entry.name = name.to_string();
         Ok(())
+    }
+
+    fn set_bot_difficulty(
+        &mut self,
+        id: &PlayerId,
+        difficulty: BotDifficulty,
+    ) -> Result<(), ErrorMessage> {
+        let entry = self
+            .players
+            .get_mut(id)
+            .filter(|entry| entry.bot.is_some())
+            .ok_or(ErrorMessage::UnknownPlayer)?;
+        entry.bot = Some(difficulty);
+        entry.autopilot = Some(BotPolicy::for_difficulty(difficulty));
+        Ok(())
+    }
+
+    /// humans pick a skin tone and sleeve colour; robot hands are for bots only
+    fn set_skin(&mut self, id: &PlayerId, skin: HandSkin) -> Result<(), ErrorMessage> {
+        let entry = self
+            .players
+            .get_mut(id)
+            .ok_or(ErrorMessage::UnknownPlayer)?;
+        match skin {
+            HandSkin::Human { tone, sleeve }
+                if entry.bot.is_none() && tone < SKIN_TONES && sleeve < SLEEVE_COLOURS =>
+            {
+                entry.skin = skin;
+                Ok(())
+            }
+            _ => Err(ErrorMessage::InvalidSkin),
+        }
     }
 
     fn name(&self, id: &PlayerId) -> Option<&str> {
@@ -879,6 +936,7 @@ impl LobbyPlayers {
             name: entry.map(|entry| entry.name.clone()).unwrap_or_default(),
             online: entry.is_some_and(|entry| entry.online),
             bot: entry.and_then(|entry| entry.bot),
+            skin: entry.map_or(HandSkin::Robot, |entry| entry.skin),
         }
     }
 

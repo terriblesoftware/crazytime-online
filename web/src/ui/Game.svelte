@@ -33,7 +33,7 @@
   <main class="stage">
     <Square {lobby} />
   </main>
-  <Sidebar {lobby} inGame={true} />
+  <Sidebar {lobby} />
 </div>
 
 <style>

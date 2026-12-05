@@ -5,8 +5,7 @@ const out = outDir(process.argv[2] ?? "palm");
 const { browser, page, problems } = await launch();
 const shot = async (name, hit) => {
   await hostWithBots(page, "http://localhost:5173/", ["Rookie", "Rookie", "Rookie"]);
-  await page.getByRole("button", { name: "START GAME" }).click();
-  await page.waitForTimeout(600);
+    await page.waitForTimeout(600);
   await send(page, "StartMatch");
   await page.waitForFunction(() => globalThis.__session.model.lobby?.game?.match?.round, null, { timeout: 15000 });
   await page.waitForTimeout(300);

@@ -357,7 +357,7 @@
       turnOn={() => apply({ type: "toggle-on" })}
       submit={(lay: boolean) => apply({ type: "submit", lay })}
     />
-    <HandMenu menu={hands} />
+    <HandMenu menu={hands} skin={lobby.players.find((p) => p.id === lobby.you)?.skin} />
   {:else if match}
     <div class="banner pix">{t.game.spectating}</div>
   {/if}
@@ -393,7 +393,7 @@
           <h2>{t.game.waitingTitle}</h2>
         {/if}
         {#if lobby.players.length < 3}
-          <p>{t.game.tooFew}</p>
+          <p>{t.game.tooFew(lobby.players.length)}</p>
         {:else if game?.autoStartPaused}
           <p>{t.game.paused}</p>
         {:else if nextMatch !== null}
@@ -584,22 +584,22 @@
       transform: translateX(1.5cqmin);
     }
   }
+  /* between matches: a compact plate in the middle of the table, which stays fully visible */
   .overlay {
     position: absolute;
-    inset: 0;
+    left: 50%;
+    top: 50%;
     z-index: 22;
-    display: grid;
-    place-items: center;
+    transform: translate(-50%, -50%);
     text-align: center;
-    backdrop-filter: blur(5px);
-    background: rgb(10 7 18 / 55%);
+    pointer-events: none;
   }
   .box {
     display: grid;
-    gap: 1.6cqmin;
+    gap: 1.2cqmin;
     justify-items: center;
-    padding: 3cqmin 4cqmin;
-    max-width: 80%;
+    padding: 2.4cqmin 3.4cqmin;
+    pointer-events: auto;
   }
   h2 {
     margin: 0;

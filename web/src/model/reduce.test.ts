@@ -24,10 +24,11 @@ function snapshot(players = 3): LobbyInfo {
       name: `Player #${id + 1}`,
       online: true,
       bot: null,
+      skin: { Human: { tone: 1, sleeve: id } },
     })),
     host: 0,
     settings,
-    current_game: {
+    game: {
       settings,
       active_rules: [],
       last_match_winner: null,
@@ -165,7 +166,7 @@ describe("reduce", () => {
   it("renames, joins, leaves and changes host", () => {
     const model = run(
       { ConnectedToLobby: snapshot() },
-      { PlayerJoined: { id: 3, name: "Player #4", online: true, bot: "Sharp" } },
+      { PlayerJoined: { id: 3, name: "Player #4", online: true, bot: "Sharp", skin: "Robot" } },
       { PlayerRenamed: { player_id: 1, name: "Bea" } },
       { PlayerOffline: 2 },
       { HostChanged: 1 },

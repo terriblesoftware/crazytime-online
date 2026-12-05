@@ -190,7 +190,8 @@ export class Session {
         const wanted = this.settings.name;
         if (me && wanted && me.name !== wanted && /^Player #\d+$/.test(me.name))
           this.send({ SetName: wanted });
-        if (msg.value.current_game) this.audio.startMusic();
+        // the table is there from the start: music plays as soon as you sit down
+        this.audio.startMusic();
         break;
       }
       case "LeftLobby":
@@ -198,9 +199,6 @@ export class Session {
         history.replaceState(null, "", location.pathname);
         this.audio.stopMusic();
         this.log = [];
-        break;
-      case "GameStarted":
-        this.audio.startMusic();
         break;
       case "RoundStarted":
         this.#roundStartedAt = this.serverNow();
@@ -261,7 +259,8 @@ export class Session {
       case "PlayerBackOnline":
       case "PlayerLeft":
       case "HostChanged":
-      case "GameEnded":
+      case "PlayerSkinChanged":
+      case "BotDifficultyChanged":
       case "ActiveGameSettingsUpdated":
       case "RuleAdded":
       case "RuleRemoved":

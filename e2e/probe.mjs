@@ -9,9 +9,8 @@ page.on("console", (m) => { if (m.type() === "error") console.log("console", m.t
 await page.goto("http://localhost:5173/");
 await page.waitForTimeout(800);
 await page.getByRole("button", { name: "HOST GAME" }).click();
-await page.getByText("LOBBY CODE").waitFor();
+await page.locator(".square").waitFor();
 for (let i = 0; i < 3; i++) { await page.getByRole("button", { name: "ADD BOT" }).click(); await page.waitForTimeout(100); }
-await page.getByRole("button", { name: "START GAME" }).click();
 await page.waitForTimeout(600);
 await page.getByRole("button", { name: "START MATCH" }).click();
 await page.waitForTimeout(5000);

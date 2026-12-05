@@ -11,11 +11,11 @@ use serde::{Deserialize, Serialize};
 use crate::{
     bots::BotDifficulty,
     game::{
-        ActiveGameSettings, GameInfo, LobbySettings,
+        ActiveGameSettings, LobbySettings,
         r#match::{MatchInfo, MatchTerminationType},
         round::{InputPlayerAction, PlayerAction, RoundInfo, RoundTerminationType},
     },
-    lobby::{LeftLobbyReason, LobbyCode, LobbyInfo, LobbyPlayerInfo, PlayerId},
+    lobby::{HandSkin, LeftLobbyReason, LobbyCode, LobbyInfo, LobbyPlayerInfo, PlayerId},
     rules::RuleInfo,
 };
 
@@ -48,12 +48,20 @@ pub enum ServerMessage {
 
     // lobby
     /// full snapshot: sent when connecting/reconnecting to a lobby and in reply to `FetchLobbyInfo`
-    ConnectedToLobby(LobbyInfo),
+    ConnectedToLobby(Box<LobbyInfo>),
     /// you are no longer in the lobby (left, kicked, timed out while disconnected, or lobby full)
     LeftLobby(LeftLobbyReason),
     /// the lobby settings changed; also applies to the running game if `ActiveGameSettingsUpdated` follows
     LobbySettingsUpdated(LobbySettings),
     PlayerJoined(LobbyPlayerInfo),
+    BotDifficultyChanged {
+        player_id: PlayerId,
+        difficulty: BotDifficulty,
+    },
+    PlayerSkinChanged {
+        player_id: PlayerId,
+        skin: HandSkin,
+    },
     PlayerRenamed {
         player_id: PlayerId,
         name: String,
@@ -70,8 +78,6 @@ pub enum ServerMessage {
 
     // game
     /// usually followed by `MatchStarted` (not `RoundStarted`)
-    GameStarted(GameInfo),
-    GameEnded,
     /// a lobby settings change that also changed the running game
     ActiveGameSettingsUpdated(ActiveGameSettings),
     RuleAdded(RuleInfo),
@@ -118,13 +124,11 @@ pub enum ErrorMessage {
     ConnectedElsewhere,
 
     NotInLobby,
-    NotInGame,
     NotInMatch,
     NotInRound,
     /// you tried to lay a card but have none
     NoCards,
     AlreadyInLobby,
-    AlreadyInGame,
     AlreadyInMatch,
     AlreadyInRound,
     LobbyDoesNotExist,
@@ -150,6 +154,8 @@ pub enum ErrorMessage {
     DevBotsDisabled,
     /// a card was laid less than `game::MIN_LAY_INTERVAL` after the player's previous one
     LayingTooFast,
+    /// that hand skin does not exist, or is reserved (robot hands are for bots)
+    InvalidSkin,
 }
 
 /// a message sent from a client to the server
@@ -164,7 +170,8 @@ pub enum ClientMessage {
     FetchLobbyInfo,
     /// 1-20 characters, unique in the lobby
     SetName(String),
-    StartGame,
+    /// pick your hand skin (skin tone and sleeve colour)
+    SetSkin(HandSkin),
     StartMatch,
     StartRound,
     TransferHost(PlayerId),
@@ -181,6 +188,10 @@ pub enum ClientMessage {
     // game
     AddNewRule,
     RemoveRule(usize),
+    /// host: remove every added rule
+    ResetRules,
+    /// host: change how well a bot plays
+    SetBotDifficulty(PlayerId, BotDifficulty),
 
     // round
     PerformAction(InputPlayerAction),

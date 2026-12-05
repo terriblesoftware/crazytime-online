@@ -32,10 +32,10 @@ export async function hostWithBots(page, url, bots) {
   await page.goto(url);
   await page.waitForTimeout(800);
   await page.getByRole("button", { name: "HOST GAME" }).click();
-  await page.getByText("LOBBY CODE").waitFor();
+  // hosting seats you straight at the table; bots join from the Lobby tab (here: by message)
+  await page.locator(".square").waitFor();
   for (const level of bots) {
-    await page.locator("select").first().selectOption(level);
-    await page.getByRole("button", { name: "ADD BOT" }).click();
+    await page.evaluate((l) => globalThis.__session.addBot(l), level);
     await page.waitForTimeout(120);
   }
 }

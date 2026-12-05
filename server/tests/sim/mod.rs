@@ -152,7 +152,7 @@ impl Sim {
     }
 
     pub fn check_invariants(&self) {
-        if let Some(current_match) = self.lobby.game().and_then(|g| g.current_match.as_ref()) {
+        if let Some(current_match) = self.lobby.game().current_match.as_ref() {
             assert_eq!(
                 current_match.total_cards(),
                 TOTAL_CARDS,

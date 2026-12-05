@@ -12,4 +12,8 @@ export type LobbyInfo = { you: PlayerId, lobby_code: LobbyCode,
 /**
  * in join order; the first human is the longest-staying player
  */
-players: Array<LobbyPlayerInfo>, host: PlayerId, settings: LobbySettings, current_game: GameInfo | null, };
+players: Array<LobbyPlayerInfo>, host: PlayerId, settings: LobbySettings, 
+/**
+ * the table (always there): settings, rules and the current match
+ */
+game: GameInfo, };

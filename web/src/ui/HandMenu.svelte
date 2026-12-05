@@ -1,12 +1,13 @@
 <script lang="ts">
   import type { HandMenu } from "$input/hands";
-  import { handSvg } from "$theme/art/hands";
+  import type { HandSkin } from "$protocol/generated/HandSkin";
+  import { DEFAULT_SKIN, handSvg } from "$theme/art/hands";
   import { t } from "$i18n/en";
 
-  let { menu }: { menu: HandMenu } = $props();
-  const left = handSvg("left");
-  const right = handSvg("right");
-  const palm = handSvg("palm");
+  let { menu, skin = DEFAULT_SKIN }: { menu: HandMenu; skin?: HandSkin } = $props();
+  const left = $derived(handSvg("left", skin));
+  const right = $derived(handSvg("right", skin));
+  const palm = $derived(handSvg("palm", skin));
 
   const open = $derived(menu.kind === "open");
   const hit = $derived(menu.kind === "closed" ? "Single" : menu.hit);

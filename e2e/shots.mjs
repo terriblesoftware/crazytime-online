@@ -31,7 +31,7 @@ await wait(1200);
 await shot("01-start");
 
 await page.getByRole("button", { name: "HOST GAME" }).click();
-await page.getByText("LOBBY CODE").waitFor();
+await page.locator(".square").waitFor();
 await wait(500);
 await shot("02-lobby-empty");
 
@@ -43,7 +43,6 @@ for (let i = 0; i < 5; i++) {
 await wait(500);
 await shot("03-lobby-bots");
 
-await page.getByRole("button", { name: "START GAME" }).click();
 await wait(1200);
 await shot("04-game-waiting");
 

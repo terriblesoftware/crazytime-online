@@ -1,7 +1,6 @@
 <script lang="ts">
   import { session } from "$app/session.svelte";
   import Game from "$ui/Game.svelte";
-  import Lobby from "$ui/Lobby.svelte";
   import NetBanner from "$ui/NetBanner.svelte";
   import Start from "$ui/Start.svelte";
   import Toasts from "$ui/Toasts.svelte";
@@ -15,9 +14,8 @@
 <div class="app">
   {#if !lobby}
     <Start />
-  {:else if !lobby.game}
-    <Lobby {lobby} />
   {:else}
+    <!-- the table is the lobby: players sit down, watch, and play from here -->
     <Game {lobby} />
   {/if}
 </div>

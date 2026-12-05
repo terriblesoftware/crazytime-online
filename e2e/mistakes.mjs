@@ -8,7 +8,6 @@ const level = process.argv[4] ?? "Casual";
 const extraRules = Number(process.argv[5] ?? 4);
 const { browser, page, problems } = await launch();
 await hostWithBots(page, "http://localhost:5173/", [level, level, level, level, level]);
-await page.getByRole("button", { name: "START GAME" }).click();
 await page.waitForTimeout(800);
 for (let i = 0; i < extraRules; i++) await send(page, "AddNewRule");
 await page.waitForTimeout(300);

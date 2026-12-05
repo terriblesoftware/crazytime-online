@@ -8,7 +8,6 @@ const check = (label, ok) => {
   if (!ok) process.exitCode = 1;
 };
 await hostWithBots(page, "http://localhost:5173/", ["Rookie", "Rookie"]);
-await page.getByRole("button", { name: "START GAME" }).click();
 await page.waitForTimeout(800);
 await send(page, "StartMatch");
 await page.waitForFunction(() => globalThis.__session.model.lobby?.game?.match?.round, null, { timeout: 15000 });

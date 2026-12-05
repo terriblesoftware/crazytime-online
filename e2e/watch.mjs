@@ -11,7 +11,6 @@ await hostWithBots(page, "http://localhost:5173/", ["Ace", "Sharp", "Casual", "R
 await send(page, { SetAutopilot: "Ace" });
 await send(page, { SetSettings: { max_players: 12, expected_error_reaction_time: 2000, cards_removed_at_correct_error_report: 1, max_cards_picked_up_when_losing: { Finite: 5 }, n_cards_per_player: 4, action_timeout_rate: 10000, auto_start_match: 4000, auto_start_round: 2500 } });
 await page.waitForTimeout(300);
-await page.getByRole("button", { name: "START GAME" }).click();
 await page.waitForTimeout(700);
 for (let i = 0; i < extraRules; i++) await send(page, "AddNewRule");
 await page.waitForTimeout(400);

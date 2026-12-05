@@ -4,21 +4,20 @@
   import { isHost, type LobbyModel } from "$model/model";
   import type { LobbySettings } from "$protocol/generated/LobbySettings";
   import { t } from "$i18n/en";
+  import LobbyPanel from "$ui/LobbyPanel.svelte";
   import NameDialog from "$ui/NameDialog.svelte";
 
   type Tab = "match" | "log" | "lobby" | "settings" | "client";
-  let { lobby, inGame }: { lobby: LobbyModel; inGame: boolean } = $props();
+  let { lobby }: { lobby: LobbyModel } = $props();
 
   let collapsed = $state(false);
   let chosen: Tab | null = $state(null);
-  let menuFor: number | null = $state(null);
   let renaming = $state(false);
   let confirmLeave = $state(false);
 
-  const tabs = $derived<Tab[]>(
-    inGame ? ["match", "log", "lobby", "settings", "client"] : ["lobby", "settings", "client"],
-  );
-  const tab = $derived<Tab>(chosen !== null && tabs.includes(chosen) ? chosen : (tabs[0] ?? "lobby"));
+  const tabs: Tab[] = ["match", "log", "lobby", "settings", "client"];
+  // without a match running, the lobby is the interesting tab
+  const tab = $derived<Tab>(chosen ?? (lobby.game?.match ? "match" : "lobby"));
   const host = $derived(isHost(lobby));
   const me = $derived(lobby.players.find((p) => p.id === lobby.you));
   const seats = $derived(lobby.game?.match?.seats ?? []);
@@ -174,56 +173,14 @@
         {/each}
       </ol>
     {:else if tab === "lobby"}
-      <h3 class="label">{t.sidebar.lobby} · {lobby.code}</h3>
-      <p class="note">{t.sidebar.hostNote}</p>
-      <ul class="players">
-        {#each lobby.players as player, i (player.id)}
-          <li class:me={player.id === lobby.you} class:off={!player.online}>
-            <span class="n">{i + 1}</span>
-            <span class="who">
-              {player.name}
-              {#if player.id === lobby.you}<em>{t.lobby.you}</em>{/if}
-              {#if player.id === lobby.host}<small class="tagline gold">{t.lobby.host}</small>{/if}
-              {#if player.bot}<small class="tagline">{t.lobby.bot} · {player.bot.toUpperCase()}</small>{/if}
-            </span>
-            <button
-              class="kebab"
-              disabled={!host || player.id === lobby.you}
-              title={host ? `${t.sidebar.kick} / ${t.sidebar.makeHost}` : t.lobby.hostOnly}
-              aria-expanded={menuFor === player.id}
-              onclick={() => (menuFor = menuFor === player.id ? null : player.id)}
-            >
-              ⋯
-            </button>
-            {#if menuFor === player.id && host}
-              <div class="menu">
-                {#if !player.bot}
-                  <button
-                    class="pbtn small"
-                    onclick={() => {
-                      session.send({ TransferHost: player.id });
-                      menuFor = null;
-                    }}
-                  >
-                    {t.sidebar.makeHost}
-                  </button>
-                {/if}
-                <button
-                  class="pbtn small danger"
-                  onclick={() => {
-                    session.send({ KickPlayer: player.id });
-                    menuFor = null;
-                  }}
-                >
-                  {t.sidebar.kick}
-                </button>
-              </div>
-            {/if}
-          </li>
-        {/each}
-      </ul>
+      <LobbyPanel {lobby} rename={() => (renaming = true)} />
     {:else if tab === "settings"}
       <h3 class="label">{t.sidebar.lobbySettings}</h3>
+      {#if host && (lobby.game?.rules.length ?? 0) > 2}
+        <button class="pbtn small danger reset" onclick={() => session.send("ResetRules")}>
+          {t.sidebar.resetRules}
+        </button>
+      {/if}
       {#if !host}<p class="note">{t.sidebar.hostOnlySettings}</p>{/if}
       <form
         class="settings"
@@ -340,24 +297,22 @@
       </div>
     {/if}
   </div>
-  {#if inGame}
-    <footer class="leave">
-      {#if confirmLeave}
-        <span class="ask">{t.sidebar.leaveAsk}</span>
-        <button class="pbtn small danger" onclick={() => session.send("LeaveLobby")}>
-          {t.sidebar.leaveYes}
-        </button>
-        <button class="pbtn small" onclick={() => (confirmLeave = false)}>{t.sidebar.leaveNo}</button>
-      {:else}
-        <button class="pbtn small exit" title={t.sidebar.leave} onclick={() => (confirmLeave = true)}>
-          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
-            <path fill="currentColor" d="M2 2h7v2H4v8h5v2H2zM10 5h2v2h3v2h-3v2h-2v-2H7V7h3z" />
-          </svg>
-          <span>{t.sidebar.leave}</span>
-        </button>
-      {/if}
-    </footer>
-  {/if}
+  <footer class="leave">
+    {#if confirmLeave}
+      <span class="ask">{t.sidebar.leaveAsk}</span>
+      <button class="pbtn small danger" onclick={() => session.send("LeaveLobby")}>
+        {t.sidebar.leaveYes}
+      </button>
+      <button class="pbtn small" onclick={() => (confirmLeave = false)}>{t.sidebar.leaveNo}</button>
+    {:else}
+      <button class="pbtn small exit" title={t.sidebar.leave} onclick={() => (confirmLeave = true)}>
+        <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+          <path fill="currentColor" d="M2 2h7v2H4v8h5v2H2zM10 5h2v2h3v2h-3v2h-2v-2H7V7h3z" />
+        </svg>
+        <span>{t.sidebar.leave}</span>
+      </button>
+    {/if}
+  </footer>
 </aside>
 
 {#if renaming && me}

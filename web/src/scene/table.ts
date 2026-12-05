@@ -8,7 +8,16 @@ import type { Cue } from "$director/cues";
 import { playerName, revealedOf, type LobbyModel } from "$model/model";
 import { drawCardBack, drawCardFace } from "$theme/art/cards";
 import { drawScannedExtra, drawScannedFace, preloadCardArt } from "$theme/art/scans";
-import { HAND_H, HAND_TIP_Y, HAND_W, handCanvas, type HandKind } from "$theme/art/hands";
+import {
+  DEFAULT_SKIN,
+  HAND_H,
+  HAND_TIP_Y,
+  HAND_W,
+  handCanvas,
+  skinKey,
+  type HandKind,
+} from "$theme/art/hands";
+import type { HandSkin } from "$protocol/generated/HandSkin";
 import { drawFelt } from "$theme/art/felt";
 import { PORTAL_H, PORTAL_W, paintPortal } from "$theme/art/portal";
 import { PALETTE } from "$theme/palette";
@@ -44,6 +53,10 @@ interface SeatView {
   readonly isYou: boolean;
   /** the server named this player to start the round, and nobody has played a card yet */
   readonly starts: boolean;
+  /** between matches: everyone sits at the table without cards, with a name plate */
+  readonly waiting?: boolean;
+  /** an empty seat, shown while fewer than three players are here */
+  readonly ghost?: boolean;
 }
 
 const MAX_LAYERS = 6;
@@ -222,8 +235,33 @@ export class TableScene {
   setModel(lobby: LobbyModel | null): void {
     this.#lobby = lobby;
     const match = lobby?.game?.match ?? null;
-    if (!lobby || !match) {
+    if (!lobby) {
       this.#seats = [];
+    } else if (!match) {
+      // between matches the whole lobby sits at the table; empty seats fill it up to three
+      const seats = lobby.players.map<SeatView>((player) => ({
+        id: player.id,
+        name: player.name,
+        hidden: 0,
+        revealed: [],
+        offline: !player.online,
+        isYou: player.id === lobby.you,
+        starts: false,
+        waiting: true,
+      }));
+      for (let k = seats.length; k < 3; k++) {
+        seats.push({
+          id: -1 - k,
+          name: "",
+          hidden: 0,
+          revealed: [],
+          offline: false,
+          isYou: false,
+          starts: false,
+          ghost: true,
+        });
+      }
+      this.#seats = rotateSeats(seats, (seat) => seat.isYou);
     } else {
       const round = match.round;
       const opened = round?.actions.some(
@@ -415,6 +453,10 @@ export class TableScene {
     const g = this.#geometry;
     this.#seats.forEach((seat, index) => {
       const rotation = seatRotation(index, g.seats);
+      if (seat.waiting || seat.ghost) {
+        this.#drawWaitingSeat(seat, index);
+        return;
+      }
       const hidden = this.#stack(seat.hidden, null);
       const pile = this.#pilePoint(index);
       hidden.position.set(pile.x, pile.y);
@@ -478,6 +520,50 @@ export class TableScene {
     return pile;
   }
 
+  /** a seat between matches: an empty card slot with a name plate (dashed when nobody sits there) */
+  #drawWaitingSeat(seat: SeatView, index: number): void {
+    const g = this.#geometry;
+    const c = g.card;
+    const at = this.#pilePoint(index);
+    const slot = new Graphics();
+    if (seat.ghost) {
+      const dash = c / 6;
+      for (let k = 0; k < 6; k += 2) {
+        const a = -c / 2 + k * dash;
+        slot.moveTo(a, -c / 2).lineTo(a + dash, -c / 2);
+        slot.moveTo(a, c / 2).lineTo(a + dash, c / 2);
+        slot.moveTo(-c / 2, a).lineTo(-c / 2, a + dash);
+        slot.moveTo(c / 2, a).lineTo(c / 2, a + dash);
+      }
+      slot.stroke({ width: 0.35, color: 0xa98be8, alpha: 0.45 });
+    } else {
+      slot
+        .roundRect(-c / 2, -c / 2, c, c, 0.8)
+        .fill({ color: 0x000000, alpha: 0.22 })
+        .stroke({ width: 0.35, color: seat.isYou ? 0xa98be8 : 0x6f6592, alpha: seat.offline ? 0.4 : 0.9 });
+    }
+    slot.position.set(at.x, at.y);
+    slot.rotation = seatRotation(index, g.seats);
+    this.#piles.addChild(slot);
+    // the name plate, kept upright for reading, on the rail side of the seat
+    const label = new Text({
+      text: seat.ghost ? "EMPTY SEAT" : seat.name,
+      style: {
+        fontFamily: "Silkscreen",
+        fontSize: 40,
+        fill: seat.ghost ? 0x8a7fb0 : seat.isYou ? 0xe6c35c : 0xece6f7,
+        stroke: { color: 0x0a0714, width: 8 },
+      },
+    });
+    label.anchor.set(0.5);
+    label.resolution = 2;
+    label.scale.set((c * 0.2) / 40);
+    label.alpha = seat.offline ? 0.5 : seat.ghost ? 0.7 : 1;
+    const outward = polar(seatAngle(index, g.seats), g.pileRadius + c * 0.95);
+    label.position.set(outward.x, outward.y);
+    this.#piles.addChild(label);
+  }
+
   #drawPool(count: number): void {
     this.#pool.removeChildren().forEach((child) => {
       child.destroy();
@@ -529,8 +615,8 @@ export class TableScene {
     );
   }
 
-  #handTexture(kind: HandKind): Texture {
-    return this.#pixelTexture(`hand:${kind}`, () => handCanvas(kind));
+  #handTexture(kind: HandKind, skin: HandSkin): Texture {
+    return this.#pixelTexture(`hand:${kind}:${skinKey(skin)}`, () => handCanvas(kind, skin));
   }
 
   // ---------------------------------------------------------------- animations
@@ -698,7 +784,8 @@ export class TableScene {
         : [[hit === "UpsideDown" ? "palm" : "right", 0]];
     const sprites: Sprite[] = [];
     for (const [kind, offset] of hands) {
-      const sprite = new Sprite(this.#handTexture(kind));
+      const skin = this.#lobby?.players.find((p) => p.id === player)?.skin ?? DEFAULT_SKIN;
+      const sprite = new Sprite(this.#handTexture(kind, skin));
       sprite.anchor.set(0.5, HAND_TIP_Y / HAND_H);
       const width = g.card * 1.05;
       sprite.width = width;

@@ -24,18 +24,18 @@ const host = await open();
 await host.goto(url);
 await host.waitForTimeout(800);
 await host.getByRole("button", { name: "HOST GAME" }).click();
-await host.getByText("LOBBY CODE").waitFor();
+await host.locator(".square").waitFor();
 const code = await host.evaluate(() => globalThis.__session.model.lobby.code);
 check("host sees its code in the URL", host.url().endsWith(`#${code}`));
 
 const guest = await open();
 await guest.goto(`${url}#${code}`);
-await guest.getByText("LOBBY CODE").waitFor({ timeout: 8000 });
+await guest.locator(".square").waitFor({ timeout: 8000 });
 check("guest auto-joined from the invite link", (await guest.evaluate(() => globalThis.__session.model.lobby?.code)) === code);
 
 await guest.evaluate(() => globalThis.__session.rename("Bea"));
 await host.waitForTimeout(500);
-check("host sees the new name", await host.getByText("Bea").first().isVisible());
+check("host sees the new name", await host.evaluate(() => globalThis.__session.model.lobby.players.some((p) => p.name === "Bea")));
 await host.screenshot({ path: `${out}/1-host-lobby.png` });
 await guest.screenshot({ path: `${out}/2-guest-lobby.png` });
 
@@ -55,9 +55,9 @@ await guest.screenshot({ path: `${out}/3-guest-kicked.png` });
 
 // reconnect: reload keeps the seat
 await guest.goto(`${url}#${code}`);
-await guest.getByText("LOBBY CODE").waitFor({ timeout: 8000 });
+await guest.locator(".square").waitFor({ timeout: 8000 });
 await guest.reload();
-await guest.getByText("LOBBY CODE").waitFor({ timeout: 8000 });
+await guest.locator(".square").waitFor({ timeout: 8000 });
 const players = await host.evaluate(() => globalThis.__session.model.lobby.players.length);
 check("a reload reconnects to the same seat (no duplicate player)", players === 2);
 

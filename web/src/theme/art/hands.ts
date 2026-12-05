@@ -1,43 +1,70 @@
 import { TEXTURE_CANVAS } from "$theme/art/canvas";
-import { BACK, PALM } from "$theme/art/handSprites";
+import type { HandSkin } from "$protocol/generated/HandSkin";
+import { BACK, PALM, ROBOT_BACK, ROBOT_PALM } from "$theme/art/handSprites";
 
 /**
- * Pixel-art hands, from the hand images in inspiration/ (tools/extract_hands.py). The back of the
- * hand (knuckles, thumb inwards) is a hit with the hand flat; the palm (creases, lighter skin,
- * thumb outwards) is the palm-up hit, so the two read differently even when small. Colours are
- * palette roles, so hand skins (docs/PLAN.md D12) can recolour them per player.
+ * Pixel-art hands, from the hand images in inspiration/ (tools/extract_hands.py and
+ * tools/extract_robot.py). The back of the hand (knuckles, thumb inwards) is a hit with the hand
+ * flat; the palm (creases, lighter skin, thumb outwards) is the palm-up hit, so the two read
+ * differently even when small. Every player has a skin: humans pick a skin tone and a sleeve
+ * colour; bots always have robot hands.
  */
 export type HandKind = "right" | "left" | "palm";
 
-export interface HandPalette {
+interface Tone {
   readonly base: string;
   readonly light: string;
   readonly shade: string;
   readonly line: string;
-  readonly nail: string;
-  readonly outline: string;
+}
+interface Sleeve {
   readonly cuff: string;
-  readonly cuffLight: string;
-  readonly cuffShade: string;
+  readonly light: string;
+  readonly shade: string;
 }
 
-export const DEFAULT_HAND: HandPalette = {
-  base: "#d9996f",
-  light: "#ecb894",
-  shade: "#a8684a",
-  line: "#8e5338",
-  nail: "#f3d6c2",
-  outline: "#1b0f0c",
-  cuff: "#5b4787",
-  cuffLight: "#7a66a8",
-  cuffShade: "#3b2c5e",
+/** skin tones, light to deep (the server allows indices below its SKIN_TONES) */
+export const SKIN_TONES: readonly Tone[] = [
+  { base: "#f2c8a8", light: "#fde0c8", shade: "#d29a7a", line: "#b07258" },
+  { base: "#d9996f", light: "#ecb894", shade: "#a8684a", line: "#8e5338" },
+  { base: "#c68452", light: "#dca070", shade: "#93582f", line: "#7a4524" },
+  { base: "#a87046", light: "#c48a5a", shade: "#7a4a28", line: "#63391c" },
+  { base: "#7f4f2e", light: "#9a6641", shade: "#5a3318", line: "#482612" },
+  { base: "#5a3820", light: "#74492b", shade: "#3e2312", line: "#2f190b" },
+];
+
+/** sleeve colours (the server allows indices below its SLEEVE_COLOURS) */
+export const SLEEVES: readonly Sleeve[] = [
+  { cuff: "#5b4787", light: "#7a66a8", shade: "#3b2c5e" },
+  { cuff: "#2f6f73", light: "#4c9599", shade: "#1d4a4d" },
+  { cuff: "#8a2f3a", light: "#b04a55", shade: "#5e1d26" },
+  { cuff: "#9a7424", light: "#c49a3c", shade: "#6b4f14" },
+  { cuff: "#3f6b34", light: "#5b8f4c", shade: "#2a4a22" },
+  { cuff: "#2e3f7a", light: "#4a5fa8", shade: "#1d2a55" },
+];
+
+const OUTLINE = "#1b0f0c";
+const ROBOT: Readonly<Record<string, string>> = {
+  o: "#141016",
+  s: "#546a6e",
+  b: "#809b98",
+  l: "#b4c8c6",
+  w: "#e8f0ec",
+  k: "#46464c",
+  r: "#c0404c",
 };
 
-/** the palm side is paler and pinker than the back of the hand */
-const PALM_SKIN = { base: "#f2c0a2", light: "#fcdcc8", shade: "#d9977c", line: "#a95c44" };
+/** blends two #rrggbb colours */
+function mix(a: string, b: string, t: number): string {
+  const channel = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  const out = [0, 1, 2].map((i) => Math.round(channel(a, i) + (channel(b, i) - channel(a, i)) * t));
+  return `#${out.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
+export const DEFAULT_SKIN: HandSkin = { Human: { tone: 1, sleeve: 0 } };
 
 const CUFF_ROWS = 6;
-const SPRITE_W = Math.max(...[...BACK, ...PALM].map((row) => row.length));
+const SPRITE_W = Math.max(...[...BACK, ...PALM, ...ROBOT_BACK, ...ROBOT_PALM].map((row) => row.length));
 const SPRITE_H = Math.max(BACK.length, PALM.length);
 
 export const HAND_W = SPRITE_W;
@@ -45,47 +72,79 @@ export const HAND_H = SPRITE_H + CUFF_ROWS;
 /** the fingertip row, where a hit lands */
 export const HAND_TIP_Y = 1;
 
+/** a stable key for caching drawn skins */
+export function skinKey(skin: HandSkin): string {
+  return skin === "Robot" ? "robot" : `t${skin.Human.tone}s${skin.Human.sleeve}`;
+}
+
 /** every pixel of the sprite: [x, y, colour] */
-export function handPixels(kind: HandKind, palette: HandPalette = DEFAULT_HAND): [number, number, string][] {
+export function handPixels(kind: HandKind, skin: HandSkin = DEFAULT_SKIN): [number, number, string][] {
   const palm = kind === "palm";
-  const rows = palm ? PALM : BACK;
-  const skin = palm ? { ...palette, ...PALM_SKIN } : palette;
-  const colours: Record<string, string> = {
-    o: palette.outline,
-    d: skin.line,
-    s: skin.shade,
-    b: skin.base,
-    l: skin.light,
-  };
-  // centred, wrists on the same row so both sprites line up
-  const width = Math.max(...rows.map((row) => row.length));
-  const dx = Math.floor((SPRITE_W - width) / 2);
-  const dy = SPRITE_H - rows.length;
   const out: [number, number, string][] = [];
-  rows.forEach((row, y) => {
-    for (let x = 0; x < row.length; x++) {
-      const colour = colours[row.charAt(x)];
-      if (colour) out.push([x + dx, y + dy, colour]);
-    }
-  });
-  // a sleeve cuff under the wrist
-  const wrist = rows.at(-1) ?? "";
-  const from = wrist.search(/[^.]/);
-  const to = wrist.search(/[^.]\.*$/);
-  if (from >= 0) {
-    for (let y = 0; y < CUFF_ROWS; y++) {
-      for (let x = from - 1; x <= to + 1; x++) {
-        const edge = x === from - 1 || x === to + 1 || y === CUFF_ROWS - 1;
-        const colour = edge
-          ? palette.outline
-          : y === 0
-            ? palette.cuffShade
-            : x === from
-              ? palette.cuffLight
-              : x === to
-                ? palette.cuffShade
-                : palette.cuff;
-        out.push([x + dx, SPRITE_H + y, colour]);
+  if (skin === "Robot") {
+    // steel hands: fingertips on the top row like human hands, and the wrist extended into a
+    // steel forearm down to the bottom of the sprite
+    const hand = palm ? ROBOT_PALM : ROBOT_BACK;
+    const forearm = hand.slice(-3, -1);
+    const rows = [...hand];
+    while (rows.length < HAND_H) rows.splice(rows.length - 1, 0, forearm[rows.length % 2] ?? "");
+    const dy = 0;
+    rows.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        const colour = ROBOT[row.charAt(x)];
+        if (colour) out.push([x, y + dy, colour]);
+      }
+    });
+  } else {
+    const tone = SKIN_TONES[skin.Human.tone] ?? SKIN_TONES[1];
+    const sleeve = SLEEVES[skin.Human.sleeve] ?? SLEEVES[0];
+    if (!tone || !sleeve) return out;
+    // the palm side is paler and pinker than the back of the hand
+    const skinOf = palm
+      ? {
+          base: mix(tone.base, "#ffd8c8", 0.3),
+          light: mix(tone.light, "#fff0e6", 0.3),
+          shade: mix(tone.shade, "#e8a890", 0.25),
+          line: tone.line,
+        }
+      : tone;
+    const colours: Record<string, string> = {
+      o: OUTLINE,
+      d: skinOf.line,
+      s: skinOf.shade,
+      b: skinOf.base,
+      l: skinOf.light,
+    };
+    const rows = palm ? PALM : BACK;
+    // centred, wrists on the same row so both sprites line up
+    const width = Math.max(...rows.map((row) => row.length));
+    const dx = Math.floor((SPRITE_W - width) / 2);
+    const dy = SPRITE_H - rows.length;
+    rows.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        const colour = colours[row.charAt(x)];
+        if (colour) out.push([x + dx, y + dy, colour]);
+      }
+    });
+    // a sleeve cuff under the wrist
+    const wrist = rows.at(-1) ?? "";
+    const from = wrist.search(/[^.]/);
+    const to = wrist.search(/[^.]\.*$/);
+    if (from >= 0) {
+      for (let y = 0; y < CUFF_ROWS; y++) {
+        for (let x = from - 1; x <= to + 1; x++) {
+          const edge = x === from - 1 || x === to + 1 || y === CUFF_ROWS - 1;
+          const colour = edge
+            ? OUTLINE
+            : y === 0
+              ? sleeve.shade
+              : x === from
+                ? sleeve.light
+                : x === to
+                  ? sleeve.shade
+                  : sleeve.cuff;
+          out.push([x + dx, SPRITE_H + y, colour]);
+        }
       }
     }
   }
@@ -94,21 +153,21 @@ export function handPixels(kind: HandKind, palette: HandPalette = DEFAULT_HAND):
 }
 
 /** crisp SVG markup for DOM use */
-export function handSvg(kind: HandKind, palette: HandPalette = DEFAULT_HAND): string {
-  const rects = handPixels(kind, palette)
+export function handSvg(kind: HandKind, skin: HandSkin = DEFAULT_SKIN): string {
+  const rects = handPixels(kind, skin)
     .map(([x, y, c]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${c}"/>`)
     .join("");
   return `<svg viewBox="0 0 ${HAND_W} ${HAND_H}" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
 }
 
 /** 1px-per-pixel canvas for textures (scale with nearest-neighbour filtering) */
-export function handCanvas(kind: HandKind, palette: HandPalette = DEFAULT_HAND): HTMLCanvasElement {
+export function handCanvas(kind: HandKind, skin: HandSkin = DEFAULT_SKIN): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = HAND_W;
   canvas.height = HAND_H;
   const ctx = canvas.getContext("2d", TEXTURE_CANVAS);
   if (ctx) {
-    for (const [x, y, c] of handPixels(kind, palette)) {
+    for (const [x, y, c] of handPixels(kind, skin)) {
       ctx.fillStyle = c;
       ctx.fillRect(x, y, 1, 1);
     }

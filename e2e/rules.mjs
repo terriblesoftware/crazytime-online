@@ -4,7 +4,6 @@ import { launch, hostWithBots, send, outDir } from "./lib.mjs";
 const out = outDir(process.argv[2] ?? "rules");
 const { browser, page, problems } = await launch();
 await hostWithBots(page, "http://localhost:5173/", ["Casual", "Casual", "Casual"]);
-await page.getByRole("button", { name: "START GAME" }).click();
 await page.waitForTimeout(800);
 await send(page, "AddNewRule");
 await page.waitForTimeout(200);

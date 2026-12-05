@@ -197,6 +197,7 @@ export const en = {
     UnknownRule: "That rule is gone already.",
     CannotKickSelf: "You cannot kick yourself.",
     DevBotsDisabled: "Bots are off on this server (start it with CRAZYTIME_DEV_BOTS=1).",
+    LayingTooFast: "One card at a time: wait a moment before laying again.",
   },
 } as const;
 

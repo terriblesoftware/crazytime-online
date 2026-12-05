@@ -34,6 +34,10 @@ pub struct RoundState {
     /// wrong beliefs about who moves next and how, after the latest move. Only bots read this.
     pub misbeliefs: Vec<Misbelief>,
 
+    /// cards each player laid out of turn this round; a loser always picks up at least this many
+    /// (so dumping cards by spamming wrong moves does not pay)
+    pub out_of_turn_cards: HashMap<PlayerId, usize>,
+
     // for when a round is finished
     pub round_termination: Option<RoundTerminationType>,
 }
@@ -47,6 +51,7 @@ impl RoundState {
             active_effects: Vec::new(),
             tempting_hits: Vec::new(),
             misbeliefs: Vec::new(),
+            out_of_turn_cards: HashMap::new(),
             action_chain: ActionChain::Moves {
                 previous_moves: Vec::new(),
                 turn_manager: TurnManager {
@@ -322,7 +327,7 @@ impl RoundTerminationType {
     }
 }
 
-#[derive(Debug, Clone, Serialize, TS)]
+#[derive(Debug, Clone, Serialize, TS, PartialEq, Eq)]
 #[ts(export)]
 pub enum ErrorReason {
     MoveOutOfTurn,
@@ -367,6 +372,14 @@ macro_rules! bail_error {
 }
 
 impl ActionChain {
+    /// the most recent error in this chain, if an error is waiting to be reported
+    pub fn latest_error(&self) -> Option<&ActionError> {
+        match self {
+            ActionChain::ReportError { errors, .. } => errors.last(),
+            _ => None,
+        }
+    }
+
     // returns Some if the round terminates, with the list of people who made errors
     pub fn process_action(
         &mut self,
@@ -572,7 +585,7 @@ impl RoundState {
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct RoundInfo {
-    starting_player: PlayerId,
+    pub starting_player: PlayerId,
     player_actions: Vec<PlayerAction>,
     revealed_card_stacks: HashMap<PlayerId, Vec<Card>>,
 }

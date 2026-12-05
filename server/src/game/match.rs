@@ -139,12 +139,25 @@ impl MatchState {
             MaxCardsPickedUpWhenLosing::Finite(n) => n,
             MaxCardsPickedUpWhenLosing::Unlimited => usize::MAX,
         };
+        // a loser always takes back at least the cards they laid out of turn (anti-dump)
+        let limits: Vec<usize> = losers
+            .iter()
+            .map(|loser| cap.max(round.out_of_turn_cards.get(loser).copied().unwrap_or(0)))
+            .collect();
         let mut picked: Vec<Vec<Card>> = vec![Vec::new(); losers.len()];
         let mut leftovers = Vec::new();
-        for (i, card) in revealed.into_iter().enumerate() {
-            match picked.get_mut(i % losers.len().max(1)) {
-                Some(share) if share.len() < cap && !losers.is_empty() => share.push(card),
-                _ => leftovers.push(card),
+        let mut next = 0;
+        for card in revealed {
+            // round-robin over the losers that still have room
+            let open = (0..losers.len())
+                .map(|k| (next + k) % losers.len())
+                .find(|&i| picked[i].len() < limits[i]);
+            match open {
+                Some(i) => {
+                    picked[i].push(card);
+                    next = i + 1;
+                }
+                None => leftovers.push(card),
             }
         }
         for (loser, cards) in losers.iter().zip(picked) {
@@ -369,6 +382,56 @@ mod tests {
         assert_eq!(state.players.hand_len(&losers[1]), 9);
         assert_eq!(state.total_cards(), TOTAL_CARDS);
         assert!(losers.contains(&state.next_starter.unwrap()));
+    }
+
+    /// player 0 dumps `dumped` cards out of turn; players 1 and 2 reveal one card each
+    fn dump(state: &mut MatchState, dumped: usize) {
+        let mut round = RoundState::new(PlayerId::from(0));
+        for (player, n) in [(0, dumped), (1, 1), (2, 1)] {
+            let player = PlayerId::from(player);
+            let cards = state.players.take_cards(&player, n);
+            round.revealed_card_stacks.insert(player, cards);
+        }
+        round.out_of_turn_cards.insert(PlayerId::from(0), dumped);
+        state.current_round = Some(round);
+    }
+
+    #[test]
+    fn dumping_cards_out_of_turn_does_not_pay() {
+        let mut rng = StdRng::seed_from_u64(5);
+        let mut state = MatchState::new(ids(3), Some(10), &mut rng).unwrap();
+        dump(&mut state, 9);
+        state.end_round(
+            RoundTerminationType::Timeout(vec![PlayerId::from(0)]),
+            &LobbyBroadcaster::new(),
+            &settings(MaxCardsPickedUpWhenLosing::Finite(5)),
+            &mut rng,
+        );
+        // 1 card left in hand + 9 picked up (not just 5): the dump is undone
+        assert_eq!(state.players.hand_len(&PlayerId::from(0)), 10);
+        assert_eq!(state.total_cards(), TOTAL_CARDS);
+    }
+
+    #[test]
+    fn a_few_cards_out_of_turn_keep_the_normal_cap() {
+        let mut rng = StdRng::seed_from_u64(6);
+        let mut state = MatchState::new(ids(3), Some(10), &mut rng).unwrap();
+        dump(&mut state, 6);
+        state
+            .current_round
+            .as_mut()
+            .unwrap()
+            .out_of_turn_cards
+            .insert(PlayerId::from(0), 2);
+        state.end_round(
+            RoundTerminationType::Timeout(vec![PlayerId::from(0)]),
+            &LobbyBroadcaster::new(),
+            &settings(MaxCardsPickedUpWhenLosing::Finite(5)),
+            &mut rng,
+        );
+        // max(5, 2) = 5 picked up of the 8 revealed
+        assert_eq!(state.players.hand_len(&PlayerId::from(0)), 4 + 5);
+        assert_eq!(state.total_cards(), TOTAL_CARDS);
     }
 
     #[test]

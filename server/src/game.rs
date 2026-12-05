@@ -12,9 +12,9 @@ use crate::{
     game::{
         r#match::{MatchInfo, MatchState, MatchTerminationType, NotEnoughCards, RoundOutcome},
         round::{
-            ActionChain, ActionChainMoves, Count, Expectation, HitType, InputPlayerAction,
-            InputPlayerMove, Misbelief, MisbeliefKind, PlayerAction, PlayerActionType, PlayerMove,
-            RoundState, RoundTerminationType,
+            ActionChain, ActionChainMoves, Count, ErrorReason, Expectation, HitType,
+            InputPlayerAction, InputPlayerMove, Misbelief, MisbeliefKind, PlayerAction,
+            PlayerActionType, PlayerMove, RoundState, RoundTerminationType,
         },
     },
     lobby::{Ctx, PlayerId},
@@ -221,9 +221,14 @@ impl LobbySettings {
     }
 }
 
+/// a player may lay at most one card per this interval (stops spam and accidental double lays)
+pub const MIN_LAY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
+
 #[derive(Debug)]
 pub struct GameState {
     pub settings: ActiveGameSettings,
+    /// when each player last laid a card (across rounds), for `MIN_LAY_INTERVAL`
+    pub last_lay: HashMap<PlayerId, DateTime<Utc>>,
     pub current_match: Option<MatchState>,
     pub last_match_winner: Option<PlayerId>,
     pub matches_played: usize,
@@ -238,6 +243,7 @@ impl GameState {
     pub fn new(settings: &LobbySettings, rng: &mut impl Rng) -> Self {
         Self {
             settings: ActiveGameSettings::from(settings),
+            last_lay: HashMap::new(),
             current_match: None,
             last_match_winner: None,
             matches_played: 0,
@@ -466,6 +472,17 @@ impl GameState {
     }
 
     pub fn handle_action(&mut self, ctx: &mut Ctx, player_id: PlayerId, action: InputPlayerAction) {
+        let lays_card = matches!(
+            action,
+            InputPlayerAction::Move(InputPlayerMove::CountAndLayCard(_) | InputPlayerMove::LayCard)
+        );
+        if lays_card && self.lay_cooldown(&player_id, ctx.now) > std::time::Duration::ZERO {
+            ctx.out.send_to_player(
+                &player_id,
+                ServerMessage::Error(ErrorMessage::LayingTooFast),
+            );
+            return;
+        }
         let Some(current_match) = self.current_match.as_mut() else {
             ctx.out
                 .send_to_player(&player_id, ServerMessage::Error(ErrorMessage::NotInMatch));
@@ -498,6 +515,7 @@ impl GameState {
                         .entry(player_id)
                         .or_default()
                         .push(card);
+                    self.last_lay.insert(player_id, time);
                     Some(card)
                 } else {
                     None
@@ -528,13 +546,30 @@ impl GameState {
             .broadcast(ServerMessage::ActionPerformed(player_action));
 
         // server-side judging of the action
-        if let Some(round_termination) = current_round.action_chain.process_action(
+        let round_termination = current_round.action_chain.process_action(
             player_id,
             action,
             &self.settings,
             &current_match.players,
             time,
-        ) {
+        );
+        // cards laid out of turn always come back to whoever laid them if they lose (anti-dump)
+        if lays_card
+            && current_round
+                .action_chain
+                .latest_error()
+                .is_some_and(|error| {
+                    error.player == player_id
+                        && error.reason == ErrorReason::MoveOutOfTurn
+                        && error.occured == time
+                })
+        {
+            *current_round
+                .out_of_turn_cards
+                .entry(player_id)
+                .or_default() += 1;
+        }
+        if let Some(round_termination) = round_termination {
             self.finish_round(ctx, round_termination);
             return;
         }
@@ -757,6 +792,14 @@ impl GameState {
                     .filter(|action| matches!(action.r#type, PlayerActionType::Move(_)))
                     .count()
             })
+    }
+
+    /// how long `player` still has to wait before laying another card (zero when allowed)
+    pub fn lay_cooldown(&self, player: &PlayerId, now: DateTime<Utc>) -> std::time::Duration {
+        self.last_lay
+            .get(player)
+            .and_then(|last| (*last + MIN_LAY_INTERVAL - now).to_std().ok())
+            .unwrap_or_default()
     }
 
     /// who made the latest action this round

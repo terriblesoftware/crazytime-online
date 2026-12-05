@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { session } from "$app/session.svelte";
   import { mountTable, type TableHandle } from "$app/table";
   import { isHost, mySeat, playerName, type LobbyModel } from "$model/model";
@@ -7,6 +8,7 @@
   import { commandForKey } from "$input/keymap";
   import type { HitType } from "$protocol/generated/HitType";
   import type { RuleInfo } from "$protocol/generated/RuleInfo";
+  import { tag } from "$protocol/tagged";
   import { t } from "$i18n/en";
   import Clock from "$ui/Clock.svelte";
   import ErrorButton from "$ui/ErrorButton.svelte";
@@ -20,6 +22,15 @@
   let stage: HTMLElement | undefined = $state();
   let errorButton: HTMLElement | undefined = $state();
   let slams = $state(0);
+  // plain on purpose: only remembers which server error was already handled
+  let errorSeen = untrack(() => session.model.lastError?.seq ?? 0);
+  // a lay the server refused for being too fast shakes the clock like a refused input
+  $effect(() => {
+    const last = session.model.lastError;
+    if (!last || last.seq === errorSeen) return;
+    errorSeen = last.seq;
+    if (tag(last.error).type === "LayingTooFast") shake++;
+  });
   let table: TableHandle | null = $state.raw(null);
 
   let clock: ClockState = $state(CLOCK_OFF);

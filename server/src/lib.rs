@@ -148,6 +148,8 @@ pub enum ErrorMessage {
     CannotKickSelf,
     /// adding bots requires the server to run with CRAZYTIME_DEV_BOTS=1
     DevBotsDisabled,
+    /// a card was laid less than `game::MIN_LAY_INTERVAL` after the player's previous one
+    LayingTooFast,
 }
 
 /// a message sent from a client to the server

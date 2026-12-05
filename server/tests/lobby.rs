@@ -389,3 +389,76 @@ fn autopilot_plays_a_seat_on_dev_servers() {
     let host = sim.id("host");
     assert!(sim.log("host").iter().any(|m| matches!(m, ServerMessage::ActionPerformed(a) if serde_json::to_value(a).unwrap()["player_id"] == serde_json::json!(host))));
 }
+
+fn starter(sim: &Sim) -> crazytime_server::lobby::PlayerId {
+    sim.log("host")
+        .iter()
+        .rev()
+        .find_map(|m| match m {
+            ServerMessage::RoundStarted(info) => Some(info.starting_player),
+            _ => None,
+        })
+        .expect("a round started")
+}
+
+fn laid(log: &[ServerMessage]) -> usize {
+    log.iter()
+        .filter(|m| matches!(m, ServerMessage::ActionPerformed(_)))
+        .count()
+}
+
+#[test]
+fn laying_is_limited_to_one_card_per_second() {
+    use crazytime_server::game::round::InputPlayerMove;
+    let mut sim = three_players();
+    start_round(&mut sim);
+    sim.act("bea", InputPlayerAction::Move(InputPlayerMove::LayCard));
+    sim.act("bea", InputPlayerAction::Move(InputPlayerMove::LayCard));
+    assert_eq!(
+        laid(sim.log("host")),
+        1,
+        "the second lay within a second is refused"
+    );
+    assert!(has(sim.log("bea"), |m| matches!(
+        m,
+        ServerMessage::Error(ErrorMessage::LayingTooFast)
+    )));
+    sim.now += chrono::Duration::milliseconds(1000);
+    sim.act("bea", InputPlayerAction::Move(InputPlayerMove::LayCard));
+    assert_eq!(laid(sim.log("host")), 2, "a second later it is fine");
+}
+
+#[test]
+fn dumping_cards_out_of_turn_gets_them_all_back() {
+    use crazytime_server::game::round::InputPlayerMove;
+    let mut sim = three_players();
+    start_round(&mut sim);
+    let first = starter(&sim);
+    let (dumper, reporter) = if sim.id("bea") == first {
+        ("cid", "host")
+    } else {
+        (
+            "bea",
+            if sim.id("cid") == first {
+                "host"
+            } else {
+                "cid"
+            },
+        )
+    };
+    for _ in 0..8 {
+        sim.act(dumper, InputPlayerAction::Move(InputPlayerMove::LayCard));
+        sim.now += chrono::Duration::milliseconds(1100);
+    }
+    sim.act(reporter, InputPlayerAction::ReportError);
+    let id = sim.id(dumper);
+    let picked = sim.log("host").iter().find_map(|m| match m {
+        ServerMessage::PlayerPickedUpRevealedCards { player_id, n_cards } if *player_id == id => {
+            Some(*n_cards)
+        }
+        _ => None,
+    });
+    // the pickup cap is 5, but all 8 dumped cards come back
+    assert_eq!(picked, Some(8));
+    sim.check_invariants();
+}

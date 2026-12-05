@@ -217,39 +217,64 @@ export function paintErrorButton(ctx: CanvasRenderingContext2D, pressed: boolean
   ctx.putImageData(image, 0, 0);
 }
 
-/** the hinged safety cover: clear acrylic with bright edges, glare streaks and a hinge bar */
+/**
+ * The hinged safety cover: a clear acrylic case seen from the same angle as the button. Its lid
+ * (the top face) is raised by the case's height, the front pane shows as a more reflective strip
+ * down to the plate, the near corner edges catch the light and the far ones show faintly through
+ * the plastic. The hinge runs along the back edge of the lid.
+ */
 export function paintGlass(ctx: CanvasRenderingContext2D): void {
   const S = BUTTON_PX;
   ctx.clearRect(0, 0, S, S);
-  const px = (x: number, y: number, c: string) => {
+  const fill = (x: number, y: number, w: number, h: number, c: string) => {
     ctx.fillStyle = c;
-    ctx.fillRect(x, y, 1, 1);
+    ctx.fillRect(x, y, w, h);
   };
-  ctx.fillStyle = "rgba(200, 225, 255, 0.10)";
-  ctx.fillRect(2, 3, S - 4, S - 5);
-  // bright acrylic edges (light top/left, dimmer bottom/right)
-  for (let i = 2; i < S - 2; i++) {
-    px(i, 3, "rgba(240, 248, 255, 0.85)");
-    px(i, S - 3, "rgba(180, 200, 230, 0.55)");
+  const L = 3; // left
+  const R = S - 4; // right
+  const LID_TOP = 2; // back edge of the lid
+  const LID_FRONT = 40; // front edge of the lid
+  const BASE = S - 3; // where the front pane meets the plate
+
+  // the case's shadow on the plate, to the lower right (light comes from the top left)
+  fill(R + 1, LID_TOP + 3, 2, BASE - LID_TOP - 2, "rgba(8, 6, 12, 0.32)");
+  fill(L + 3, BASE + 1, R - L - 1, 1, "rgba(8, 6, 12, 0.32)");
+  // faint far (back) edges, seen through the case
+  fill(L, LID_TOP, 1, 10, "rgba(210, 228, 255, 0.28)");
+  fill(R, LID_TOP, 1, 10, "rgba(210, 228, 255, 0.28)");
+  // the front pane: steeper to the eye, so more reflective
+  fill(L, LID_FRONT, R - L + 1, BASE - LID_FRONT, "rgba(190, 215, 250, 0.24)");
+  // the lid
+  fill(L, LID_TOP, R - L + 1, LID_FRONT - LID_TOP, "rgba(205, 228, 255, 0.12)");
+  // lid outline: bright front edge (the near corner), lighter back and sides
+  fill(L, LID_TOP, R - L + 1, 1, "rgba(235, 245, 255, 0.7)");
+  fill(L, LID_TOP, 1, LID_FRONT - LID_TOP, "rgba(235, 245, 255, 0.75)");
+  fill(R, LID_TOP, 1, LID_FRONT - LID_TOP, "rgba(200, 220, 250, 0.55)");
+  fill(L, LID_FRONT - 1, R - L + 1, 2, "rgba(255, 255, 255, 0.92)");
+  // a thin inner bevel just inside the lid edges
+  fill(L + 2, LID_TOP + 2, R - L - 3, 1, "rgba(255, 255, 255, 0.22)");
+  fill(L + 2, LID_TOP + 2, 1, LID_FRONT - LID_TOP - 5, "rgba(255, 255, 255, 0.18)");
+  // the near vertical edges of the case, down to the plate
+  fill(L, LID_FRONT + 1, 1, BASE - LID_FRONT - 1, "rgba(235, 245, 255, 0.8)");
+  fill(R, LID_FRONT + 1, 1, BASE - LID_FRONT - 1, "rgba(200, 220, 250, 0.6)");
+  // where the pane stands on the plate: a light edge and a dark contact line
+  fill(L, BASE - 1, R - L + 1, 1, "rgba(170, 190, 225, 0.7)");
+  fill(L, BASE, R - L + 1, 1, "rgba(8, 6, 12, 0.55)");
+  // glare: two diagonal streaks across the lid, one across the front pane
+  for (let k = 0; k < 22; k++) {
+    fill(7 + k, 26 - k, 1, 1, "rgba(255, 255, 255, 0.5)");
+    fill(8 + k, 26 - k, 1, 1, "rgba(255, 255, 255, 0.26)");
   }
-  for (let i = 3; i < S - 2; i++) {
-    px(2, i, "rgba(240, 248, 255, 0.75)");
-    px(S - 3, i, "rgba(180, 200, 230, 0.5)");
-  }
-  // an inner bevel line
-  for (let i = 4; i < S - 4; i++) px(i, 5, "rgba(255, 255, 255, 0.3)");
-  // glare: two diagonal streaks across the top left
-  for (let k = 0; k < 18; k++) {
-    px(6 + k, 22 - k, "rgba(255, 255, 255, 0.5)");
-    px(7 + k, 22 - k, "rgba(255, 255, 255, 0.28)");
-    if (k < 10) px(6 + k, 30 - k, "rgba(255, 255, 255, 0.3)");
-  }
-  // the hinge bar along the top
+  for (let k = 0; k < 12; k++) fill(12 + k, 34 - k, 1, 1, "rgba(255, 255, 255, 0.3)");
+  for (let k = 0; k < 6; k++) fill(R - 12 + k, BASE - 2 - k, 1, 1, "rgba(255, 255, 255, 0.42)");
+  // the hinge along the back edge of the lid
   for (let x = 14; x < S - 14; x++) {
-    px(x, 1, "#0c0a0e");
-    px(x, 2, x % 4 === 0 ? "#5c5c6c" : "#c8c8d4");
-    px(x, 3, "#6a6a7a");
+    fill(x, 0, 1, 1, "#0c0a0e");
+    fill(x, 1, 1, 1, x % 4 === 0 ? "#5c5c6c" : "#d4d4de");
+    fill(x, 2, 1, 1, "#6a6a7a");
   }
+  fill(13, 0, 1, 3, "#0c0a0e");
+  fill(S - 14, 0, 1, 3, "#0c0a0e");
 }
 
 /** a canvas of the button's size for the component to paint into */

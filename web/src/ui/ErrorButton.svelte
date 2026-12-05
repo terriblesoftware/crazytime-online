@@ -86,12 +86,12 @@
     height: 100%;
     image-rendering: pixelated;
   }
-  /* the hinged acrylic cover tips back as you reach for it, and fades as it turns edge-on */
+  /* the acrylic case: its lid swings up and back on the hinge at its back edge */
   .glass {
     position: absolute;
     inset: 0;
     pointer-events: none;
-    transform-origin: 50% 4%;
+    transform-origin: 50% 2%;
     transition:
       transform 220ms steps(5),
       opacity 180ms steps(4);
@@ -99,7 +99,7 @@
   .unit:hover:not(.disabled) .glass,
   .unit:focus-within:not(.disabled) .glass,
   .slamming .glass {
-    transform: rotateX(64deg);
+    transform: rotateX(70deg) translateY(-6%);
     opacity: 0;
   }
   .disabled .hit {

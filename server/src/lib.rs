@@ -9,6 +9,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    bots::BotDifficulty,
     game::{
         ActiveGameSettings, GameInfo, LobbySettings,
         r#match::{MatchInfo, MatchTerminationType},
@@ -172,7 +173,7 @@ pub enum ClientMessage {
     /// host: end the current match without a winner
     CancelMatch,
     /// host, dev servers only: add a computer player
-    AddBot,
+    AddBot(BotDifficulty),
     // game
     AddNewRule,
     RemoveRule(usize),

@@ -820,6 +820,8 @@ pub enum Expectation {
     Move {
         players: Vec<PlayerId>,
         moves: Vec<ValidInputPlayerMoveType>,
+        /// what plain counting (ignoring any special rule) would say
+        natural: ValidInputPlayerMoveType,
     },
     /// every player in `players` (sorted) still has to hit with `hit_type`
     Hit {
@@ -844,16 +846,21 @@ impl ActionChain {
                     .into_iter()
                     .collect();
                 players.sort();
+                let natural = ValidInputPlayerMoveType::CountAndLayCard(ValidCount::Time(
+                    move_manager.get_next_expected_time(
+                        previous_moves.iter().rev().map(|prev| &prev.r#type),
+                    ),
+                ));
                 let mut moves: Vec<ValidInputPlayerMoveType> = match &move_manager.next_move {
                     Some(allowed) => allowed.iter().copied().collect(),
-                    None => vec![ValidInputPlayerMoveType::CountAndLayCard(ValidCount::Time(
-                        move_manager.get_next_expected_time(
-                            previous_moves.iter().rev().map(|prev| &prev.r#type),
-                        ),
-                    ))],
+                    None => vec![natural],
                 };
                 moves.sort();
-                Expectation::Move { players, moves }
+                Expectation::Move {
+                    players,
+                    moves,
+                    natural,
+                }
             }
             ActionChain::Hit { players, hit_type } => {
                 let mut players: Vec<PlayerId> = players.iter().copied().collect();

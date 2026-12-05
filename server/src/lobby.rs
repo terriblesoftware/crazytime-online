@@ -6,7 +6,7 @@
 
 use crate::{
     ErrorMessage, ServerMessage, SessionId,
-    bots::{self, BotPolicy},
+    bots::{self, BotDifficulty, BotPlan, BotPolicy, BotView},
     game::{GameInfo, GameMessage, GameState, LobbySettings},
     timers::{TimerCommand, TimerKey, Timers},
 };
@@ -79,7 +79,7 @@ pub enum HostMessage {
     SetSettings(LobbySettings),
     SetAutoStartPaused(bool),
     CancelMatch,
-    AddBot,
+    AddBot(BotDifficulty),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +109,8 @@ pub struct Lobby {
     dev_bots: bool,
     /// sessions that stopped belonging to this lobby; the coordinator stops routing them here
     released_sessions: Vec<SessionId>,
+    /// what each autopilot player intends to do when its think-timer fires
+    bot_plans: HashMap<PlayerId, BotPlan>,
 }
 
 impl Lobby {
@@ -126,6 +128,7 @@ impl Lobby {
                 .map_or_else(rand::make_rng::<StdRng>, StdRng::seed_from_u64),
             dev_bots: config.dev_bots,
             released_sessions: Vec::new(),
+            bot_plans: HashMap::new(),
         }
     }
 
@@ -271,6 +274,7 @@ impl Lobby {
         self.broadcaster.remove_player_tx(&player_id);
         self.timers.cancel(TimerKey::Disconnect(entry.session));
         self.timers.cancel(TimerKey::Bot(player_id));
+        self.bot_plans.remove(&player_id);
         self.released_sessions.push(entry.session);
 
         let Some(new_host) = self.players.oldest_human() else {
@@ -417,7 +421,7 @@ impl Lobby {
                     .ok_or(ErrorMessage::NotInGame)?
                     .cancel_match(&mut ctx)?;
             }
-            HostMessage::AddBot => {
+            HostMessage::AddBot(difficulty) => {
                 if !self.dev_bots {
                     return Err(ErrorMessage::DevBotsDisabled);
                 }
@@ -425,7 +429,7 @@ impl Lobby {
                     return Err(ErrorMessage::LobbyFull);
                 }
                 let session = SessionId::from_bytes(self.rng.random());
-                let bot = self.players.add(session, Some(BotPolicy::DEV));
+                let bot = self.players.add(session, Some(difficulty));
                 self.broadcaster
                     .broadcast(ServerMessage::PlayerJoined(self.players.info(&bot)));
             }
@@ -455,61 +459,61 @@ impl Lobby {
         }
     }
 
-    /// the one autopilot player that reports errors (lowest id among seated autopilots)
-    fn designated_reporter(&self) -> Option<PlayerId> {
-        let current_match = self.game.as_ref()?.current_match.as_ref()?;
-        self.players
-            .autopilots()
-            .map(|(id, _)| id)
-            .find(|id| current_match.players.contains(id))
-    }
-
-    /// schedules a think-timer for every autopilot player the current expectation concerns
+    /// schedules a think-timer for every autopilot player that wants to act on the current table
     fn drive_bots(&mut self) {
-        let Some(expectation) = self.game.as_ref().and_then(GameState::expectation) else {
-            return;
-        };
-        let reporter = self.designated_reporter();
-        let autopilots: Vec<(PlayerId, BotPolicy)> = self.players.autopilots().collect();
-        for (bot, policy) in autopilots {
-            if self.timers.is_active(TimerKey::Bot(bot)) {
-                continue;
-            }
-            if let Some(delay) = bots::reaction_delay(
-                bot,
-                &expectation,
-                reporter == Some(bot),
-                &policy,
-                &mut self.rng,
-            ) {
-                self.timers.set(TimerKey::Bot(bot), delay);
-            }
-        }
-    }
-
-    fn bot_act(&mut self, now: DateTime<Utc>, bot: PlayerId) {
-        let Some(policy) = self.players.autopilot(&bot) else {
-            return;
-        };
-        let reporter = self.designated_reporter();
         let Some(game) = self.game.as_ref() else {
             return;
         };
         let Some(expectation) = game.expectation() else {
             return;
         };
-        let hand_is_empty = game
-            .current_match
-            .as_ref()
-            .is_some_and(|current_match| current_match.players.hand_len(&bot) == 0);
-        let Some(action) = bots::decide(
+        let active_rules = game.rule_manager.active_rules_info().len();
+        let Some(current_match) = game.current_match.as_ref() else {
+            return;
+        };
+        let autopilots: Vec<(PlayerId, BotPolicy)> = self
+            .players
+            .autopilots()
+            .filter(|(id, _)| current_match.players.contains(id))
+            .collect();
+        for (bot, policy) in autopilots {
+            if self.timers.is_active(TimerKey::Bot(bot)) {
+                continue;
+            }
+            let view = BotView {
+                bot,
+                expectation: &expectation,
+                hand_is_empty: current_match.players.hand_len(&bot) == 0,
+                active_rules,
+            };
+            if let Some((delay, plan)) = bots::plan(&view, &policy, &mut self.rng) {
+                self.bot_plans.insert(bot, plan);
+                self.timers.set(TimerKey::Bot(bot), delay);
+            }
+        }
+    }
+
+    fn bot_act(&mut self, now: DateTime<Utc>, bot: PlayerId) {
+        let (Some(policy), Some(plan)) =
+            (self.players.autopilot(&bot), self.bot_plans.remove(&bot))
+        else {
+            return;
+        };
+        let Some(game) = self.game.as_ref() else {
+            return;
+        };
+        let (Some(expectation), Some(current_match)) =
+            (game.expectation(), game.current_match.as_ref())
+        else {
+            return;
+        };
+        let view = BotView {
             bot,
-            &expectation,
-            hand_is_empty,
-            reporter == Some(bot),
-            &policy,
-            &mut self.rng,
-        ) else {
+            expectation: &expectation,
+            hand_is_empty: current_match.players.hand_len(&bot) == 0,
+            active_rules: game.rule_manager.active_rules_info().len(),
+        };
+        let Some(action) = bots::act(&view, &plan, &policy, &mut self.rng) else {
             return;
         };
         let (mut ctx, game, _) = self.ctx(now);
@@ -603,7 +607,8 @@ pub struct LobbyPlayerInfo {
     id: PlayerId,
     name: String,
     online: bool,
-    bot: bool,
+    /// set for computer players
+    bot: Option<BotDifficulty>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -687,7 +692,7 @@ struct LobbyPlayer {
     session: SessionId,
     name: String,
     online: bool,
-    bot: bool,
+    bot: Option<BotDifficulty>,
     /// set for bots, and for humans whose seat the server plays (dev/testing)
     autopilot: Option<BotPolicy>,
 }
@@ -725,7 +730,7 @@ impl LobbyPlayers {
     }
 
     /// adds a human (`bot == None`) or a bot; humans start online, they are connecting right now
-    fn add(&mut self, session: SessionId, bot: Option<BotPolicy>) -> PlayerId {
+    fn add(&mut self, session: SessionId, bot: Option<BotDifficulty>) -> PlayerId {
         let id = PlayerId(self.next_id);
         self.next_id += 1;
         let name = self.default_name(id);
@@ -735,8 +740,8 @@ impl LobbyPlayers {
                 session,
                 name,
                 online: true,
-                bot: bot.is_some(),
-                autopilot: bot,
+                bot,
+                autopilot: bot.map(BotPolicy::for_difficulty),
             },
         );
         self.sessions.insert(session, id);
@@ -789,7 +794,9 @@ impl LobbyPlayers {
     }
 
     fn is_human(&self, id: &PlayerId) -> bool {
-        self.players.get(id).is_some_and(|entry| !entry.bot)
+        self.players
+            .get(id)
+            .is_some_and(|entry| entry.bot.is_none())
     }
 
     fn is_online(&self, id: &PlayerId) -> bool {
@@ -800,7 +807,7 @@ impl LobbyPlayers {
     fn oldest_human(&self) -> Option<PlayerId> {
         self.players
             .iter()
-            .find(|(_, entry)| !entry.bot)
+            .find(|(_, entry)| entry.bot.is_none())
             .map(|(id, _)| *id)
     }
 
@@ -825,7 +832,7 @@ impl LobbyPlayers {
             id: *id,
             name: entry.map(|entry| entry.name.clone()).unwrap_or_default(),
             online: entry.is_some_and(|entry| entry.online),
-            bot: entry.is_some_and(|entry| entry.bot),
+            bot: entry.and_then(|entry| entry.bot),
         }
     }
 

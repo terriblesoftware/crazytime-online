@@ -2,7 +2,7 @@ mod sim;
 
 use crazytime_server::{
     ErrorMessage, ServerMessage,
-    bots::BotPolicy,
+    bots::{BotDifficulty, BotPolicy},
     game::{
         LobbySettings,
         r#match::MatchTerminationType,
@@ -99,7 +99,7 @@ fn longest_staying_player_becomes_host() {
 #[test]
 fn last_human_leaving_closes_the_lobby() {
     let mut sim = Sim::new(2);
-    sim.host(HostMessage::AddBot);
+    sim.host(HostMessage::AddBot(BotDifficulty::Casual));
     sim.send("host", LobbyMessage::LeaveLobby);
     assert_eq!(sim.status, LobbyStatus::Closed);
     assert!(has(sim.log("host"), |m| matches!(
@@ -302,13 +302,14 @@ fn reconnect_gets_a_fresh_snapshot() {
 
 /// Bots (and an autopilot host) play matches back to back with automatic starts. Every event checks
 /// card conservation; the run must finish every match without stalling.
-fn soak(seed: u64, matches: usize, players: usize, all_rules: bool) {
+fn soak(seed: u64, matches: usize, players: usize, all_rules: bool, difficulty: BotDifficulty) {
     let mut sim = Sim::new(seed);
     for _ in 1..players {
-        sim.host(HostMessage::AddBot);
+        sim.host(HostMessage::AddBot(difficulty));
     }
     let host = sim.id("host");
-    sim.lobby.set_autopilot(host, Some(BotPolicy::DEV));
+    sim.lobby
+        .set_autopilot(host, Some(BotPolicy::for_difficulty(difficulty)));
     sim.host(HostMessage::SetSettings(LobbySettings {
         auto_start_round: Some(Duration::from_secs(1)),
         auto_start_match: Some(Duration::from_secs(2)),
@@ -344,20 +345,26 @@ fn soak(seed: u64, matches: usize, players: usize, all_rules: bool) {
 
 #[test]
 fn soak_100_matches_with_bots() {
+    let levels = [
+        BotDifficulty::Rookie,
+        BotDifficulty::Casual,
+        BotDifficulty::Sharp,
+        BotDifficulty::Ace,
+    ];
     for seed in 0..5 {
-        soak(seed, 20, 6, false);
+        soak(seed, 20, 6, false, levels[seed as usize % levels.len()]);
     }
 }
 
 #[test]
 fn soak_with_every_rule_active() {
     for seed in 10..13 {
-        soak(seed, 5, 5, true);
+        soak(seed, 5, 5, true, BotDifficulty::Sharp);
     }
 }
 
 #[test]
 fn soak_small_and_large_tables() {
-    soak(20, 5, 3, false);
-    soak(21, 5, 9, false);
+    soak(20, 5, 3, false, BotDifficulty::Rookie);
+    soak(21, 5, 9, false, BotDifficulty::Ace);
 }

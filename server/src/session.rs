@@ -184,7 +184,7 @@ fn route(message: ClientMessage) -> Route {
         ClientMessage::SetSettings(settings) => host(HostMessage::SetSettings(settings)),
         ClientMessage::SetAutoStartPaused(paused) => host(HostMessage::SetAutoStartPaused(paused)),
         ClientMessage::CancelMatch => host(HostMessage::CancelMatch),
-        ClientMessage::AddBot => host(HostMessage::AddBot),
+        ClientMessage::AddBot(difficulty) => host(HostMessage::AddBot(difficulty)),
         ClientMessage::AddNewRule => host(HostMessage::AddNewRule),
         ClientMessage::RemoveRule(id) => host(HostMessage::RemoveRule(id)),
     }

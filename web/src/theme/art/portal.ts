@@ -7,8 +7,9 @@
  * The hands tick backwards, one step per tick, with a small bob. As the action timer runs out
  * (`urgency` 0..1) the clock goes through the concept's states:
  *   0 normal → 0.25 soften (the outline wobbles) → 0.5 melt (the lower half drips) →
- *   0.75 distort (the face twists) → 0.9 spin start → 1 full spin (a vortex)
- * while the hands tick faster and faster and finally spin freely.
+ *   0.75 distort (the face twists) → 0.9 spin start → 1 full spin
+ * while the hands tick faster and faster and finally spin freely. Even at the end it stays the
+ * same clock: twisted, turning and still dripping, never replaced by an abstract swirl.
  * Painted per frame into a small pixel buffer; the scene scales it up with nearest filtering.
  */
 export const PORTAL_W = 96;
@@ -25,7 +26,7 @@ const RING_IN = 30;
 export interface PortalState {
   /** minute-hand angle in degrees (negative = backwards) */
   readonly angle: number;
-  /** spin phase for the final vortex */
+  /** radians the whole clock has turned in the final spin (0 while calm) */
   readonly swirl: number;
   /** 0 calm .. 1 out of time */
   readonly urgency: number;
@@ -241,8 +242,8 @@ function paintClock(minute: number, hour: number, time: number): Uint8ClampedArr
 export function paintPortal(ctx: CanvasRenderingContext2D, s: PortalState): void {
   const u = Math.max(0, Math.min(1, s.urgency));
   const soften = smooth(0.12, 0.4, u);
-  // the melt peaks, then the final spin pulls everything back into a round vortex
-  const melt = smooth(0.35, 0.8, u) * (1 - 0.85 * smooth(0.88, 1, u));
+  // the melt keeps dripping right to the end
+  const melt = smooth(0.35, 0.8, u);
   const distort = smooth(0.62, 0.95, u);
   const spin = smooth(0.85, 1, u);
 
@@ -326,7 +327,10 @@ export function paintPortal(ctx: CanvasRenderingContext2D, s: PortalState): void
         soften * 0.07 * Math.sin(theta * 3 + s.time * 2.2) +
         soften * 0.04 * Math.sin(theta * 5 - s.time * 1.3);
       const inward = Math.max(0, 1 - r / (RING_OUT + 2));
-      theta += distort * 2.8 * inward ** 2 + spin * s.swirl * inward ** 0.6;
+      // a twist that is stronger towards the middle (it wobbles as it spins), and the whole clock
+      // turning; bounded, so numerals, ring and hands stay recognisable
+      const wobble = 1 + 0.35 * Math.sin(s.time * 7);
+      theta += distort * 1.5 * inward ** 2 + spin * 0.9 * wobble * inward ** 1.4 - s.swirl;
       const sx = Math.round(SC + Math.cos(theta) * r);
       const sy = Math.round(SC + Math.sin(theta) * r);
       if (sx < 0 || sy < 0 || sx >= S || sy >= S) continue;
@@ -334,13 +338,8 @@ export function paintPortal(ctx: CanvasRenderingContext2D, s: PortalState): void
       const a = (face[i + 3] ?? 0) / 255;
       if (a <= 0) continue;
       let c: RGB = [face[i] ?? 0, face[i + 1] ?? 0, face[i + 2] ?? 0];
-      if (spin > 0) {
-        // the face dissolves into a glowing vortex
-        const v = Math.sin(Math.atan2(dy, dx) * 3 + r * 0.45 - s.swirl * 3) * 0.5 + 0.5;
-        const vortex: RGB =
-          v > 0.8 ? [240, 210, 255] : v > 0.55 ? [170, 90, 250] : v > 0.3 ? [100, 40, 200] : [40, 14, 90];
-        c = mix(c, vortex, spin * 0.85);
-      }
+      // spinning, the clock heats up: a purple glow seeping in from the middle
+      if (spin > 0) c = mix(c, [190, 120, 255], spin * 0.3 * inward);
       blend(x, y, c, a);
     }
   }

@@ -989,7 +989,8 @@ export class TableScene {
     // the hands tick backwards (forwards while the count direction is reversed): about one tick
     // a second when calm, faster and faster as time runs out, then spinning freely
     this.#portalAngle -= dt * this.#direction * (6 + u * u * 1400);
-    this.#portalSwirl += dt * this.#direction * (0.5 + u * 10);
+    // the whole clock only starts turning in the last stretch; calm again, it rests upright
+    this.#portalSwirl = u < 0.85 ? 0 : this.#portalSwirl - dt * this.#direction * (u - 0.85) * 40;
     this.#portalTime += dt;
     paintPortal(ctx, {
       angle: this.#portalAngle,

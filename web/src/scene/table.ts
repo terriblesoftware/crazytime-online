@@ -80,6 +80,8 @@ export class TableScene {
   readonly #pool = new Container();
   readonly #hits = new Container();
   readonly #fx = new Container();
+  /** cards lying on the table during the round end: below the hands, like real cards would be */
+  readonly #tableFx = new Container();
   /** screen-space layer for crisp text and the portal */
   readonly #overlay = new Container();
   readonly #bubbles = new Container();
@@ -122,6 +124,7 @@ export class TableScene {
       this.#piles,
       this.#target,
       this.#pool,
+      this.#tableFx,
       this.#hits,
       this.#fx,
     );
@@ -545,9 +548,11 @@ export class TableScene {
     this.#tweens.finishAll();
     for (const land of this.#inFlight.values()) land();
     this.#inFlight.clear();
-    this.#fx.removeChildren().forEach((child) => {
-      child.destroy();
-    });
+    for (const layer of [this.#fx, this.#tableFx]) {
+      layer.removeChildren().forEach((child) => {
+        child.destroy();
+      });
+    }
     this.#bubbles.removeChildren().forEach((child) => {
       child.destroy();
     });
@@ -746,7 +751,7 @@ export class TableScene {
       const at = this.#revealedPoint(index);
       pile.position.set(at.x, at.y);
       pile.rotation = seatRotation(index, g.seats);
-      this.#fx.addChild(pile);
+      this.#tableFx.addChild(pile);
       piles.push({ pile, count, index });
     }
     // the model already emptied the revealed piles; the copies above stand in for them
@@ -767,7 +772,7 @@ export class TableScene {
           facedown.position.copyFrom(pile.position);
           facedown.rotation = pile.rotation;
           pile.destroy({ children: true });
-          this.#fx.addChild(facedown);
+          this.#tableFx.addChild(facedown);
           return this.#tweens
             .to(
               facedown,
@@ -791,7 +796,7 @@ export class TableScene {
         sprite.width = sprite.height = g.card;
         sprite.position.set(50 + (Math.random() - 0.5) * 1.5, 50 - k * 0.12);
         sprite.rotation = (Math.random() - 0.5) * 0.4;
-        this.#fx.addChild(sprite);
+        this.#tableFx.addChild(sprite);
         this.#gathered.push(sprite);
       }
     });

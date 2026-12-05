@@ -2,6 +2,7 @@
   import type { RuleInfo } from "$protocol/generated/RuleInfo";
   import { t } from "$i18n/en";
   import RuleText from "$ui/RuleText.svelte";
+  import { arriving } from "$ui/arrivals.svelte";
 
   let { rule, done }: { rule: RuleInfo; done: () => void } = $props();
   let flipped = $state(0);
@@ -29,39 +30,48 @@
   function finish() {
     if (finished) return;
     finished = true;
-    // fly the criteria card into its tile in the rules column
-    const from = first?.getBoundingClientRect();
-    const tile = document.querySelector<HTMLElement>(`[data-rule="${rule.id}"]`);
-    const to = tile?.getBoundingClientRect();
-    if (from && to && tile) {
-      // a copy of the card it lands on, text and all
-      const flyer = tile.cloneNode(true) as HTMLElement;
-      flyer.removeAttribute("data-rule");
-      flyer.removeAttribute("tabindex");
+    // fly this very card into its (still empty) slot in the rules rack; it shows up there on landing
+    const face = first?.querySelector<HTMLElement>(".fc");
+    const from = face?.getBoundingClientRect();
+    const to = document
+      .querySelector<HTMLElement>(`[data-slot="${String(rule.id)}"]`)
+      ?.getBoundingClientRect();
+    // the reveal unmounts before the card lands, taking its props with it
+    const id = rule.id;
+    const land = () => arriving.delete(id);
+    if (face && from && to) {
+      const flyer = face.cloneNode(true) as HTMLElement;
       flyer.classList.add("rule-flyer");
-      // not !important in CSS: that would beat the animated left/top
+      // inline, not !important CSS: the face's own inset would otherwise stretch it
       flyer.style.inset = "auto";
+      Object.assign(flyer.style, {
+        left: `${String(from.left)}px`,
+        top: `${String(from.top)}px`,
+        width: `${String(from.width)}px`,
+        height: `${String(from.height)}px`,
+      });
       document.body.append(flyer);
-      tile.style.visibility = "hidden";
+      // the rack card sits 4px inside its slot; scaling keeps the text in proportion
+      const scale = (to.width - 8) / from.width;
+      const dx = to.left + 4 - from.left;
+      const dy = to.top + 4 - from.top;
       flyer
         .animate(
           [
-            {
-              left: `${from.left}px`,
-              top: `${from.top}px`,
-              width: `${from.width}px`,
-              height: `${from.height}px`,
-            },
-            { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px` },
+            { transform: "translate(0, 0) scale(1)" },
+            { transform: `translate(${String(dx)}px, ${String(dy)}px) scale(${String(scale)})` },
           ],
           { duration: 480, easing: "cubic-bezier(.5,0,.2,1)", fill: "forwards" },
         )
         .finished.then(() => {
+          land();
           flyer.remove();
-          tile.style.visibility = "";
         })
-        .catch(() => flyer.remove());
-    }
+        .catch(() => {
+          land();
+          flyer.remove();
+        });
+    } else land();
     done();
   }
 </script>
@@ -200,7 +210,7 @@
   :global(.rule-flyer) {
     position: fixed !important;
     z-index: 70 !important;
+    transform-origin: 0 0;
     pointer-events: none;
-    animation: none !important;
   }
 </style>

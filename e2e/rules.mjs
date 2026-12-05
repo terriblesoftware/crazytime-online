@@ -1,6 +1,6 @@
 // The rules wall: rack, dispenser, card reader + CRT, shredder. Screenshots each state and
 // checks the interactions (click to read, click the wall to eject, dispense, drag to read and shred).
-import { launch, hostWithBots, outDir } from "./lib.mjs";
+import { launch, hostWithBots, send, outDir } from "./lib.mjs";
 
 const out = outDir(process.argv[2] ?? "rules");
 const { browser, page, problems } = await launch({ width: 1600, height: 900 });
@@ -32,6 +32,10 @@ await page.waitForTimeout(450);
 await wall.screenshot({ path: `${out}/2-dispensing.png` });
 await page.waitForFunction((n) => globalThis.__session.model.lobby.game.rules.length === n + 1, before, { timeout: 5000 }).catch(() => fail("dispense did not add a rule"));
 await page.waitForTimeout(1800);
+// while the reveal shows the new rule, its rack slot is there but empty (never two copies)
+const arrivingId = await page.evaluate(() => String(globalThis.__session.model.lobby.game.rules.at(-1).id));
+if ((await page.locator(`.rack [data-slot="${arrivingId}"]`).count()) !== 1) fail("no slot for the new rule");
+if ((await page.locator(`.rack [data-slot="${arrivingId}"] [data-rule]`).count()) !== 0) fail("the new rule is in the rack before it lands");
 await page.mouse.click(800, 450); // dismiss the reveal: its card flies into the rack
 await page.waitForTimeout(200);
 await page.screenshot({ path: `${out}/2b-flying.png`, clip: { x: 0, y: 0, width: 800, height: 900 } });
@@ -87,13 +91,33 @@ await page.locator(".rack [data-rule]").last().click();
 await page.waitForTimeout(300);
 await page.locator(".shredder").click();
 await page.waitForTimeout(250);
+const cellsBefore = await page.locator(".rack .cell").count();
 await page.locator(".shredder .key.yes").click();
-await page.waitForTimeout(500);
+await page.waitForTimeout(80);
+if ((await page.locator(".rack .cell").count()) !== cellsBefore - 1) fail("the rack slot should go as soon as shredding starts");
+await page.waitForTimeout(420);
 await wall.screenshot({ path: `${out}/7-chewing.png` });
 await page.waitForTimeout(800);
 await wall.screenshot({ path: `${out}/8-chewing.png` });
 await page.waitForFunction((n) => globalThis.__session.model.lobby.game.rules.length === n, before, { timeout: 5000 }).catch(() => fail("shred did not remove the rule"));
 await page.waitForTimeout(500);
+
+// three cards fit in the slot side by side; one confirmation shreds them all
+for (let i = 0; i < 3; i++) {
+  await send(page, "AddNewRule");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(700);
+}
+const three = await ruleCount();
+for (let i = 0; i < 3; i++) {
+  await dragTo(page.locator(".rack [data-rule]").last(), page.locator(".shredder"));
+  await page.waitForTimeout(250);
+}
+if ((await page.locator(".shredder .feeder").count()) !== 3) fail("three cards should wait side by side");
+await wall.screenshot({ path: `${out}/10-three.png` });
+await page.locator(".shredder .key.yes").click();
+await page.waitForFunction((n) => globalThis.__session.model.lobby.game.rules.length === n - 3, three, { timeout: 6000 }).catch(() => fail("not all three were shredded"));
 await page.screenshot({ path: `${out}/9-page.png` });
 console.log(problems.length ? "FAIL" : "PASS", "rules wall");
 console.log("problems:", problems.length ? problems.join("\n") : "none");

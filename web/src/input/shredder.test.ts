@@ -10,31 +10,50 @@ function play(...events: ShredEvent[]) {
   return last;
 }
 
-const offer = (allowed = true) => ({ type: "offer", id: 4, from: "reader", allowed }) as const;
+const offer = (id: number, allowed = true) => ({ type: "offer", id, from: "rack", allowed }) as const;
+const confirm = { type: "confirm" } as const;
+const cancel = { type: "cancel" } as const;
+const chewed = (id: number) => ({ type: "chewed", id }) as const;
 
 describe("shredder", () => {
   it("asks first, chews, and only then removes the rule", () => {
-    expect(play(offer()).state).toEqual({ kind: "confirm", id: 4, from: "reader" });
-    expect(play(offer(), { type: "confirm" })).toEqual({
-      state: { kind: "chewing", id: 4 },
-      outcome: { kind: "chewing", id: 4 },
-    });
-    expect(play(offer(), { type: "confirm" }, { type: "chewed" })).toEqual({
+    expect(play(offer(4)).state.cards).toEqual([{ id: 4, from: "rack", spot: 1, phase: "waiting" }]);
+    expect(play(offer(4), confirm).outcome).toEqual({ kind: "chewing", ids: [4] });
+    expect(play(offer(4), confirm, chewed(4))).toEqual({
       state: SHRED_IDLE,
       outcome: { kind: "remove", id: 4 },
     });
   });
 
-  it("keeping the card sends it back where it came from", () => {
-    expect(play(offer(), { type: "cancel" }).outcome).toEqual({ kind: "returned", id: 4, from: "reader" });
+  it("takes up to three cards side by side, middle first", () => {
+    const { state } = play(offer(4), offer(5), offer(6));
+    expect(state.cards.map((c) => c.spot)).toEqual([1, 0, 2]);
+    expect(play(offer(4), offer(5), offer(6), offer(7)).outcome).toEqual({ kind: "refused" });
+    expect(play(offer(4), offer(4)).outcome).toEqual({ kind: "refused" });
   });
 
-  it("refuses cards it may not take", () => {
-    expect(play(offer(false))).toEqual({ state: SHRED_IDLE, outcome: { kind: "refused" } });
+  it("confirming sends every waiting card in; a card dropped while another is chewed waits", () => {
+    expect(play(offer(4), offer(5), confirm).outcome).toEqual({ kind: "chewing", ids: [4, 5] });
+    const late = play(offer(4), confirm, offer(5));
+    expect(late.state.cards.map((c) => [c.id, c.phase])).toEqual([
+      [4, "chewing"],
+      [5, "waiting"],
+    ]);
+    // the freed spot is reused
+    expect(play(offer(4), confirm, chewed(4), offer(5)).state.cards[0]?.spot).toBe(1);
   });
 
-  it("ignores a second card while busy, and stray events", () => {
-    expect(play(offer(), { type: "confirm" }, offer()).state).toEqual({ kind: "chewing", id: 4 });
-    expect(play({ type: "confirm" }, { type: "cancel" }, { type: "chewed" })).toEqual({ state: SHRED_IDLE });
+  it("keeping returns the waiting cards only", () => {
+    const step = play(offer(4), confirm, offer(5), cancel);
+    expect(step.outcome).toEqual({
+      kind: "returned",
+      cards: [{ id: 5, from: "rack", spot: 0, phase: "waiting" }],
+    });
+    expect(step.state.cards.map((c) => c.id)).toEqual([4]);
+  });
+
+  it("refuses cards it may not take, and ignores stray events", () => {
+    expect(play(offer(1, false))).toEqual({ state: SHRED_IDLE, outcome: { kind: "refused" } });
+    expect(play(confirm, cancel, chewed(3))).toEqual({ state: SHRED_IDLE });
   });
 });

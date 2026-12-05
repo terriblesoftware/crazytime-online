@@ -13,6 +13,7 @@
   import Clock from "$ui/Clock.svelte";
   import ErrorButton from "$ui/ErrorButton.svelte";
   import HandMenu from "$ui/HandMenu.svelte";
+  import { arriving } from "$ui/arrivals.svelte";
   import RuleReveal from "$ui/RuleReveal.svelte";
   import SpaceBackdrop from "$ui/SpaceBackdrop.svelte";
   import Verdict from "$ui/Verdict.svelte";
@@ -128,6 +129,7 @@
           break;
         case "rule-added":
           reveals = [...reveals, cue.rule];
+          arriving.add(cue.rule.id);
           break;
         case "reveal":
         case "say":

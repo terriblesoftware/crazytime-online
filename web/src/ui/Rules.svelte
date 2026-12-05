@@ -9,10 +9,11 @@
     type CardSource,
     type DropTarget,
   } from "$input/cardDrag";
-  import { SHRED_IDLE, shredStep, type ShredEvent, type ShredState } from "$input/shredder";
+  import { SHRED_IDLE, isWaiting, shredStep, type ShredEvent, type ShredState } from "$input/shredder";
   import { t } from "$i18n/en";
   import CrtScreen from "$ui/CrtScreen.svelte";
   import RuleText from "$ui/RuleText.svelte";
+  import { arriving } from "$ui/arrivals.svelte";
 
   /**
    * The rules wall: a riveted machine panel. Up top, a rack with the active rule cards. Below it,
@@ -43,14 +44,21 @@
   });
   /** the two default rules cannot be removed (server rule) */
   const removable = (rule: RuleInfo) => host && rule.id > 1;
-  /** the card at (or in) the shredder */
-  const fed = $derived.by(() => {
-    const s = shredder;
-    return s.kind === "idle" ? null : (rules.find((r) => r.id === s.id) ?? null);
-  });
+  /** the cards at (or going into) the shredder, with their rules */
+  const fed = $derived(
+    shredder.cards.flatMap((card) => {
+      const rule = rules.find((r) => r.id === card.id);
+      return rule ? [{ card, rule }] : [];
+    }),
+  );
+  const asking = $derived(isWaiting(shredder));
+  /** the rack: a rule's slot goes the moment the shredder starts on its card */
+  const racked = $derived(
+    rules.filter((r) => !shredder.cards.some((c) => c.id === r.id && c.phase === "chewing")),
+  );
   /** a card is out of its place while it is lifted or at the shredder */
   const away = (id: number, from: CardSource) =>
-    (shredder.kind !== "idle" && shredder.id === id) ||
+    shredder.cards.some((c) => c.id === id) ||
     (drag.kind === "dragging" && drag.id === id && drag.from === from);
   /** how long the shredder takes to chew a card */
   const CHEW_MS = 1900;
@@ -75,13 +83,15 @@
         session.sfx("click");
         return;
       case "chewing": {
-        if (selectedId === outcome.id) selectedId = null;
+        if (selectedId !== null && outcome.ids.includes(selectedId)) selectedId = null;
         const ms = session.settings.animations ? CHEW_MS : 0;
         session.sfx("shuffle");
         if (ms > 0) setTimeout(() => session.sfx("shuffle"), ms * 0.5);
-        setTimeout(() => {
-          shred({ type: "chewed" });
-        }, ms);
+        for (const id of outcome.ids) {
+          setTimeout(() => {
+            shred({ type: "chewed", id });
+          }, ms);
+        }
         return;
       }
       case "remove":
@@ -203,16 +213,16 @@
   onclick={wallClick}
   onkeydown={(e) => {
     if (e.key !== "Escape") return;
-    if (shredder.kind === "confirm") shred({ type: "cancel" });
+    if (asking) shred({ type: "cancel" });
     else select(null);
   }}
 >
   <header class="plate"><span class="stencil">{t.rules.title}</span></header>
 
   <div class="rack">
-    {#each rules as rule (rule.id)}
-      <div class="cell">
-        {#if rule.id !== selectedId && !away(rule.id, "rack")}
+    {#each racked as rule (rule.id)}
+      <div class="cell" data-slot={rule.id}>
+        {#if rule.id !== selectedId && !away(rule.id, "rack") && !arriving.has(rule.id)}
           <div
             class="card"
             data-rule={rule.id}
@@ -315,7 +325,7 @@
         }
       }}
     >
-      {#if shredder.kind === "confirm"}
+      {#if asking}
         <div class="yn">
           <span class="ask" role="alert">{t.rules.shredAsk}</span>
           <button
@@ -354,14 +364,14 @@
         <span aria-hidden="true"></span>
       {/if}
       <div class="throat">
-        {#if fed}
-          <!-- the card going in: only the part above the slot shows -->
-          <div class="feeder" aria-hidden="true">
-            <div class="card fed-card" class:chewing={shredder.kind === "chewing"}>
-              <span class="text"><span><RuleText text={fed.criteria.english} /></span></span>
+        <!-- cards in the slot, side by side: only the part above the slot shows -->
+        {#each fed as { card, rule } (card.id)}
+          <div class="feeder" style:--spot={card.spot} aria-hidden="true">
+            <div class="card fed-card" class:chewing={card.phase === "chewing"}>
+              <span class="text"><span><RuleText text={rule.criteria.english} /></span></span>
             </div>
           </div>
-        {/if}
+        {/each}
         <span class="slot"></span>
       </div>
     </div>
@@ -458,7 +468,6 @@
     cursor: grab;
     touch-action: none;
     user-select: none;
-    animation: deal 380ms cubic-bezier(0.2, 1.3, 0.4, 1);
   }
   .card::after {
     content: "";
@@ -470,12 +479,6 @@
   }
   .card:hover {
     filter: brightness(1.06);
-  }
-  @keyframes deal {
-    from {
-      transform: scale(0.4) rotate(-8deg);
-      opacity: 0;
-    }
   }
   /* the white text panel; matches the blank panel in the art (tools/crop_cards.py RULE_PANEL) */
   .text {
@@ -848,11 +851,12 @@
   .shredder {
     position: relative;
     cursor: pointer;
-    --card: 92px;
+    --card: 76px;
   }
+  /* three spots across the slot: left, middle, right */
   .feeder {
     position: absolute;
-    left: 50%;
+    left: calc(16% + var(--spot) * 34%);
     bottom: 50%;
     width: var(--card);
     height: var(--card);
@@ -863,6 +867,7 @@
   }
   .fed-card {
     inset: 0;
+    font-size: 8px;
     cursor: default;
     animation: offer 200ms steps(3) both;
     transform: translateY(14%);

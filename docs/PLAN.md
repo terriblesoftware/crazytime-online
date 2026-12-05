@@ -64,13 +64,15 @@ switched on with the rule's red effect card (text snapped to crisp pixels) while
 swapping cards keeps it on; it never changes size. Clicking a rule moves it into the reader (its rack slot stays empty); clicking the bare
 wall, the card itself or Esc ejects it; clicking another rule swaps it; hovering does nothing. Cards
 can be picked up and dragged (the card follows the pointer, `$input/cardDrag`) into the reader or the
-shredder: an open thin slot (host; the two built-in rules are refused). Clicking the shredder feeds it
-the card in the reader. Either way the card waits in the slot while a green ✓ and a red ✗ key appear on
+shredder: an open thin slot, wide enough for three cards side by side (host; the two built-in rules
+are refused). Clicking the shredder feeds it
+the card in the reader. Either way the card waits in the slot (up to three at once; one answer covers all waiting cards) while a green ✓ and a red ✗ key appear on
 the blank metal beside it, with an "Are you sure?" note popping out above them; on ✓ the card is
-pulled into the wall jerkily (nothing comes out: the shredder is inside the wall), then the rule is
-removed (`$input/shredder`). Then a cooling grille. ADD RULE pushes a card back out of the
+pulled into the wall jerkily (nothing comes out: the shredder is inside the wall) and its rack slot
+goes at once; when the card is gone the rule is removed (`$input/shredder`). Then a cooling grille. ADD RULE pushes a card back out of the
 dispenser's slit. New rule (`RuleAdded`): centre reveal of both cards with flip, skippable by
-click/key, then the criteria card flies into its rack slot (the reader is left as it was).
+click/key, then that very card flies into its rack slot, which stays empty until it lands (never two
+copies; the reader is left as it was).
 
 ### Game square
 - **Table** (D22): regular N-gon (3→hexagon, 4→octagon, ≥5 one edge per seat), metal rail + gem rivets;

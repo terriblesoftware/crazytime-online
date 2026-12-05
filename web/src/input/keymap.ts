@@ -1,6 +1,9 @@
 import type { HitType } from "$protocol/generated/HitType";
 
-/** Global game keys while the clock is off (docs/PLAN.md D41). Kept as data so rebinding can come later. */
+/**
+ * Global game keys (docs/PLAN.md D41). Kept as data so rebinding can come later. They also work
+ * while the clock is on, for every key the clock doesn't use (so F still hits mid-typing).
+ */
 export type GameCommand =
   | { readonly type: "clock-on" }
   | { readonly type: "hit"; readonly hit: HitType }

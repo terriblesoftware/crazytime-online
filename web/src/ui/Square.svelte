@@ -258,18 +258,25 @@
     )
       return;
     if (clock.on) {
+      let handled = true;
       if (/^[0-9]$/.test(event.key)) apply({ type: "digit", digit: event.key });
       else if (event.key === "Backspace") apply({ type: "backspace" });
       else if (event.key.toLowerCase() === "n") apply({ type: "phrase" });
       else if (event.key === "Enter") apply({ type: "submit", lay: !event.shiftKey });
       else if (event.key === "Escape") apply({ type: "off" });
-      else return;
-      event.preventDefault();
-      return;
+      else handled = false;
+      if (handled) {
+        event.preventDefault();
+        return;
+      }
+      // the clock doesn't use this key: game keys (hit, report, win) still work mid-typing
     }
     const command = commandForKey(event.key);
     if (!command || !canAct) return;
+    if (command.type === "clock-on" && clock.on) return;
     event.preventDefault();
+    // acting instead of saying abandons the half-typed time
+    if (command.type !== "clock-on" && clock.on) apply({ type: "off" });
     switch (command.type) {
       case "clock-on":
         apply({ type: "toggle-on" });

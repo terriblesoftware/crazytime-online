@@ -119,12 +119,12 @@
     background:
       radial-gradient(circle at 36% 28%, rgb(255 255 255 / 75%) 0 6%, transparent 22%),
       radial-gradient(circle at 50% 42%, #ff6d5c, #e2382c 52%, #a01d15 82%, #6d0f09);
-    /* the cap's tall side wall */
+    /* the cap's side wall: one solid cylinder with a dark bottom rim */
     box-shadow:
-      0 calc(var(--lift) * 0.5) 0 #9a1a12,
-      0 var(--lift) 0 #6f0f09,
-      0 calc(var(--lift) + 0.3cqmin) 0.6cqmin rgb(0 0 0 / 70%),
-      inset 0 -0.5cqmin 0.6cqmin rgb(80 0 0 / 55%);
+      0 var(--lift) 0 #8e170f,
+      0 calc(var(--lift) + 0.3cqmin) 0 #4a0805,
+      0 calc(var(--lift) + 0.6cqmin) 0.8cqmin rgb(0 0 0 / 65%),
+      inset 0 -0.5cqmin 0.6cqmin rgb(80 0 0 / 50%);
     transform: translateY(calc(var(--lift) * -0.55));
     transition:
       transform 70ms cubic-bezier(0.3, 0, 0.6, 1),
@@ -134,8 +134,8 @@
   .label {
     display: block;
     color: #fff3ef;
-    font: 700 2.5cqmin var(--font-pix);
-    letter-spacing: 0.06em;
+    font: 700 1.9cqmin var(--font-pix);
+    letter-spacing: 0.02em;
     text-shadow:
       0 0.25cqmin 0 #6d0f09,
       0 -0.1cqmin 0 rgb(255 255 255 / 35%);
@@ -148,8 +148,9 @@
   .slamming .cap {
     transform: translateY(calc(var(--lift) * 0.2));
     box-shadow:
-      0 0.35cqmin 0 #6f0f09,
-      0 0.6cqmin 0.4cqmin rgb(0 0 0 / 80%),
+      0 0.35cqmin 0 #8e170f,
+      0 0.6cqmin 0 #4a0805,
+      0 0.8cqmin 0.4cqmin rgb(0 0 0 / 80%),
       inset 0 0.6cqmin 0.8cqmin rgb(60 0 0 / 55%);
     transition-duration: 40ms;
   }
@@ -174,7 +175,9 @@
     box-shadow:
       inset 0 0 1.2cqmin rgb(200 225 255 / 18%),
       0 0.6cqmin 1cqmin rgb(0 0 0 / 35%);
-    transition: transform 260ms cubic-bezier(0.2, 1.4, 0.5, 1);
+    transition:
+      transform 260ms cubic-bezier(0.2, 1.4, 0.5, 1),
+      opacity 160ms ease-out;
   }
   .hinge {
     position: absolute;
@@ -186,11 +189,15 @@
     background: linear-gradient(#c9c2dd, #5f5779);
     box-shadow: 0 0.2cqmin 0 rgb(0 0 0 / 50%);
   }
+  /* lifting: the glass tips back on its hinge and fades as it turns edge-on */
   .unit:hover:not(.disabled) .glass,
   .unit:focus-within:not(.disabled) .glass,
   .slamming .glass {
-    transform: rotateX(78deg);
-    transition-duration: 220ms;
+    transform: rotateX(62deg);
+    opacity: 0;
+    transition:
+      transform 240ms cubic-bezier(0.2, 1.2, 0.5, 1),
+      opacity 200ms ease-in;
   }
   .disabled .cap {
     cursor: default;

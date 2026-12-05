@@ -66,19 +66,30 @@
   .flip.spun {
     transform: rotateY(180deg) rotateZ(-6deg);
   }
+  /* exactly one side is visible: it swaps halfway through the flip, so the back of the hand
+     never shows through the palm (CSS back-face hiding is unreliable once filters flatten 3D) */
   .face,
   .back {
-    backface-visibility: hidden;
+    transition: visibility 0s 170ms;
   }
   .back {
     position: absolute;
     inset: 0;
     transform: rotateY(180deg);
+    visibility: hidden;
+  }
+  .spun .face {
+    visibility: hidden;
+  }
+  .spun .back {
+    visibility: visible;
+  }
+  .slot {
+    filter: drop-shadow(0.5cqmin 0.8cqmin 0 rgb(0 0 0 / 45%));
   }
   .slot :global(svg) {
     display: block;
     width: 100%;
-    filter: drop-shadow(0.5cqmin 0.8cqmin 0 rgb(0 0 0 / 45%));
   }
   .label {
     position: absolute;

@@ -96,7 +96,8 @@ impl Default for LobbySettings {
             max_cards_picked_up_when_losing: MaxCardsPickedUpWhenLosing::Finite(5),
             n_cards_per_player: None,
             action_timeout_rate: std::time::Duration::from_secs(10),
-            auto_start_match: Some(std::time::Duration::from_secs(10)),
+            // off by default: the host starts matches, so people can be invited first
+            auto_start_match: None,
             auto_start_round: Some(std::time::Duration::from_secs(3)),
         }
     }

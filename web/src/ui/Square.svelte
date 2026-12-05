@@ -16,6 +16,7 @@
   import { arriving } from "$ui/arrivals.svelte";
   import RuleReveal from "$ui/RuleReveal.svelte";
   import SpaceBackdrop from "$ui/SpaceBackdrop.svelte";
+  import Invite from "$ui/Invite.svelte";
   import Verdict from "$ui/Verdict.svelte";
 
   let { lobby }: { lobby: LobbyModel } = $props();
@@ -418,6 +419,11 @@
           {/if}
         </div>
         {#if !host}<span class="hint">{t.game.hostOnly}</span>{/if}
+        <!-- invite people while waiting for the match -->
+        <div class="invite-here">
+          <span class="label">{t.sidebar.invite}</span>
+          <Invite code={lobby.code} centred />
+        </div>
       </div>
     </div>
   {:else if !round && !splash && !(showVerdict && match.lastRoundEnd)}
@@ -432,6 +438,14 @@
 {/if}
 
 <style>
+  .invite-here {
+    display: grid;
+    gap: 6px;
+    justify-items: center;
+    margin-top: 6px;
+    padding-top: 10px;
+    border-top: 2px solid #07050c;
+  }
   .square {
     position: relative;
     width: 100%;

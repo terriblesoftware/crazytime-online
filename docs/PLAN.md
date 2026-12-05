@@ -106,7 +106,9 @@ Any report → full-screen red **ERROR!** splash (~1 s) for everyone → verdict
 · Hit last · Timeout · Invalid win declaration · Invalid error report), "<name> takes the cards" + reason,
 "See errors made" when relevant → pickup animation (revealed cards gather, loser's share to their pile,
 rest to pool). Between rounds: auto-start countdown with host PAUSE/PLAY (pause persists), or host START
-ROUND when auto-start is off. Round-end UI clears when the next round starts.
+ROUND when auto-start is off. Round-end UI clears when the next round starts. Matches do not start
+on their own by default (auto start match is off; the host starts them), and the next-match box
+shows the invite (code, copy link, QR) so people can be brought in first.
 
 ### Keyboard (D41)
 Space open clock · F one hand · D both hands · G palm up · E ERROR · W I won (only at 0 cards).

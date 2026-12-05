@@ -68,7 +68,7 @@ mod tests {
         let json = serde_json::to_value(LobbySettings::default()).unwrap();
         assert_eq!(json["expected_error_reaction_time"], 2000);
         assert_eq!(json["action_timeout_rate"], 10_000);
-        assert_eq!(json["auto_start_match"], 10_000);
+        assert_eq!(json["auto_start_match"], serde_json::Value::Null);
         assert_eq!(json["auto_start_round"], 3000);
     }
 

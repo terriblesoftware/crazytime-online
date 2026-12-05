@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { generate } from "lean-qr";
   import { session } from "$app/session.svelte";
   import { isHost, type LobbyModel } from "$model/model";
   import type { BotDifficulty } from "$protocol/generated/BotDifficulty";
   import type { HandSkin } from "$protocol/generated/HandSkin";
   import { DEFAULT_SKIN, NATURAL_TONES, SKIN_TONES, SLEEVES, handSvg } from "$theme/art/hands";
   import { t } from "$i18n/en";
+  import Invite from "$ui/Invite.svelte";
 
   /**
    * The lobby, as a sidebar tab: who is here (with their hands), the host's tools (bots and their
@@ -18,44 +18,14 @@
   const me = $derived(lobby.players.find((p) => p.id === lobby.you));
   const mySkin = $derived(me?.skin ?? DEFAULT_SKIN);
   const human = $derived(mySkin === "Robot" ? { tone: 1, sleeve: 0 } : mySkin.Human);
-  const inviteUrl = $derived(`${location.origin}${location.pathname}#${lobby.code}`);
 
   let menuFor: number | null = $state(null);
   let newBot: BotDifficulty = $state("Casual");
-  let copied = $state(false);
-  let showQr = $state(false);
-  let qr: HTMLCanvasElement | undefined = $state();
 
   function skinTo(tone: number, sleeve: number) {
     const skin: HandSkin = { Human: { tone, sleeve } };
     session.send({ SetSkin: skin });
   }
-
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(inviteUrl);
-      copied = true;
-      setTimeout(() => (copied = false), 1600);
-    } catch {
-      showQr = true;
-    }
-  }
-
-  $effect(() => {
-    if (!qr || !showQr) return;
-    const code = generate(inviteUrl);
-    const size = code.size + 4;
-    qr.width = size;
-    qr.height = size;
-    const ctx = qr.getContext("2d");
-    if (!ctx) return;
-    ctx.fillStyle = "#f1eee6";
-    ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = "#1d1826";
-    for (let y = 0; y < code.size; y++) {
-      for (let x = 0; x < code.size; x++) if (code.get(x, y)) ctx.fillRect(x + 2, y + 2, 1, 1);
-    }
-  });
 </script>
 
 <h3 class="label">{t.sidebar.players} · {lobby.players.length}</h3>
@@ -166,21 +136,7 @@
 </div>
 
 <h3 class="label">{t.sidebar.invite}</h3>
-<div class="invite">
-  <div class="code" aria-label={lobby.code}>
-    {#each lobby.code as ch, i (i)}<span class="flap" aria-hidden="true">{ch}</span>{/each}
-  </div>
-  <div class="row">
-    <button class="pbtn small copy" onclick={copyLink}>{copied ? t.lobby.copied : t.lobby.copyLink}</button>
-    <button class="pbtn small" aria-expanded={showQr} onclick={() => (showQr = !showQr)}>{t.lobby.qr}</button>
-  </div>
-  {#if showQr}
-    <div class="qr">
-      <canvas bind:this={qr} aria-label={t.lobby.scan}></canvas>
-      <span>{t.lobby.scan}</span>
-    </div>
-  {/if}
-</div>
+<Invite code={lobby.code} />
 
 <style>
   h3 {
@@ -318,55 +274,5 @@
   .swatch.on {
     outline: 2px solid var(--star);
     outline-offset: 1px;
-  }
-  .invite {
-    display: grid;
-    gap: 8px;
-    justify-items: start;
-  }
-  .code {
-    display: flex;
-    gap: 3px;
-  }
-  .flap {
-    position: relative;
-    width: 26px;
-    text-align: center;
-    font: 30px / 1.1 var(--font-term);
-    color: var(--star);
-    border-radius: 0;
-    background: linear-gradient(#2a2433 0 50%, #15111b 50% 100%);
-    box-shadow: 0 2px 0 #07050a;
-  }
-  .flap::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 50%;
-    height: 1px;
-    background: #050307;
-  }
-  .row {
-    display: flex;
-    gap: 6px;
-  }
-  .copy {
-    min-width: 17ch;
-  }
-  .qr {
-    display: grid;
-    gap: 6px;
-    justify-items: center;
-    padding: 10px;
-    border-radius: 0;
-    background: var(--face);
-    color: var(--ink);
-    font-size: 12px;
-  }
-  .qr canvas {
-    width: 148px;
-    height: 148px;
-    image-rendering: pixelated;
   }
 </style>

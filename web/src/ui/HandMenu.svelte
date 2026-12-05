@@ -47,11 +47,18 @@
     transform: translate(-50%, 115%);
     transition: transform 200ms cubic-bezier(0.2, 1.35, 0.4, 1);
   }
+  /* one hand hits in the middle; both hands spread around it */
   .slot.left {
-    left: 33%;
+    left: 39%;
   }
   .slot.right {
-    left: 55%;
+    left: 50%;
+    transition:
+      transform 200ms cubic-bezier(0.2, 1.35, 0.4, 1),
+      left 160ms steps(4);
+  }
+  .double .slot.right {
+    left: 61%;
   }
   .open .slot.right,
   .double .slot.left {
@@ -60,7 +67,7 @@
   .flip {
     position: relative;
     transform-style: preserve-3d;
-    transform-origin: 100% 60%;
+    transform-origin: 50% 60%;
     transition: transform 340ms cubic-bezier(0.35, 1.25, 0.5, 1);
   }
   .flip.spun {
@@ -94,8 +101,8 @@
   .label {
     position: absolute;
     bottom: 21cqmin;
-    left: 55%;
-    transform: translateX(-50%);
+    left: 58%;
+    transform: none;
     font: 1.7cqmin var(--font-pix);
     color: var(--fg);
     text-shadow: 0.25cqmin 0.25cqmin 0 #000;
@@ -109,9 +116,6 @@
     opacity: 1;
   }
   .double .label {
-    left: 44%;
-  }
-  .palm .label {
-    left: 67%;
+    left: 69%;
   }
 </style>

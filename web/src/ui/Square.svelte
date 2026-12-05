@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { session } from "$app/session.svelte";
-  import { mountTable, type TableHandle } from "$app/table";
+  import { mountTable, type TableHandle } from "$app/table.svelte";
   import { isHost, mySeat, playerName, type LobbyModel } from "$model/model";
   import { CLOCK_OFF, clockStep, type ClockEvent, type ClockState } from "$input/clock";
   import { HANDS_CLOSED, handsOnClick, handsOnMove, type HandMenu as HandMenuState } from "$input/hands";

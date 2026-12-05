@@ -3,6 +3,7 @@
   import { checkLobbyCode } from "$lib/lobbyCode";
   import { t } from "$i18n/en";
   import SpaceBackdrop from "$ui/SpaceBackdrop.svelte";
+  import PerfToggles from "$ui/PerfToggles.svelte";
   import { LOGO_URL } from "$theme/art/brand";
 
   let code = $state("");
@@ -28,6 +29,7 @@
 
 <section class="start">
   <SpaceBackdrop />
+  <div class="perf pix" aria-label={t.sidebar.performance}><PerfToggles /></div>
   <div class="column">
     <h1 class="logo"><img src={LOGO_URL} alt={t.title} /></h1>
     <form class="box pix" onsubmit={join} novalidate>
@@ -88,6 +90,15 @@
     display: grid;
     place-items: center;
     overflow: hidden;
+  }
+  /* performance switches tucked into the bottom-right corner */
+  .perf {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    z-index: 2;
+    width: 220px;
+    padding: 10px 12px;
   }
   .box {
     position: relative;

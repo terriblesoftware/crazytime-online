@@ -43,6 +43,8 @@ function isOwner(value: unknown): value is Owner {
 
 export class Tweens {
   #running = new Set<Running>();
+  /** with animations off every tween is over almost at once (order and awaits still hold) */
+  instant = false;
 
   /** animate numeric properties of `target` to `values`; resolves when finished (or skipped) */
   to<K extends string>(
@@ -83,13 +85,14 @@ export class Tweens {
   }
 
   tick(deltaMs: number): void {
+    const step = this.instant ? 1e6 : deltaMs;
     for (const tween of this.#running) {
       if (tween.owner?.destroyed) {
         this.#running.delete(tween);
         tween.done();
         continue;
       }
-      tween.elapsed += deltaMs;
+      tween.elapsed += step;
       const t = (tween.elapsed - tween.delay) / tween.duration;
       if (t < 0) continue;
       try {

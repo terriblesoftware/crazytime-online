@@ -19,6 +19,10 @@ export interface ClientSettings {
   sfxVolume: number;
   /** the name to restore when joining a lobby */
   name: string | null;
+  /** performance: animate the space backdrop with a shader (false = the still painting) */
+  liveBackdrop: boolean;
+  /** performance: play UI and table animations (false = jump straight to the end) */
+  animations: boolean;
 }
 
 export interface LogEntry {
@@ -44,6 +48,8 @@ function loadSettings(): ClientSettings {
     musicVolume: 0.5,
     sfxVolume: 0.8,
     name: null,
+    liveBackdrop: true,
+    animations: !matchMedia("(prefers-reduced-motion: reduce)").matches,
   };
   try {
     const stored = localStorage.getItem(SETTINGS_KEY);
@@ -81,6 +87,7 @@ export class Session {
 
   constructor() {
     this.audio.setVolumes(this.settings.musicVolume, this.settings.sfxVolume);
+    this.#applyMotion();
     const invite = checkLobbyCode(location.hash.replace(/^#/, ""));
     if (invite.ok) this.#pendingInvite = invite.code;
     // an invite link pasted into a tab that is already open only changes the hash
@@ -112,12 +119,18 @@ export class Session {
   saveSettings(patch: Partial<ClientSettings>): void {
     Object.assign(this.settings, patch);
     this.audio.setVolumes(this.settings.musicVolume, this.settings.sfxVolume);
+    this.#applyMotion();
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
     } catch {
       // not persisted in private mode
     }
     if (patch.endpoint !== undefined && !this.model.lobby) this.connect();
+  }
+
+  /** "animations off" is a page-wide CSS switch (global.css) */
+  #applyMotion(): void {
+    document.documentElement.classList.toggle("still", !this.settings.animations);
   }
 
   onCue(listener: (cue: Cue) => void): () => void {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PerfToggles from "$ui/PerfToggles.svelte";
   import { untrack } from "svelte";
   import { session } from "$app/session.svelte";
   import { isHost, playerName, type LobbyModel } from "$model/model";
@@ -302,6 +303,8 @@
           />
         </label>
       </div>
+      <h3 class="label controls-title">{t.sidebar.performance}</h3>
+      <PerfToggles />
       <h3 class="label controls-title">{t.sidebar.controls}</h3>
       <div class="keys">
         {#each t.controls as [key, what] (key)}<kbd>{key}</kbd><span>{what}</span>{/each}

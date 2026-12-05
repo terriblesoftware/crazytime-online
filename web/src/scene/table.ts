@@ -112,6 +112,7 @@ export class TableScene {
   readonly #hitHands = new Map<PlayerId, { tip: Point; sprites: Sprite[] }>();
   /** resolves once the round's cards have gathered in the middle */
   #gatherReady: Promise<void> = Promise.resolve();
+  #still = false;
   #portalAngle = 0;
   #portalSwirl = 0;
   #portalTime = 0;
@@ -158,7 +159,7 @@ export class TableScene {
       this.#frames++;
       this.#tweens.tick(ticker.deltaMS);
       this.#drawPortal(ticker.deltaMS);
-      if (this.#glow && !this.#glow.destroyed) {
+      if (this.#glow && !this.#glow.destroyed && !this.#still) {
         this.#glowClock += ticker.deltaMS;
         this.#glow.alpha = 0.6 + 0.4 * Math.sin(this.#glowClock / 260);
       }
@@ -208,6 +209,12 @@ export class TableScene {
     this.#onDestroy();
     this.#app.destroy(true, { children: true });
     for (const texture of this.#textures.values()) texture.destroy(true);
+  }
+
+  /** animations off (performance): tweens finish at once, ambient pulses stop */
+  setAnimations(on: boolean): void {
+    this.#tweens.instant = !on;
+    this.#still = !on;
   }
 
   /** milliseconds of tick-tack urgency: 0 calm … 1 about to time out */

@@ -1,11 +1,13 @@
 <script lang="ts">
   import { SPACE_ART_URL } from "$theme/art/space";
   import { startSpaceShader } from "$theme/art/spaceShader";
+  import { session } from "$app/session.svelte";
 
   /**
    * The space backdrop: the painted art (warped space-time, a gravity well, drifting melted clocks)
    * brought to life by a shader, as if seen from a slowly moving ship. The still image sits
-   * underneath as a fallback (no WebGL) and while the art loads.
+   * underneath as a fallback (no WebGL), while the art loads, and when the performance setting
+   * turns the shader off.
    */
   let { vignette = true }: { vignette?: boolean } = $props();
   let canvas: HTMLCanvasElement | undefined = $state();
@@ -13,7 +15,11 @@
 
   $effect(() => {
     if (!canvas) return;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!session.settings.liveBackdrop) {
+      live = false;
+      return;
+    }
+    const still = !session.settings.animations;
     // rendered small and scaled up with hard pixels, so the moving space is pixel art too
     const stop = startSpaceShader(canvas, { imageUrl: SPACE_ART_URL, still, scale: 0.34 });
     live = stop !== null;

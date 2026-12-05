@@ -24,6 +24,11 @@ export async function mountTable(
   const stop = session.onCue((cue) => {
     scene.play(cue);
   });
+  const stopMotion = $effect.root(() => {
+    $effect(() => {
+      scene.setAnimations(session.settings.animations);
+    });
+  });
   return {
     setModel: (lobby) => {
       scene.setModel(lobby);
@@ -35,6 +40,7 @@ export async function mountTable(
     ownPileTop: () => scene.ownPileTop(),
     destroy: () => {
       stop();
+      stopMotion();
       scene.destroy();
     },
   };

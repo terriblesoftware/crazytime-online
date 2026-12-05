@@ -14,7 +14,8 @@
   $effect(() => {
     if (!canvas) return;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const stop = startSpaceShader(canvas, { imageUrl: SPACE_ART_URL, still });
+    // rendered small and scaled up with hard pixels, so the moving space is pixel art too
+    const stop = startSpaceShader(canvas, { imageUrl: SPACE_ART_URL, still, scale: 0.34 });
     live = stop !== null;
     return () => stop?.();
   });
@@ -39,6 +40,7 @@
     width: 100%;
     height: 100%;
     opacity: 0;
+    image-rendering: pixelated;
     transition: opacity 900ms ease;
   }
   canvas.live {

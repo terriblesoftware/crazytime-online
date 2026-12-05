@@ -159,7 +159,7 @@
     gap: 6px;
     padding: 8px 10px;
     border-left: 3px solid var(--danger);
-    border-radius: 6px;
+    border-radius: 0;
     background: rgb(0 0 0 / 28%);
     font: 13px/1.35 var(--font-body);
     text-align: left;
@@ -192,7 +192,7 @@
   .source {
     margin: 0;
     padding: 5px 8px;
-    border-radius: 4px;
+    border-radius: 0;
     background: #08060d;
     font: 17px/1.1 var(--font-term);
     color: var(--fg);
@@ -235,7 +235,7 @@
     width: 9px;
     height: 9px;
     margin-right: 4px;
-    border-radius: 2px;
+    border-radius: 0;
     vertical-align: -1px;
   }
   .chip.crit {

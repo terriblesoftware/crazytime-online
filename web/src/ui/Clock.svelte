@@ -147,23 +147,20 @@
     grid-template-columns: auto auto;
     gap: 1.2cqmin;
     padding: 1.8cqmin 2cqmin;
-    border-radius: 2cqmin;
-    background: var(--noise), radial-gradient(120% 100% at 25% 10%, #5c5379, #352d4c 55%, #1f1930);
-    background-blend-mode: overlay, normal;
+    /* flat steel with hard pixel bevels */
+    background: #3a3152;
+    border: 0.5cqmin solid #07050c;
     box-shadow:
-      inset 0 0.35cqmin 0 rgb(255 255 255 / 20%),
-      inset 0 -0.5cqmin 0 rgb(0 0 0 / 50%),
-      0 0 0 0.35cqmin #120e1a,
-      0 1.2cqmin 1.8cqmin rgb(0 0 0 / 55%);
+      inset 0.45cqmin 0.45cqmin 0 #5e5384,
+      inset -0.45cqmin -0.45cqmin 0 #1f1930,
+      0 0.8cqmin 0 #07050c;
   }
   .screw {
     position: absolute;
     width: 1.2cqmin;
     aspect-ratio: 1;
-    border-radius: 50%;
-    background:
-      linear-gradient(45deg, transparent 44%, #2a2238 45% 56%, transparent 57%),
-      radial-gradient(circle at 35% 30%, #d6d0e6, #7d7498 55%, #3b3452);
+    background: linear-gradient(135deg, #d8d0ee 0 50%, #4a4166 50% 100%);
+    border: 0.2cqmin solid #07050c;
   }
   .tl {
     left: 0.6cqmin;
@@ -188,13 +185,11 @@
     padding: 0 1.2cqmin;
     display: grid;
     place-items: center;
-    border: 0;
-    border-radius: 1cqmin;
-    background: radial-gradient(120% 90% at 50% 120%, rgb(108 240 138 / 5%), transparent 60%), var(--lcd);
+    background: var(--lcd);
+    border: 0.45cqmin solid #07050c;
     box-shadow:
-      inset 0 0.6cqmin 1cqmin rgb(0 0 0 / 95%),
-      0 0 0 0.35cqmin #0a0810,
-      0 0.3cqmin 0 0.35cqmin rgb(255 255 255 / 12%);
+      inset 0 0.6cqmin 0 #000,
+      0 0.45cqmin 0 #5e5384;
     cursor: pointer;
     overflow: hidden;
   }
@@ -204,15 +199,16 @@
     position: absolute;
     inset: 0;
     pointer-events: none;
-    background: linear-gradient(160deg, rgb(255 255 255 / 10%) 0 28%, transparent 29%);
+    /* a hard glare stripe on the glass */
+    background: linear-gradient(160deg, transparent 0 8%, rgb(255 255 255 / 9%) 8% 18%, transparent 18%);
   }
   .on .lcd {
-    background: radial-gradient(120% 90% at 50% 120%, rgb(108 240 138 / 11%), transparent 60%), var(--lcd);
+    background: #07120a;
   }
   .lcd svg {
     width: 100%;
     height: 72%;
-    filter: drop-shadow(0 0 0.6cqmin rgb(108 240 138 / 35%));
+    filter: drop-shadow(0 0 0.25cqmin rgb(108 240 138 / 45%));
   }
   .phrase {
     font: 3cqmin/0.9 var(--font-term);
@@ -239,22 +235,18 @@
     padding: 0;
     display: grid;
     place-items: center;
-    border: 0;
-    border-radius: 0.8cqmin;
+    border: 0.4cqmin solid #07050c;
     cursor: pointer;
-    transition:
-      transform 60ms,
-      box-shadow 60ms;
+    transition: transform 50ms steps(1);
   }
   /* a white plastic key with a megaphone */
   .say {
     color: #2b2438;
-    background: linear-gradient(#f4f1fa, #c9c2da);
+    background: #e8e4f2;
     box-shadow:
-      inset 0 0.25cqmin 0 #fff,
-      0 0.55cqmin 0 #7f7898,
-      0 0.55cqmin 0 0.25cqmin #0d0a14,
-      0 0.9cqmin 0.8cqmin rgb(0 0 0 / 55%);
+      inset 0 0.35cqmin 0 #ffffff,
+      inset 0 -0.35cqmin 0 #b4adc8,
+      0 0.45cqmin 0 #07050c;
   }
   .say svg {
     width: 68%;
@@ -264,19 +256,16 @@
   .lay {
     background-size: cover;
     background-position: center;
+    image-rendering: pixelated;
     box-shadow:
       0 0.3cqmin 0 #b8a04a,
-      0 0.55cqmin 0 #6e5a1e,
-      0 0.55cqmin 0 0.25cqmin #0d0a14,
-      0 0.9cqmin 0.8cqmin rgb(0 0 0 / 55%);
+      0 0.6cqmin 0 #07050c;
   }
   .key:hover {
     filter: brightness(1.08);
   }
   .key:active {
-    transform: translateY(0.5cqmin);
-    box-shadow:
-      0 0.05cqmin 0 #7f7898,
-      0 0 0 0.25cqmin #0d0a14;
+    transform: translateY(0.45cqmin);
+    box-shadow: none;
   }
 </style>

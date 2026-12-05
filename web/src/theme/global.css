@@ -1,6 +1,4 @@
-@import "@fontsource/pixelify-sans/400.css";
-@import "@fontsource/pixelify-sans/500.css";
-@import "@fontsource/pixelify-sans/700.css";
+@import "@fontsource/tiny5/400.css";
 @import "@fontsource/silkscreen/400.css";
 @import "@fontsource/silkscreen/700.css";
 @import "@fontsource/vt323/400.css";
@@ -38,7 +36,8 @@
   --seg-bad: #ff5a52;
 
   --font-pix: "Silkscreen", "Courier New", monospace;
-  --font-body: "Pixelify Sans", system-ui, sans-serif;
+  /* Tiny5: a crisp pixel font whose digits never look like letters (5 is not S) */
+  --font-body: "Tiny5", system-ui, sans-serif;
   --font-term: "VT323", "Courier New", monospace;
 
   --step: 3px;
@@ -89,85 +88,109 @@ button {
 }
 
 /*
- * Physical materials (D51 + the 2026-12-05 skeuomorphic pass). Light comes from the top left.
+ * Pixel-art materials (D51; the 2026-12-05 pass after Papers, Please and Please, Don't Touch
+ * Anything): flat colours, hard bevels one art pixel (--px) wide, dark outlines, stepped corners,
+ * square rivets. No soft gradients, no blurred shadows. Light comes from the top left.
  *
- * .pix   a riveted dark-steel frame around a fine-grained panel surface
- * .pbtn  a chunky key with real thickness that sinks when pressed
- * .field an inset well cut into the panel
+ * .pix   a riveted panel: outline, light bevel top/left, dark bevel bottom/right
+ * .pbtn  a key with a hard thickness band that drops away when pressed
+ * .field an inset well
  */
+:root {
+  --px: 3px;
+}
+
 .pix {
-  --rivet: radial-gradient(circle at 40% 35%, #cfc8e2 0 18%, #6f6690 45%, #2b2440 70%, transparent 74%);
+  --rivet: linear-gradient(135deg, #d8d0ee 0 50%, #3e3558 50% 100%);
   position: relative;
-  border-radius: 14px;
   background:
-    var(--rivet) 7px 7px / 10px 10px no-repeat,
-    var(--rivet) calc(100% - 7px) 7px / 10px 10px no-repeat,
-    var(--rivet) 7px calc(100% - 7px) / 10px 10px no-repeat,
-    var(--rivet) calc(100% - 7px) calc(100% - 7px) / 10px 10px no-repeat,
-    var(--noise),
-    linear-gradient(180deg, #221a33 0%, #1a1427 60%, #150f20 100%);
-  background-blend-mode: normal, normal, normal, normal, soft-light, normal;
-  border: 3px solid #0a0710;
+    var(--rivet) 8px 8px / 6px 6px no-repeat,
+    var(--rivet) calc(100% - 8px) 8px / 6px 6px no-repeat,
+    var(--rivet) 8px calc(100% - 8px) / 6px 6px no-repeat,
+    var(--rivet) calc(100% - 8px) calc(100% - 8px) / 6px 6px no-repeat,
+    #1d1630;
+  border: var(--px) solid #07050c;
   box-shadow:
-    inset 0 0 0 3px #4d4369,
-    inset 0 2px 0 3px #7a6fa0,
-    inset 0 0 0 6px #120d1b,
-    inset 0 10px 24px rgb(0 0 0 / 35%),
-    0 8px 22px rgb(0 0 0 / 55%);
+    inset var(--px) var(--px) 0 #4a4068,
+    inset calc(var(--px) * -1) calc(var(--px) * -1) 0 #0f0b19,
+    inset calc(var(--px) * 2) calc(var(--px) * 2) 0 #2a2240,
+    0 var(--px) 0 #07050c;
+  clip-path: polygon(
+    0 6px,
+    3px 6px,
+    3px 3px,
+    6px 3px,
+    6px 0,
+    calc(100% - 6px) 0,
+    calc(100% - 6px) 3px,
+    calc(100% - 3px) 3px,
+    calc(100% - 3px) 6px,
+    100% 6px,
+    100% calc(100% - 6px),
+    calc(100% - 3px) calc(100% - 6px),
+    calc(100% - 3px) calc(100% - 3px),
+    calc(100% - 6px) calc(100% - 3px),
+    calc(100% - 6px) 100%,
+    6px 100%,
+    6px calc(100% - 3px),
+    3px calc(100% - 3px),
+    3px calc(100% - 6px),
+    0 calc(100% - 6px)
+  );
 }
 
 .pbtn {
-  --face: linear-gradient(#3b3156, #2b2341);
+  --face: #3a3054;
+  --light: #5a4e7e;
   --edge: #150f22;
-  --depth: 4px;
   position: relative;
   font: 700 13px var(--font-pix);
   letter-spacing: 0.04em;
-  padding: 10px 16px;
-  border: 2px solid #0a0710;
-  border-radius: 8px;
+  padding: 9px 16px 8px;
+  border: var(--px) solid #07050c;
+  border-radius: 0;
   background: var(--face);
   color: var(--fg);
-  text-shadow: 0 1px 0 rgb(0 0 0 / 55%);
+  text-shadow: 0 var(--px) 0 #07050c;
   box-shadow:
-    inset 0 2px 0 rgb(255 255 255 / 16%),
-    inset 0 -2px 0 rgb(0 0 0 / 28%),
-    0 var(--depth) 0 var(--edge),
-    0 calc(var(--depth) + 3px) 8px rgb(0 0 0 / 45%);
+    inset 0 var(--px) 0 var(--light),
+    inset 0 calc(var(--px) * -1) 0 var(--edge),
+    0 var(--px) 0 #07050c;
   transform: translateY(0);
-  transition:
-    transform 60ms,
-    box-shadow 60ms,
-    filter 100ms;
+  transition: transform 50ms steps(1);
 }
 .pbtn:hover:not(:disabled) {
-  filter: brightness(1.14);
+  --face: #443862;
 }
 .pbtn:active:not(:disabled) {
-  transform: translateY(var(--depth));
-  box-shadow:
-    inset 0 2px 4px rgb(0 0 0 / 35%),
-    0 0 0 var(--edge);
+  transform: translateY(var(--px));
+  box-shadow: inset 0 var(--px) 0 var(--edge);
 }
 .pbtn.primary {
-  --face: linear-gradient(#8a6ee0, #6249b8);
+  --face: #6d4fc4;
+  --light: #9a7ee8;
   --edge: #33226e;
-  border-color: #1a1038;
+}
+.pbtn.primary:hover:not(:disabled) {
+  --face: #7a5ad4;
 }
 .pbtn.danger {
-  --face: linear-gradient(#f26355, #c8342a);
+  --face: #d23a2e;
+  --light: #f2705f;
   --edge: #6e140d;
-  border-color: #2a0806;
+}
+.pbtn.danger:hover:not(:disabled) {
+  --face: #e04436;
 }
 .pbtn.gold {
-  --face: linear-gradient(#f6d77a, #d6a93c);
+  --face: #e0b23c;
+  --light: #f6d77a;
   --edge: #7a5414;
   color: #2a1d05;
-  text-shadow: 0 1px 0 rgb(255 255 255 / 45%);
+  text-shadow: 0 var(--px) 0 #f6d77a;
 }
 .pbtn.small {
-  --depth: 3px;
-  padding: 6px 10px;
+  padding: 5px 10px 4px;
   font-size: 11px;
 }
 .pbtn:disabled {
@@ -176,12 +199,12 @@ button {
 }
 
 .field {
-  background: linear-gradient(#08060d, #110c1a);
-  border: 2px solid #0a0710;
-  border-radius: 8px;
+  background: #0b0812;
+  border: var(--px) solid #07050c;
+  border-radius: 0;
   box-shadow:
-    inset 0 3px 6px rgb(0 0 0 / 70%),
-    0 1px 0 rgb(255 255 255 / 10%);
+    inset 0 var(--px) 0 #000,
+    0 var(--px) 0 #3a3054;
   padding: 8px 12px;
   font: 32px/1 var(--font-term);
   color: var(--fg);

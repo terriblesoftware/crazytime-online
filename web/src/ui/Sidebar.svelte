@@ -356,9 +356,8 @@
   .tab {
     flex: 1;
     min-width: 0;
-    border: 2px solid #0a0710;
-    border-radius: 7px;
-    background: linear-gradient(#2e2642, #221b33);
+    border: 3px solid #07050c;
+    background: #2e2642;
     padding: 6px 2px;
     color: var(--muted);
     font: 9px var(--font-pix);
@@ -366,8 +365,8 @@
     justify-items: center;
     gap: 3px;
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 12%),
-      0 3px 0 #110c1b;
+      inset 0 3px 0 #463b64,
+      0 3px 0 #07050c;
     transition:
       transform 60ms,
       box-shadow 60ms;
@@ -378,9 +377,9 @@
   }
   .tab[aria-selected="true"] {
     transform: translateY(3px);
-    background: linear-gradient(#1a1427, #221b33);
+    background: #17112a;
     color: var(--accent);
-    box-shadow: inset 0 2px 5px rgb(0 0 0 / 60%);
+    box-shadow: inset 0 3px 0 #07050c;
   }
   .tab[aria-selected="true"] svg {
     filter: drop-shadow(0 0 4px rgb(169 139 232 / 70%));

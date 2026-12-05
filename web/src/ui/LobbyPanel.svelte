@@ -204,7 +204,7 @@
     align-items: center;
     padding: 5px 8px;
     border: 2px solid transparent;
-    border-radius: 6px;
+    border-radius: 0;
     background: rgb(0 0 0 / 18%);
   }
   .players li.me {
@@ -240,7 +240,7 @@
     color: var(--fg);
     background: #0f0b18;
     border: 2px solid var(--frame);
-    border-radius: 5px;
+    border-radius: 0;
   }
   .kebab {
     border: 0;
@@ -258,7 +258,7 @@
     gap: 4px;
     padding: 6px;
     border: 2px solid var(--frame);
-    border-radius: 6px;
+    border-radius: 0;
     background: var(--panel-2);
   }
   .addbot {
@@ -284,9 +284,10 @@
   }
   .preview {
     padding: 6px;
-    border-radius: 8px;
-    background: rgb(0 0 0 / 25%);
-    box-shadow: inset 0 2px 6px rgb(0 0 0 / 50%);
+    border-radius: 0;
+    background: #0b0812;
+    border: 3px solid #07050c;
+    box-shadow: inset 0 3px 0 #000;
   }
   .pickers {
     display: grid;
@@ -306,9 +307,8 @@
     width: 18px;
     height: 18px;
     padding: 0;
-    border: 2px solid #0a0710;
-    border-radius: 50%;
-    box-shadow: inset 0 2px 0 rgb(255 255 255 / 25%);
+    border: 3px solid #07050c;
+    box-shadow: inset 3px 3px 0 rgb(255 255 255 / 30%);
     cursor: pointer;
   }
   /* a little gap between the natural tones and the fantasy ones */
@@ -334,8 +334,8 @@
     text-align: center;
     font: 30px / 1.1 var(--font-term);
     color: var(--gold);
-    border-radius: 4px;
-    background: linear-gradient(#2a2433 0 49%, #15111b 51% 100%);
+    border-radius: 0;
+    background: linear-gradient(#2a2433 0 50%, #15111b 50% 100%);
     box-shadow: 0 2px 0 #07050a;
   }
   .flap::after {
@@ -359,7 +359,7 @@
     gap: 6px;
     justify-items: center;
     padding: 10px;
-    border-radius: 8px;
+    border-radius: 0;
     background: var(--face);
     color: var(--ink);
     font-size: 12px;

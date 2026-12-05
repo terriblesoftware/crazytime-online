@@ -181,14 +181,14 @@
     height: 22px;
     padding: 0;
     border: 2px solid #2a0806;
-    border-radius: 6px;
-    background: linear-gradient(#f26355, #c8342a);
+    border-radius: 0;
+    background: #d23a2e;
     color: #fff;
     font: 700 11px var(--font-pix);
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 35%),
       0 2px 0 #6e140d,
-      0 3px 5px rgb(0 0 0 / 50%);
+      0 3px 0 #07050c;
     display: none;
     cursor: pointer;
   }
@@ -241,7 +241,7 @@
     display: flex;
     gap: 8px;
     pointer-events: none;
-    filter: drop-shadow(0 10px 24px rgb(0 0 0 / 60%));
+    filter: drop-shadow(0 6px 0 rgb(0 0 0 / 55%));
   }
   .big {
     width: var(--w);

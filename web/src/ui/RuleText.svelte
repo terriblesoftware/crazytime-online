@@ -66,8 +66,8 @@
     background-position: center 52%;
     border: 0.18em solid #fff;
     box-shadow:
-      0 0 0 1px rgb(0 0 0 / 35%),
-      0 0.15em 0.35em rgb(0 0 0 / 35%);
+      0 0 0 2px #1d1826,
+      0 0.15em 0 #1d1826;
   }
   .flaps {
     display: flex;
@@ -79,11 +79,11 @@
     min-width: 1.05em;
     padding: 0.1em 0.05em;
     border-radius: 0.18em;
-    background: linear-gradient(#2b2a31 0 49%, #111015 51%);
+    background: linear-gradient(#2b2a31 0 50%, #111015 50%);
     color: #fff;
     font: 700 1.35em/1.1 var(--font-pix);
     text-align: center;
-    box-shadow: 0 0.08em 0 rgb(0 0 0 / 45%);
+    box-shadow: 0 0.1em 0 #000;
   }
   .flap.gap {
     margin-left: 0.25em;

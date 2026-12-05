@@ -52,7 +52,13 @@
 
 <div class="shell">
   <section class="main">
-    <SpaceBackdrop seed={11} />
+    <SpaceBackdrop
+      seed={11}
+      clocks={[
+        { x: 0.05, y: 0.82, r: 0.09, angle: -0.6, sag: 0.9 },
+        { x: 0.95, y: 0.12, r: 0.07, angle: 0.7, sag: 0.8 },
+      ]}
+    />
     <header class="head">
       <div class="codebox">
         <span class="label">{t.lobby.code}</span>

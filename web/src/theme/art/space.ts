@@ -1,8 +1,34 @@
+import { paintMeltingClock } from "$theme/art/melting";
+
+/** where melting clocks float, as fractions of the backdrop (kept clear of the table and controls) */
+export interface ClockSpot {
+  readonly x: number;
+  readonly y: number;
+  /** radius as a fraction of the shorter side */
+  readonly r: number;
+  readonly angle: number;
+  readonly sag: number;
+}
+
+/** around the game table: the left and right edges, away from the portal, pool, ERROR and clock */
+export const TABLE_CLOCKS: readonly ClockSpot[] = [
+  { x: 0.04, y: 0.36, r: 0.07, angle: -0.5, sag: 0.8 },
+  { x: 0.965, y: 0.5, r: 0.075, angle: 0.4, sag: 0.9 },
+  { x: 0.07, y: 0.63, r: 0.045, angle: 0.9, sag: 0.6 },
+  { x: 0.93, y: 0.27, r: 0.04, angle: -1.1, sag: 0.7 },
+];
+
 /**
- * Pixel-art space backdrop: dithered nebula, warped grid lines and stars, rendered at quarter
- * resolution for a chunky look. Deterministic for a given seed and size.
+ * Pixel-art space backdrop: dithered nebula, warped grid lines, stars and (optionally) melting
+ * clocks, rendered at quarter resolution for a chunky look. Deterministic for a given seed and size.
  */
-export function drawSpace(width: number, height: number, seed = 7, scale = 4): HTMLCanvasElement {
+export function drawSpace(
+  width: number,
+  height: number,
+  seed = 7,
+  scale = 4,
+  clocks: readonly ClockSpot[] = [],
+): HTMLCanvasElement {
   const w = Math.max(32, Math.round(width / scale));
   const h = Math.max(32, Math.round(height / scale));
   const canvas = document.createElement("canvas");
@@ -66,5 +92,16 @@ export function drawSpace(width: number, height: number, seed = 7, scale = 4): H
       ctx.fillRect(x, y - 1, 1, 3);
     }
   }
+  const short = Math.min(w, h);
+  clocks.forEach((spot, i) => {
+    paintMeltingClock(ctx, {
+      x: spot.x * w,
+      y: spot.y * h,
+      r: Math.max(4, spot.r * short),
+      angle: spot.angle,
+      sag: spot.sag,
+      seed: seed * 31 + i * 977,
+    });
+  });
   return canvas;
 }

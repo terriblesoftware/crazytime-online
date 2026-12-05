@@ -8,7 +8,7 @@ import type { Cue } from "$director/cues";
 import { playerName, revealedOf, type LobbyModel } from "$model/model";
 import { drawCardBack, drawCardFace } from "$theme/art/cards";
 import { HAND_H, HAND_TIP_Y, HAND_W, handCanvas, type HandKind } from "$theme/art/hands";
-import { drawSpace } from "$theme/art/space";
+import { TABLE_CLOCKS, drawSpace } from "$theme/art/space";
 import { PALETTE } from "$theme/palette";
 import {
   bubbleAnchor,
@@ -244,7 +244,7 @@ export class TableScene {
     this.#size = size;
     this.#world.scale.set(size / 100);
     if (resized) {
-      const space = drawSpace(size, size, 7, 4);
+      const space = drawSpace(size, size, 7, 4, TABLE_CLOCKS);
       this.#textures.get("space")?.destroy(true);
       const texture = Texture.from(space);
       texture.source.scaleMode = "nearest";

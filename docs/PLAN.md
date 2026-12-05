@@ -1,0 +1,260 @@
+# Chaoz Time — Frontend + Server Fork Plan
+
+> Status: **FINAL DRAFT for approval.** Decision IDs (Dn) trace back to the Q&A; the full log is in the appendix.
+> Wireframe reference (v5): https://claude.ai/artifact/XGAPot3MNbgKq8ubHnSSz2
+> (source: scratchpad `wireframes/chaoz-wireframes.html`; copied into `docs/wireframes/` in Phase 0).
+
+## 1. Context
+
+The user hand-wrote a Rust/axum WebSocket server (`~/repos/crazytime-server`) implementing their digital
+interpretation of a real-time clock-counting card game (mechanics from the KOSMOS game "Crazy Time").
+Two vibe-coded frontends failed. Goal: an excellent, tasteful, smooth, long-lived web game, plus a
+**Claude-owned fork** of the server (the user's repo stays free of AI code).
+
+Non-negotiables:
+- **Server is authoritative.** The client never computes turns, expected moves, active effects, correctness,
+  winners/losers or timeouts. It may project card counts from events.
+- **Original identity**: working title **"Chaoz Time"** (one constant), all art original (D1).
+- **Gameplay feel + UX first** on placeholder art; stylized art is the last phase, and must drop in
+  without code changes (D26).
+- Desktop landscape first; layout/input layers ready for phone later (D3).
+- Elegant, simple, state-machine-driven code; tests that catch edge cases; Claude **watches real rendered
+  play** while tuning (D43).
+
+## 2. Game model (from the server — source of truth)
+
+- **Lobby → Game → Match → Round** (UI uses these words, D5). Round = run until someone loses the pile.
+  Match = until someone declares "I won" with an empty stack; a new rule is added at match end.
+- Actions: `Move(CountAndLayCard(Count) | Count(Count) | LayCard)`, `Hit(Single|Double|UpsideDown)`,
+  `ReportError`, `DeclareWin`. `Count` = 00:00–19:30 in half hours + `NameOfThisRule` (a literal utterance:
+  the player *says* "the name of this rule", D6).
+- Every action is accepted and broadcast; errors stay silent until reported; the latest error-maker loses
+  (with reaction-time grace). Faulty report → reporter loses. Faulty "I won" → declarer loses.
+- 63 cards, 8 clock types; 2 default rules (sync-hit; time machine reverses **counting direction only**,
+  D45) + random criteria × effect pairs; ≥2 criteria at once = short circuit.
+
+## 3. Product spec
+
+### Screens
+- **Start** (D23): wordmark; one row `[CODE][JOIN]`; full-width `[HOST GAME]`. Local code validation
+  (6 chars, alphabet `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`). Invite link `/#CODE` auto-joins (D24).
+  No name gate (D59).
+- **Lobby** (D24, D58, D69): full-screen grid of player tiles (still hand sprite + name, HOST badge),
+  big code, copy-link button (fixed width), QR popover (D30). Host: START GAME (≥3 players; UI caps at 12).
+  CHANGE NAME any time. Collapsible right sidebar.
+- **Game** (D11, D52): `rules column (all leftover width) | square game view (full height) | collapsible
+  sidebar`. Waiting-for-match overlay blurs only the square (D32). Late joiners spectate read-only with a
+  "you'll join next match" banner (D33).
+
+### Right sidebar tabs
+Match (seat order, you highlighted, offline dimmed) · **Log** (D70) · Lobby (players, host, kick /
+make-host menu for host, "longest-staying becomes host" note, D60) · Lobby settings (all fields, plain
+inputs, seconds, host-only, D40) · Client settings (name, music/SFX volume, server address disabled
+while in a lobby, controls list).
+
+### Rules column (D25, D46, D68)
+Square criteria cards (green frame) in an auto-fill grid; hover → criteria + effect pair, staying inside
+the column (right-half cards grow left, left-half grow right). Host: remove (with REMOVE/KEEP confirm),
+"+ ADD RULE" tile. New rule (`RuleAdded`): centre reveal of both cards with flip, skippable by click/key,
+then they fly into the grid.
+
+### Game square
+- **Table** (D22): regular N-gon (3→hexagon, 4→octagon, ≥5 one edge per seat), metal rail + gem rivets;
+  you at the bottom, next player to your left. Per seat: hidden pile (edges stepped toward owner) and
+  revealed pile in front (only top face visible). No names/counts at seats. Card size shrinks above 8.
+- **Centre target** same size as cards, no icon; hover raises your right hand; click = Single hit (D55).
+- **Portal clock** top-left: decorative; speeds up and pulses in the last 4 s; runs backwards while
+  counting is reversed (D17, D37).
+- **Card pool** top-right. **ERROR** button bottom-left (D20). **Count clock** bottom-right (D47, D50).
+- **I WON!** button only when your hidden pile is 0 (D19).
+- Speech bubbles on the owner's left of their pile, tiny name tag, above flying cards (D18, D64).
+
+### Count clock (D15, D47)
+States: **off** (black) → **ready** (blinking underscore) → digits/phrase. Opens on Space, click on the
+LCD, or click on own pile. Digits auto-format (`1`→01:00, `13`→13:00, `123`→12:30, `013`→01:30);
+unrepresentable values (e.g. 15:50, 20:00) shown red and never sent. `N` = "the name of this rule".
+Enter / card button = say + lay; Shift+Enter / megaphone = say only; empty + lay = lay only; Esc = off.
+
+### Hit gesture (D16, D48, D56, D65, D66)
+Hidden by default. Cursor enters the bottom trigger strip (~6.5 % of the square) → hands rise at fixed
+positions. Zones by x: left (to the edge) = **both hands**, middle = **one hand**, right = **palm up**
+(right hand rolls 180° around its pinky edge, ending one hand-width further right). Click = hit; rising
+above the bottom 30 % closes. Priorities: ERROR button always wins (hands step aside over it); palm-up
+wins over the clock; clicking your own pile wins over a hit.
+
+### Round end (D13, D53, D61, D62, D67)
+Any report → full-screen red **ERROR!** splash (~1 s) for everyone → verdict panel: title (Error reported
+· Hit last · Timeout · Invalid win declaration · Invalid error report), "<name> takes the cards" + reason,
+"See errors made" when relevant → pickup animation (revealed cards gather, loser's share to their pile,
+rest to pool). Between rounds: auto-start countdown with host PAUSE/PLAY (pause persists), or host START
+ROUND when auto-start is off. Round-end UI clears when the next round starts.
+
+### Keyboard (D41)
+Space open clock · F one hand · D both hands · G palm up · E ERROR · W I won (only at 0 cards).
+In clock: 0–9 · N · Backspace · Enter · Shift+Enter · Esc. Keymap is a table (rebinding later).
+Digit-anywhere auto-open: not now (D29).
+
+### Audio (D21, D63)
+Music loops in game; separate music/SFX volume. SFX set: button thocks, LCD beeps, tick/tack (last 4 s),
+error buzzer, card flip, hit thump, rule-reveal sting. Placeholders: `knas-time-web/assets/*.opus`
+(user's) + synthesized; final audio from the user. Asset manifest makes swaps trivial.
+
+### Feel spec (initial targets, tuned in Phase 4)
+| Moment | Target |
+|---|---|
+| Card reveal (D57) | one motion, ~950 ms: lift + flip + turn upright + zoom to ~24 % of square near own seat (250 ms), hold (~440 ms), land on revealed pile (260 ms). Must show the face (no CSS filter on 3D elements). |
+| Hit | hand flies in from seat direction 140 ms, fingertips on target, target bump; hands stack in hit order |
+| Hand menu | rise 200 ms spring; palm roll 340 ms |
+| ERROR splash → verdict | 1000 ms; verdict auto-hides at ~5 s unless expanded |
+| Pickup | 850 ms per card, 22 ms stagger, via centre |
+| Rule reveal | flips at 350/650 ms, auto-continue 6.5 s, skippable |
+| Bubbles | pop 180 ms (stepped), live 2.6 s, fade 0.4 s |
+| Tick-tack | last 4 s: one tick/tack + red edge pulse per second |
+
+Director rule: animation never delays truth. A new event fast-forwards whatever would conflict
+(e.g. the next reveal ends the previous hold); a snapshot cancels everything and jumps to state.
+
+## 4. Architecture
+
+```
+crazytime-online/                  git monorepo (D4)
+  flake.nix                        dev shell: rust toolchain, node, pnpm, playwright browsers
+  server/                          Rust fork (axum, tokio)
+    src/protocol.rs                ALL wire types, #[derive(ts_rs::TS)] → web/src/protocol/generated/
+    src/bots/                      dev bots (feature `dev-bots`, D39)
+  web/                             Vite + Svelte 5 + TypeScript (strict)
+    src/protocol/                  generated types (never hand-edited) + typed command builders
+    src/net/                       socket FSM: idle→connecting→open→(dropped→reconnecting≤15s)→lost;
+                                   seq tracking; gap → FetchLobbyInfo → snapshot; token persisted
+    src/model/                     pure reducer (Model, ServerMessage) → Model, exhaustive; selectors
+                                   (seat layout, projected card counts, log entries)
+    src/director/                  events + model diffs → timeline of scene commands (queue, priorities,
+                                   fast-forward, cancel on snapshot); also drives SFX cues
+    src/scene/                     PixiJS v8 table: polygon, piles, cards, hands, bubbles, portal, target
+    src/input/                     FSMs: count clock, hit gesture, keymap; pointer-priority resolver
+    src/ui/                        Svelte: Start, Lobby, Game shell, sidebars, rules column, overlays
+    src/audio/                     Howler wrapper, manifest, tick-tack scheduler (clock-offset aware)
+    src/theme/                     design tokens + art manifest (cards, hands, rail, backgrounds)
+    src/i18n/                      English message catalog (D42)
+  e2e/                             Playwright: real server + dev bots, scripted scenarios, screenshots
+  docs/                            PLAN.md (this plan), wireframes/, feel-spec.md
+```
+
+Invariants (enforced by structure + lint rules):
+1. Only the reducer writes the Model; it's pure and synchronous.
+2. Renderers (Svelte, Pixi) read Model + director output only; they never import `net/`.
+3. Every `ServerMessage` variant is handled with an exhaustive `switch` (`never` check).
+4. Local FSMs are discriminated unions with pure transition functions + unit tests (D10).
+5. No game-rule logic in TypeScript (no turn/expected-move/winner computation).
+6. Art, sounds, strings come from manifests/catalogs, never inline.
+7. Pixi is confined to `scene/`; Svelte never touches Pixi objects directly (D8).
+
+## 5. Server fork changes (`server/`)
+
+Protocol / features:
+- Copy `~/repos/crazytime-server` into `server/` (fresh history, attribution note in README).
+- All wire types in `protocol.rs` with `ts-rs` export; **durations as integer milliseconds**; every packet
+  carries `server_time` (client clock-offset estimate for tick-tack/countdowns).
+- `LobbyInfo.players: Vec<PlayerInfo { id, name, online, joined_at }>` in join order (online status in
+  snapshot; spectators = lobby players not in the match).
+- `MatchInfo.players` as an ordered `Vec` (stable seat order; currently built from a `HashMap`).
+- Usernames: `SetName(String)` → `PlayerRenamed { id, name }`; unique per lobby (case-insensitive),
+  1–20 chars, default `Player #N` (D59).
+- Host leaves → longest-staying player becomes host (D60). Kick implemented. Host can cancel a match.
+- Auto-start match/round implemented with round/match IDs on timers (no stale timers);
+  `RoundScheduled { starts_at }` for synced countdowns; `SetAutoStartPaused(bool)` →
+  `AutoStartPausedChanged(bool)` (D61).
+- Timeouts (D36): Moves chain → expected player; Hit chain → all non-hitters; unreported error → everyone.
+  `RoundTerminationType::Timeout(Vec<PlayerId>)`; cards split round-robin, each capped at max pickup,
+  leftovers to pool; one `PlayerPickedUpRevealedCards` per loser; next starter random among losers.
+- Leaving mid-round with ≥3 left → `RoundVoided` (leaver's cards to pool, others' revealed cards back under
+  their own piles) (D38); <3 → match cancelled.
+- Settings validation (bounds, non-negative durations, cards per player feasible).
+
+Robustness: fix every panic in `bugs_todo.txt` (reconnect races, unwraps after leave, div-by-zero);
+`revealed_card_stacks` cleaned on leave; last-player leave broadcasts; errors for silent no-ops.
+
+Dev bots (D39): in-process players with policies (correct / error rate / hit delay distribution / idle),
+added via a dev-only host message; used by the dev panel and E2E.
+
+Any further rule-behaviour change is confirmed with the user first.
+
+## 6. Phases & acceptance criteria
+
+**Phase 0 — Scaffold.** git init; flake dev shell; pnpm workspace; `server/` imported and building;
+`web/` Vite + Svelte 5 + Pixi + strict TS; ts-rs generation script; one `check` command running
+rustfmt, clippy `-D warnings`, cargo test, tsc, ESLint, Prettier, Vitest, drift check; `docs/` with this
+plan, wireframe, and a repo `CLAUDE.md` stating the invariants.
+✔ `check` passes on a clean clone; changing a Rust wire type without regenerating fails `check`.
+
+**Phase 1 — Server fork.** Everything in §5, with unit tests for each rule path (timeouts, splits,
+voiding, host succession, renames, pause/countdown, settings validation) and bot-driven integration tests.
+✔ A 6-bot match plays to completion 100× in CI without panics; every new message covered by tests.
+
+**Phase 2 — Client core.** `net/`, `model/`, `director/` skeleton, `input/` FSMs, `protocol/` builders;
+golden tests: recorded bot sessions replayed through the reducer; sequence-gap → resync; snapshot replaces
+state mid-animation; reconnect within grace.
+✔ Reducer tests cover every `ServerMessage` variant; FSM transition tables fully tested.
+
+**Phase 3 — Playable grey-box.** All screens and the game view per §3 on placeholder art (wireframe v5
+look), wired to the real server; dev panel to add bots. Claude plays matches against bots in a real
+browser (Playwright recordings + screenshots) and fixes what it sees.
+✔ Full flow host → lobby → game → several matches with 3–12 players; every interaction in §3 works;
+E2E scenarios for each round-end type pass with screenshots reviewed.
+
+**Phase 4 — Feel pass.** Tune every row of the feel spec while watching recorded play; audio integration
+with placeholders; performance budget (60 fps on a mid laptop at 12 players).
+✔ User play-test sign-off on feel.
+
+**Phase 5 — Style.** Style exploration (pixel / painted / hybrid mockups, D27) → chosen direction →
+original art for cards, back, hands (skin-ready, D12), rail, portal, backgrounds, UI chrome via manifests.
+✔ Swapping the art manifest changes the look with zero code changes.
+
+**Phase 6 — Deploy.** Static web build (configurable default endpoint) + server container/binary with
+CORS; deployment notes (D35).
+
+Extensive QA happens throughout Phases 3–5 (user: "lots of issues can be fixed later by extensive QA").
+
+## 7. Verification (how we know it works)
+
+- `check` (Phase 0) on every change.
+- Server: `cargo test` (rules, termination paths) + bot integration matches.
+- Client: Vitest for reducer (all variants), FSMs, formatters (`fmt` cases incl. 13, 013, 123, 1930, 2000),
+  geometry (3–12 seats), director ordering/cancellation.
+- E2E: Playwright against a real server with bots — scripted scenarios: sync hit, palm/both-hands rules,
+  error report valid/invalid, timeout (each chain type), invalid win, leave mid-round (void), host
+  succession, reconnect within 15 s, sequence gap resync, late joiner spectating. Screenshots/video kept
+  as artifacts; Claude reviews them visually each iteration.
+
+---
+
+## Appendix A — Decision log
+
+D1 working title Chaoz Time, original art · D2→D27 mockups first, style later · D3 desktop first,
+mobile-ready · D4 monorepo, fork free to evolve · D5 Round/Match/Game · D6 "name of this rule" is an
+utterance · D8 TS + Vite + Svelte 5 + Pixi + Howler, ts-rs types · D9 layered architecture · D10 hand-rolled
+FSMs · D11 three-column layout, collapsible sidebar · D12 usernames, no player colours, hand skins later ·
+D13 short verdict + expandable errors, host can hold next round · D14 server rules only; correct-report
+reward setting animates cards to pool · D15 count input · D16 hit gesture · D17 decorative portal ·
+D18 others' actions (bubbles, flips, hands) · D19 I won only at 0 · D20 ERROR + hotkey · D21 placeholder
+audio · D22 N-gon table · D23 start screen · D24 lobby (ready-up later removed, D58) · D25 skippable centre
+rule reveal · D26 feel first, art last · D29 no digit-anywhere for now · D30 QR popover · D31 static
+placeholder background · D32 contextual host tools · D33 late joiners spectate · D34 subtle net status ·
+D35 static web + separate server, endpoint setting · D36 timeout rules + split · D37 4 s tick window ·
+D38 void round on leave · D39 dev bots · D40 plain settings · D41 hotkeys · D42 i18n-ready English ·
+D43 quality gates + watching real play · D44 fork features before grey-box UI · D45 time machine = count
+direction only · D46 confirm rule removal · D47 clock states/buttons · D48 fixed hand zones · D50 clock
+bottom-right, small · D51 inspiration_1 as style reference · D52 columns fill viewport · D53 ERROR splash ·
+D54 still lobby hands · D55 target hover/click · D56 hand geometry · D57 card reveal motion · D58 no
+ready-up · D59 names · D60 host succession · D61 pause · D62 verdict titles · D63 SFX set · D64/D65 input
+priorities · D66 trigger strip · D67 clear round UI · D68 rule peek in column · D69 no lobby layout shift ·
+D70 action log tab.
+
+## Appendix B — Sources
+
+Manual (German, scanned, `inspiration/crazy_time_manual.pdf`); server `~/repos/crazytime-server`
+(`lib.rs`, `rules.rs`, `game.rs`, `game/match.rs`, `game/round.rs`, `card.rs`, `lobby.rs`,
+`bugs_todo.txt`); user's earlier answers (`knas-time-web/temp.md`, `AGENTS.md`, opencode history);
+inspiration images (`inspiration_1.png` = style reference; blooket/lobby layout refs); upstream
+prototype zip (QR invite idea, N-gon geometry). Earlier failed frontends were used only to learn the
+user's stated preferences, not as code or design sources.

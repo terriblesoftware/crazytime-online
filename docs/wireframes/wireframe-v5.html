@@ -1,0 +1,1092 @@
+<title>Chaoz Time Wireframes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&family=Silkscreen:wght@400;700&family=VT323&display=swap">
+<style>
+/* Layout: rules | square game view (pixel space + N-gon table) | collapsible tabbed sidebar. Single dark look by choice (D51). */
+:root {
+  color-scheme: dark;
+  --bg: #0d0a16;
+  --panel: #1a1426;
+  --panel2: #231b33;
+  --frame: #4c4268;
+  --frame-hi: #6f6592;
+  --frame-lo: #0a0811;
+  --fg: #ece6f7;
+  --muted: #9b90b4;
+  --accent: #a98be8;
+  --gem: #c46cf0;
+  --danger: #e2463b;
+  --gold: #e6c35c;
+  --felt: #261d38;
+  --face: #f1eee6;
+  --ink: #1d1826;
+  --lcd: #050806; --seg: #6cf08a; --seg-off: #10291a; --seg-bad: #ff5a52;
+  --pix: "Silkscreen", "Courier New", monospace;
+  --body: "Pixelify Sans", system-ui, sans-serif;
+  --term: "VT323", "Courier New", monospace;
+}
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.35 var(--body); overflow: hidden; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr; }
+
+.pix { background: var(--panel); border: 3px solid var(--frame); box-shadow: inset 0 0 0 2px var(--frame-lo), inset 0 3px 0 2px rgba(255,255,255,.04);
+  clip-path: polygon(0 6px, 3px 6px, 3px 3px, 6px 3px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px), calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px)); }
+.pbtn { font: 700 13px var(--pix); letter-spacing: .02em; padding: 10px 16px; background: var(--panel2); border: 3px solid var(--frame); box-shadow: inset 0 -4px 0 rgba(0,0,0,.35), inset 0 2px 0 rgba(255,255,255,.08); color: var(--fg); }
+.pbtn:active { box-shadow: inset 0 2px 0 rgba(0,0,0,.35); transform: translateY(2px); }
+.pbtn.primary { background: #6d4fb5; border-color: #9c82e0; }
+.pbtn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+
+.wfbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding-block: 7px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  border-bottom: 1px dashed #3a3150; background: #08060d; font: 12px system-ui, sans-serif; color: var(--muted); }
+.wfbar .tag { font: 700 10px var(--pix); color: var(--accent); }
+.wfbar nav { display: flex; gap: 4px; }
+.wfbar a { color: var(--muted); text-decoration: none; padding: 3px 9px; border-radius: 4px; border: 1px solid transparent; }
+.wfbar a[aria-current="page"] { color: var(--fg); border-color: #3a3150; background: #1a1426; }
+.sim { display: none; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sim.on { display: flex; }
+.sim button, .sim label { font-size: 12px; padding: 3px 8px; border-radius: 4px; border: 1px solid #3a3150; background: #1a1426; }
+.sim label { display: inline-flex; gap: 6px; align-items: center; }
+.sim input[type=range] { width: 90px; accent-color: var(--accent); }
+.sim .sep { width: 1px; height: 18px; background: #3a3150; }
+
+.screen { min-height: 0; height: 100%; position: relative; }
+.screen[hidden] { display: none !important; }
+canvas.space { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; }
+
+.start { display: grid; place-items: center; overflow: hidden; }
+.start-box { position: relative; display: grid; gap: 12px; width: min(380px, calc(100% - 32px)); padding: 26px 22px 18px; }
+.wordmark { font: 700 clamp(40px, 7vw, 60px)/.95 var(--pix); text-align: center; margin-bottom: 14px; color: var(--gold); text-shadow: 3px 3px 0 #7a3d12, 6px 6px 0 rgba(0,0,0,.4); }
+.wordmark small { display: block; font: 400 10px var(--pix); color: var(--muted); text-shadow: none; margin-top: 12px; }
+.join-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+.field { background: #0f0b18; border: 3px solid var(--frame); padding: 8px 12px; font: 34px/1 var(--term); letter-spacing: .25em; text-transform: uppercase; min-width: 0; color: var(--fg); }
+.field::placeholder { color: #4d4466; }
+.field.bad { border-color: var(--danger); }
+.hint { min-height: 18px; font-size: 13px; color: #ff8a80; text-align: center; }
+.modal-back { position: fixed; inset: 0; background: rgba(5,4,8,.65); display: grid; place-items: center; z-index: 50; }
+.modal { padding: 22px; width: min(360px, calc(100% - 32px)); display: grid; gap: 12px; }
+.modal h2 { margin: 0; font: 700 16px var(--pix); }
+.modal .field { font-size: 28px; letter-spacing: .04em; text-transform: none; }
+
+.shell { display: grid; grid-template-columns: minmax(0,1fr) auto; height: 100%; min-height: 0; }
+.game-shell { grid-template-columns: minmax(180px,1fr) var(--sq, 1fr) auto; }
+.side { width: 296px; margin: 8px; display: grid; grid-template-rows: auto 1fr; min-height: 0; overflow: hidden; transition: width .2s ease; }
+.side.collapsed { width: 60px; }
+.side-tabs { display: flex; gap: 3px; padding: 8px; border-bottom: 2px solid var(--frame-lo); }
+.side.collapsed .side-tabs { flex-direction: column; }
+.side-tabs button { flex: 1; min-width: 0; border: 2px solid transparent; background: none; padding: 6px 2px; color: var(--muted); font: 10px var(--pix); display: grid; justify-items: center; gap: 3px; }
+.side-tabs button[aria-selected="true"] { background: var(--panel2); border-color: var(--frame); color: var(--fg); }
+.side-tabs svg { width: 18px; height: 18px; }
+.side.collapsed .side-tabs span { display: none; }
+.side-body { overflow: auto; padding: 14px; min-height: 0; }
+.side.collapsed .side-body { display: none; }
+.side h3, .rules h3 { margin: 0 0 10px; font: 700 11px var(--pix); color: var(--muted); }
+.plist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.plist li { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 8px; padding: 5px 8px; border: 2px solid transparent; }
+.plist li.me { background: var(--panel2); border-color: var(--accent); }
+.plist li.off { opacity: .45; }
+.plist .n { font: 20px var(--term); color: var(--muted); }
+.plist .tagline { font-size: 12px; color: var(--muted); }
+.kebab { border: 0; background: none; color: var(--muted); padding: 0 4px; font-size: 18px; }
+.kebab:disabled { opacity: .3; cursor: not-allowed; }
+.settings { display: grid; gap: 10px; }
+.settings label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+.settings input, .settings select { background: #0f0b18; border: 2px solid var(--frame); padding: 4px 8px; color: var(--fg); font: 20px var(--term); }
+.settings input[type=range] { padding: 0; accent-color: var(--accent); }
+.settings input:disabled, .settings select:disabled { opacity: .55; }
+.settings .unit { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; }
+.note { font-size: 13px; color: var(--muted); border-left: 3px solid var(--frame); padding-left: 8px; margin: 0 0 10px; }
+.log { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font: 19px/1.1 var(--term); }
+.log li { display: grid; grid-template-columns: 4.2ch 1fr; gap: 8px; padding: 2px 4px; }
+.log li span:first-child { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.log li.hit span:last-child { color: #f3c99a; }
+.log li.err span:last-child { color: #ff8a80; }
+.log li.round { margin-top: 6px; border-top: 2px solid var(--frame); padding-top: 6px; font: 10px var(--pix); color: var(--gold); }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; font-size: 13px; }
+kbd { font: 10px var(--pix); background: var(--panel2); border: 2px solid var(--frame); border-bottom-width: 4px; padding: 1px 6px; color: var(--fg); justify-self: start; }
+
+.lobby-main { position: relative; display: grid; grid-template-rows: auto 1fr auto; min-height: 0; padding-block: 22px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); gap: 18px; overflow: hidden; }
+.lobby-main > *:not(canvas) { position: relative; }
+.lobby-head { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; justify-content: center; }
+.codebox { display: grid; gap: 4px; justify-items: center; }
+.codebox .lbl { font: 10px var(--pix); color: var(--muted); }
+.bigcode { font: clamp(48px, 7vw, 80px)/1 var(--term); letter-spacing: .16em; padding: 6px 12px 4px 24px; color: var(--gold); }
+#copyLink { min-width: 19ch; }
+.lobby-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.small { padding: 6px 10px; font-size: 11px; }
+.qr-pop { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 5; box-shadow: 0 10px 30px rgba(0,0,0,.6); display: grid; gap: 6px; justify-items: center; padding: 10px; background: var(--face); color: var(--ink); font-size: 12px; }
+.qr-pop canvas { width: 132px; height: 132px; image-rendering: pixelated; }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; align-content: start; overflow: auto; min-height: 0; }
+.ptile { padding: 14px 10px 10px; display: grid; justify-items: center; gap: 6px; position: relative; animation: pop .35s cubic-bezier(.2,1.4,.4,1); }
+.ptile.me { border-color: var(--accent); }
+.ptile .hand-ico { width: 40px; }
+.ptile .hand-ico svg { width: 100%; display: block; }
+.ptile .name { font: 22px var(--term); }
+.ptile .crown { position: absolute; top: 8px; left: 10px; font: 9px var(--pix); color: var(--gold); }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } }
+@keyframes wave { 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
+.lobby-foot { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+.rules { margin: 8px; padding: 12px; overflow: auto; min-height: 0; }
+.rgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; align-content: start; }
+.rcard { aspect-ratio: 1; min-width: 0; overflow-wrap: anywhere; background: var(--face); color: var(--ink); font: 500 11px/1.2 var(--body); display: grid; place-items: center; text-align: center; padding: 8px; position: relative; border: 4px solid #5e8f4f; box-shadow: inset 0 0 0 2px #2c4524; }
+.rcard.eff { border-color: #c4693a; box-shadow: inset 0 0 0 2px #6b3018; }
+.rcard .x { position: absolute; top: 0; right: 0; border: 0; background: var(--ink); color: var(--face); width: 18px; height: 18px; font: 10px var(--pix); display: none; padding: 0; }
+.rcard:hover .x, .rcard:focus-within .x { display: block; }
+.rcard .confirm { position: absolute; inset: 0; background: rgba(29,24,38,.95); color: var(--face); display: grid; place-content: center; gap: 6px; font: 9px var(--pix); }
+.rcard .confirm div { display: flex; gap: 4px; justify-content: center; }
+.rcard .confirm button { border: 2px solid var(--face); background: none; font: 9px var(--pix); padding: 3px 5px; }
+.rcard .confirm button.yes { background: var(--danger); border-color: var(--danger); }
+.radd { aspect-ratio: 1; border: 3px dashed var(--frame); background: none; color: var(--muted); font: 10px var(--pix); }
+.rpeek { position: fixed; z-index: 40; display: flex; gap: 8px; pointer-events: none; filter: drop-shadow(0 10px 24px rgba(0,0,0,.6)); }
+.rpeek .rcard { width: var(--pw, 156px); font-size: 14px; padding: 14px; }
+.rpeek .k { position: absolute; bottom: 7px; left: 0; right: 0; font: 8px var(--pix); opacity: .55; }
+
+.stage { container-type: size; min-width: 0; min-height: 0; display: grid; place-items: center; padding: 8px 0; }
+.rules { display: flex; flex-direction: column; }
+.square { width: min(100cqw, 100cqh); aspect-ratio: 1; position: relative; container-type: size; overflow: hidden; user-select: none; background: #0a0714; }
+.square::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 30; }
+.square.pulse::after { animation: pulse .55s ease-out; }
+@keyframes pulse { 0% { box-shadow: inset 0 0 0 5cqmin rgba(226,70,59,.45); } 100% { box-shadow: inset 0 0 0 0 rgba(226,70,59,0); } }
+.table-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.layer { position: absolute; inset: 0; }
+
+.card { position: absolute; left: 50%; top: 50%; width: var(--card); aspect-ratio: 1; margin: calc(var(--card) / -2) 0 0 calc(var(--card) / -2); transform-style: preserve-3d; }
+.card .f, .card .b { position: absolute; inset: 0; backface-visibility: hidden; overflow: hidden; }
+.card .b { background: #22307a; border: 0.45cqmin solid #e6c35c; box-shadow: inset 0 0 0 0.35cqmin #121a4a; display: grid; place-items: center; }
+.card .b svg { width: 62%; height: 62%; }
+.card .f { background: var(--face); transform: rotateY(180deg); border: 0.3cqmin solid #b9b3a6; display: grid; place-items: center; }
+.card .f svg { width: 100%; height: 100%; display: block; }
+.card.up { transform: rotateY(180deg); }
+.card.edge .b { background: #18225a; box-shadow: none; }
+.card.edge .f { background: #d8d3c8; }
+.stack { position: absolute; width: var(--card); aspect-ratio: 1; margin: calc(var(--card) / -2) 0 0 calc(var(--card) / -2); }
+.stack.mine { cursor: pointer; }
+.stack.mine:hover .card:last-child .b { border-color: #fff3c4; }
+.target { position: absolute; left: 50%; top: 50%; width: var(--card); aspect-ratio: 1; margin: calc(var(--card) / -2) 0 0 calc(var(--card) / -2); background: #3a2460; border: 0.45cqmin solid #9a6fe0; box-shadow: inset 0 0 0 0.35cqmin #1d1033; display: grid; place-items: center; }
+.target { cursor: pointer; }
+.target::after { content: ""; position: absolute; inset: 22%; border: 0.35cqmin dashed #9a6fe0; }
+
+.bubble { position: absolute; transform: translate(-50%, -100%); background: #fff; color: #111; border: 0.45cqmin solid #111; padding: 0.2cqmin 1.4cqmin 0; font: 5.2cqmin/1 var(--term); white-space: nowrap; z-index: 16; animation: bub .18s steps(3); transition: opacity .35s; box-shadow: 0.6cqmin 0.6cqmin 0 rgba(0,0,0,.45); }
+.bubble.phrase { font-size: 3.4cqmin; padding-block: 0.6cqmin 0.2cqmin; }
+.bubble .who { position: absolute; left: 0.8cqmin; top: -2.9cqmin; font: 1.6cqmin var(--pix); color: var(--fg); text-shadow: 0.25cqmin 0.25cqmin 0 #000; white-space: nowrap; }
+.bubble::after { content: ""; position: absolute; left: auto; right: 1.6cqmin; transform: scaleX(-1); bottom: -2cqmin; width: 2cqmin; height: 2cqmin; background: #111; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.bubble::before { content: ""; position: absolute; left: auto; right: 2.05cqmin; transform: scaleX(-1); bottom: -1.1cqmin; width: 1.2cqmin; height: 1.2cqmin; background: #fff; clip-path: polygon(0 0, 100% 0, 0 100%); z-index: 1; }
+.bubble.fade { opacity: 0; }
+@keyframes bub { from { transform: translate(-50%, -100%) scale(.5); } }
+
+.hitmark { position: absolute; width: calc(var(--card) * 1.05); z-index: 9; pointer-events: none; transform-origin: 50% 8%; }
+.hitmark svg { width: 100%; display: block; filter: drop-shadow(0.5cqmin 0.8cqmin 0 rgba(0,0,0,.45)); }
+
+.portal { position: absolute; left: 2.5cqmin; top: 2.5cqmin; width: 16cqmin; aspect-ratio: 1; image-rendering: pixelated; }
+.pool { position: absolute; right: 4cqmin; top: 3.5cqmin; width: var(--card); height: calc(var(--card) * 1.6); }
+.pool .card { top: auto; bottom: 0; margin: 0 0 0 calc(var(--card) / -2); }
+.err-btn { position: absolute; left: 2.5cqmin; bottom: 3.5cqmin; width: 13cqmin; aspect-ratio: 1; border-radius: 50%; border: 0.7cqmin solid #2a0b09; background: radial-gradient(circle at 38% 32%, #ff7a6a 0 18%, var(--danger) 19% 70%, #a8261d 71%); color: #fff; font: 700 2.6cqmin var(--pix); text-shadow: 0.3cqmin 0.3cqmin 0 #6a120c; z-index: 8; box-shadow: 0 1cqmin 0 #5c120c; transition: transform .05s, box-shadow .05s; }
+.err-btn:active, .err-btn.press { transform: translateY(0.8cqmin); box-shadow: 0 0.2cqmin 0 #5c120c; }
+.won-btn { position: absolute; left: 50%; bottom: 20cqmin; transform: translateX(-50%); z-index: 8; border: 0.5cqmin solid #6e5414; background: var(--gold); color: #2a1d05; font: 700 2.4cqmin var(--pix); padding: 1.2cqmin 2.6cqmin; box-shadow: inset 0 -0.6cqmin 0 #b48b2a; animation: shine 1.4s steps(4) infinite; }
+@keyframes shine { 50% { filter: brightness(1.25); box-shadow: inset 0 -0.6cqmin 0 #b48b2a, 0 0 3cqmin rgba(230,195,92,.7); } }
+.sq-hands .won-btn, .sq-hands .countbox { pointer-events: none; }
+.sq-hands .won-btn { opacity: .55; }
+
+.countbox { position: absolute; right: 2.5cqmin; bottom: 2.5cqmin; z-index: 8; display: grid; grid-template-columns: auto auto; gap: 0.9cqmin; padding: 1cqmin; }
+.lcd { background: var(--lcd); border: 0.5cqmin solid #24202f; box-shadow: inset 0 0 0 0.3cqmin #000; width: 21cqmin; height: 9.5cqmin; display: grid; place-items: center; cursor: pointer; padding: 0 1cqmin; }
+.lcd svg { width: 100%; height: 72%; }
+.lcd .txt { font: 3cqmin/0.9 var(--term); color: var(--seg); text-align: center; text-transform: uppercase; text-shadow: 0 0 1cqmin rgba(108,240,138,.5); }
+.cbtns { display: grid; gap: 0.8cqmin; align-content: center; }
+.cbtns button { width: 4.4cqmin; aspect-ratio: 1; border: 0.35cqmin solid var(--frame-hi); background: #d8d2e6; color: #1d1826; display: grid; place-items: center; padding: 0; box-shadow: inset 0 -0.4cqmin 0 #8f88a6; }
+.cbtns button:active { box-shadow: none; transform: translateY(0.3cqmin); }
+.cbtns svg { width: 70%; height: 70%; }
+.seg-blink { animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+.handmenu { position: absolute; inset: auto 0 0 0; height: 0; z-index: 7; pointer-events: none; }
+.slot { position: absolute; bottom: -9cqmin; width: 12cqmin; transform: translate(-50%, 115%); transition: transform .2s cubic-bezier(.2,1.35,.4,1); }
+.slot.l { left: 33%; }
+.slot.r { left: 55%; }
+.handmenu.open .slot.r { transform: translate(-50%, 0); }
+.handmenu.open.dbl .slot.l { transform: translate(-50%, 0); }
+.h3d { transform-style: preserve-3d; transition: transform .34s cubic-bezier(.35,1.25,.5,1); position: relative; transform-origin: 100% 60%; }
+.h3d.spun { transform: rotateY(180deg) rotateZ(-6deg); }
+.h3d > div { backface-visibility: hidden; }
+.h3d > div svg { width: 100%; display: block; }
+.h3d .side-b { position: absolute; inset: 0; transform: rotateY(180deg); }
+.handlabel { position: absolute; bottom: 21cqmin; left: 55%; transform: translateX(-50%); font: 1.7cqmin var(--pix); color: var(--fg); text-shadow: 0.25cqmin 0.25cqmin 0 #000; white-space: nowrap; opacity: 0; transition: opacity .15s, left .2s; }
+.handmenu.open .handlabel { opacity: 1; }
+.handmenu.dbl .handlabel { left: 44%; }
+.handmenu.palm .handlabel { left: 67%; }
+.zones { position: absolute; left: 0; right: 0; bottom: 0; height: 30%; z-index: 6; pointer-events: none; display: none; }
+.zones.show { display: block; }
+.zones i { position: absolute; bottom: 0; height: 100%; border-top: 1px dashed rgba(169,139,232,.5); background: rgba(169,139,232,.07); }
+.zones i b { position: absolute; top: 4px; left: 6px; font: 1.5cqmin var(--pix); color: var(--muted); font-weight: 400; }
+
+.overlay { position: absolute; inset: 0; z-index: 22; display: grid; place-items: center; backdrop-filter: blur(5px); background: rgba(10,7,18,.55); text-align: center; }
+.overlay .box { display: grid; gap: 1.6cqmin; justify-items: center; padding: 3cqmin 4cqmin; }
+.overlay h2 { margin: 0; font: 700 3.4cqmin var(--pix); }
+.overlay p { margin: 0; color: var(--muted); font-size: 2.2cqmin; max-width: 50cqmin; }
+.overlay .pbtn { font-size: 2cqmin; }
+.hostonly { font-size: 1.9cqmin; color: var(--muted); }
+
+.errsplash { position: absolute; inset: 0; z-index: 26; display: grid; place-items: center; pointer-events: none; background: rgba(120,10,10,.28); }
+.errsplash b { display: block; font: 700 15cqmin/1 var(--pix); color: var(--danger); text-shadow: 0.8cqmin 0.8cqmin 0 #3a0505, -0.4cqmin -0.4cqmin 0 #ff9a8f; animation: slam .45s steps(6); }
+.errsplash small { display: block; text-align: center; font: 2.4cqmin var(--pix); color: #ffd6d2; margin-top: 2cqmin; }
+@keyframes slam { 0% { transform: scale(2.6) rotate(-6deg); opacity: 0; } 40% { transform: scale(.9) rotate(2deg); opacity: 1; } 60% { transform: translateX(-1.5cqmin); } 80% { transform: translateX(1.5cqmin); } 100% { transform: none; } }
+.verdict { position: absolute; left: 50%; top: 3cqmin; transform: translateX(-50%); z-index: 24; padding: 1.8cqmin 2.6cqmin; width: min(62cqmin, 80%); display: grid; gap: 0.8cqmin; animation: drop .25s steps(5); }
+@keyframes drop { from { transform: translate(-50%, -140%); } }
+.verdict .t { font: 700 2.4cqmin var(--pix); color: var(--gold); }
+.verdict .s { font-size: 2.1cqmin; color: var(--fg); }
+.verdict button { justify-self: start; font: 1.6cqmin var(--pix); border: 0; background: none; color: var(--accent); padding: 0; }
+.verdict ol { margin: 0; padding-left: 2.8cqmin; font-size: 2cqmin; display: grid; gap: .4cqmin; }
+.verdict ol li.loser { color: #ff8a80; }
+
+.reveal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(5,4,8,.6); cursor: pointer; }
+.reveal .pair { display: flex; gap: 22px; }
+.reveal .rc { width: min(210px, 36vw); aspect-ratio: 1; perspective: 900px; }
+.reveal .rc .in { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .55s cubic-bezier(.3,1.25,.4,1); }
+.reveal .rc.flip .in { transform: rotateY(180deg); }
+.reveal .rc .bk, .reveal .rc .fc { position: absolute; inset: 0; backface-visibility: hidden; display: grid; place-items: center; text-align: center; }
+.reveal .rc .bk { background: #22307a; border: 6px solid var(--gold); font: 700 64px var(--pix); color: var(--gold); }
+.reveal .rc .fc { transform: rotateY(180deg); }
+.reveal .rc .fc.rcard { font-size: 17px; padding: 20px; }
+.reveal .cap { position: absolute; bottom: 12%; left: 0; right: 0; text-align: center; color: var(--muted); font: 11px var(--pix); }
+.flyer { position: fixed; z-index: 70; background: var(--face); border: 4px solid #5e8f4f; pointer-events: none; }
+
+@media (max-width: 860px) {
+  body { overflow: auto; }
+  .app { height: auto; min-height: 100%; }
+  .game-shell, .shell { grid-template-columns: 1fr; }
+  .rgrid { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
+  .stage { height: min(100vw, 640px); }
+  .side, .side.collapsed { width: auto; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+</style>
+
+<div class="app">
+  <header class="wfbar">
+    <span class="tag">Wireframe v2</span>
+    <nav aria-label="Screens">
+      <a href="#start" data-screen="start">Start</a>
+      <a href="#lobby" data-screen="lobby">Lobby</a>
+      <a href="#game" data-screen="game">Game</a>
+    </nav>
+    <div class="sim" id="simLobby">
+      <span class="sep"></span>
+      <button id="simAddPlayer">+ player joins</button>
+      <button id="simHostLeaves" title="Only works when someone else is host">Host leaves</button>
+      <label><input type="checkbox" id="simHostL" checked> I'm host</label>
+    </div>
+    <div class="sim" id="simGame">
+      <span class="sep"></span>
+      <label>Players <input type="range" id="simN" min="3" max="12" value="8"><b id="simNv">8</b></label>
+      <label><input type="checkbox" id="simHost" checked> I'm host</label>
+      <label><input type="checkbox" id="simZones"> show hand zones</label>
+      <label><input type="checkbox" id="simAuto" checked> auto-start round</label>
+      <label><input type="checkbox" id="simSound" checked> sound</label>
+      <span class="sep"></span>
+      <button id="simMove">Opponent move</button>
+      <button id="simTM">Opponent: time machine</button>
+      <button id="simSync">Sync! (all hit)</button>
+      <button id="simErr">Error report</button>
+      <button id="simBadReport">Invalid report</button>
+      <button id="simTimeout">Timeout</button>
+      <button id="simBadWin">Invalid win</button>
+      <button id="simRule">Match ends → rule added</button>
+      <button id="simWait">Waiting overlay</button>
+      <button id="simZero">My stack → 0</button>
+    </div>
+  </header>
+
+  <section class="screen start" id="s-start" hidden>
+    <canvas class="space" data-space></canvas>
+    <form class="start-box pix" id="joinForm" novalidate>
+      <div class="wordmark">CHAOZ<br>TIME<small>working title · logo goes here</small></div>
+      <div class="join-row">
+        <input class="field" id="code" maxlength="6" placeholder="CODE" autocomplete="off" spellcheck="false" aria-label="Lobby code">
+        <button class="pbtn primary" id="joinBtn" type="submit">JOIN</button>
+      </div>
+      <button class="pbtn" type="button" id="hostBtn">HOST GAME</button>
+      <div class="hint" id="codeHint" role="status"></div>
+    </form>
+  </section>
+
+  <section class="screen" id="s-lobby" hidden>
+    <div class="shell">
+      <div class="lobby-main">
+        <canvas class="space" data-space></canvas>
+        <div class="lobby-head">
+          <div class="codebox">
+            <span class="lbl">LOBBY CODE</span>
+            <div class="bigcode pix" id="bigCode">K9H3MX</div>
+          </div>
+          <div class="lobby-actions">
+            <button class="pbtn small" id="copyLink">COPY INVITE LINK</button>
+            <button class="pbtn small" id="qrBtn" aria-expanded="false">QR</button>
+          </div>
+          <div class="qr-pop" id="qrPop" hidden><canvas id="qr" width="25" height="25"></canvas>Scan to join (placeholder)</div>
+        </div>
+        <div class="pgrid" id="pgrid"></div>
+        <div class="lobby-foot">
+          <button class="pbtn" id="renameBtn">CHANGE NAME</button>
+          <button class="pbtn primary" id="startGame">START GAME</button>
+          <button class="pbtn" id="leaveLobby">LEAVE</button>
+        </div>
+      </div>
+      <aside class="side pix" id="sideL"></aside>
+    </div>
+  </section>
+
+  <section class="screen" id="s-game" hidden>
+    <div class="shell game-shell">
+      <aside class="rules pix" aria-label="Active rules"><h3>RULES</h3><div class="rgrid" id="rgrid"></div></aside>
+      <div class="stage">
+        <div class="square" id="sq">
+          <canvas class="space" data-space></canvas>
+          <svg class="table-svg" viewBox="0 0 100 100" aria-hidden="true">
+            <polygon id="polyRail" fill="#3d3752" stroke="#14101d" stroke-width=".5"/>
+            <polygon id="polyRailHi" fill="none" stroke="#a9a4c2" stroke-width=".45"/>
+            <polygon id="polyFelt" fill="var(--felt)" stroke="#120d1c" stroke-width=".6"/>
+            <g id="rivets"></g>
+          </svg>
+          <canvas class="portal" id="portal" width="40" height="40" aria-hidden="true"></canvas>
+          <div class="pool" id="pool" title="Card pool"></div>
+          <div class="layer" id="tableLayer"></div>
+          <div class="target" id="target" aria-hidden="true"></div>
+          <div class="layer" id="fxLayer" style="pointer-events:none"></div>
+
+          <button class="err-btn" id="errBtn" title="Report error (E)">ERROR</button>
+          <button class="won-btn" id="wonBtn" hidden>I WON!</button>
+
+          <div class="countbox pix" id="countbox">
+            <div class="lcd" id="lcd"></div>
+            <div class="cbtns">
+              <button id="sayOnly" title="Say only, keep your card (Shift+Enter)" aria-label="Say only"><svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="currentColor" d="M2 6h3v4H2zM5 5h2v6H5zM7 4h2v8H7zM9 3h2v10H9zM12 6h1v4h-1zM14 4h1v8h-1z"/></svg></button>
+              <button id="sayLay" title="Say and lay card (Enter)" aria-label="Say and lay card"><svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="currentColor" fill-rule="evenodd" d="M3 2h10v12H3zM4 3v10h8V3z"/><path fill="currentColor" d="M7 5h2v2h2v2H9v2H7V9H5V7h2z"/></svg></button>
+            </div>
+          </div>
+
+          <div class="handmenu" id="handmenu">
+            <div class="slot l"><div class="h3d"><div data-hand="left"></div></div></div>
+            <div class="slot r"><div class="h3d" id="rh3d"><div data-hand="right"></div><div class="side-b" data-hand="palm"></div></div></div>
+            <div class="handlabel" id="handlabel">ONE HAND</div>
+          </div>
+          <div class="zones" id="zones"><i style="left:0;width:47.5%"><b>BOTH HANDS</b></i><i style="left:47.5%;width:19%"><b>ONE HAND</b></i><i style="left:66.5%;width:33.5%"><b>PALM UP</b></i></div>
+
+          <div class="overlay" id="waitOv" hidden>
+            <div class="box pix">
+              <h2>WAITING FOR THE MATCH</h2>
+              <p>The host starts the next match.</p>
+              <button class="pbtn primary" id="startMatch">START MATCH</button>
+              <span class="hostonly" id="hostOnlyM" hidden>Only the host can start the match</span>
+            </div>
+          </div>
+          <div class="overlay" id="roundOv" hidden style="background:none;backdrop-filter:none;pointer-events:none">
+            <div class="box" style="pointer-events:auto;margin-top:22cqmin">
+              <span class="hostonly" id="rStatus" style="font:700 2.2cqmin var(--pix);color:var(--fg)"></span>
+              <button class="pbtn primary" id="startRound">START ROUND</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <aside class="side pix" id="sideG"></aside>
+    </div>
+  </section>
+</div>
+
+<div class="modal-back" id="nameModal" hidden>
+  <form class="modal pix" id="nameForm">
+    <h2>YOUR NAME</h2>
+    <input class="field" id="nameIn" maxlength="20" aria-label="Your name">
+    <div class="hint" id="nameHint" role="status"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="pbtn" type="button" id="nameCancel">CANCEL</button><button class="pbtn primary" type="submit">SAVE</button></div>
+  </form>
+</div>
+<div class="rpeek" id="rpeek" hidden></div>
+
+<script>
+(() => {
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const rnd = (a) => a[Math.floor(Math.random() * a.length)];
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ===== placeholder SFX (synthesized) ===== */
+let AC = null;
+function sfx(name) {
+  if (!$("#simSound").checked) return;
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume(); } catch { return; }
+  const t = AC.currentTime, out = AC.createGain(); out.connect(AC.destination);
+  const tone = (type, f0, f1, dur, vol) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(out); o.start(t); o.stop(t + dur + .02); };
+  const noise = (dur, freq, q, vol) => { const b = AC.createBuffer(1, Math.ceil(AC.sampleRate * dur), AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2; const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = b; f.type = "bandpass"; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol; s.connect(f).connect(g).connect(out); s.start(t); };
+  ({
+    click: () => { tone("triangle", 220, 90, .05, .25); noise(.03, 2500, 1, .15); },
+    beep: () => tone("square", 2100, 2100, .045, .05),
+    flip: () => { noise(.12, 1800, .8, .35); noise(.06, 900, 1.5, .2); },
+    hit: () => { tone("sine", 140, 50, .14, .6); noise(.08, 500, .7, .5); },
+    tick: () => { tone("square", 1700, 1600, .02, .12); noise(.015, 4000, 2, .1); },
+    tack: () => { tone("square", 1100, 1000, .02, .12); noise(.015, 2500, 2, .1); },
+    buzzer: () => { tone("sawtooth", 110, 104, .55, .18); tone("square", 116, 110, .55, .1); },
+    reveal: () => { tone("triangle", 440, 880, .25, .12); tone("triangle", 660, 1320, .3, .08); },
+  })[name]?.();
+}
+document.addEventListener("pointerdown", (e) => { if (e.target.closest(".pbtn, .cbtns button, .rcard .x, .confirm button, .side-tabs button")) sfx("click"); });
+
+/* ===== pixel hand sprites (procedural, original) ===== */
+const HW = 22, HH = 40;
+function handMask() {
+  const m = Array.from({ length: HH }, () => Array(HW).fill(0));
+  const fill = (x0, x1, y0, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) m[y][x] = 1; };
+  fill(4, 6, 5, 17); fill(8, 10, 2, 17); fill(12, 14, 4, 17); fill(16, 18, 8, 18);
+  [[4, 5], [6, 5], [8, 2], [10, 2], [12, 4], [14, 4], [16, 8], [18, 8]].forEach(([x, y]) => (m[y][x] = 0));
+  fill(4, 18, 16, 27); m[27][4] = 0; m[27][18] = 0;
+  fill(6, 16, 27, 39);
+  [[14, 1, 2], [15, 1, 3], [16, 1, 3], [17, 2, 3], [18, 2, 3], [19, 2, 3], [20, 3, 3], [21, 3, 3]].forEach(([y, a, b]) => fill(a, b, y, y));
+  return m;
+}
+const MASK = handMask();
+const fingerTops = [[4, 6, 5], [8, 10, 2], [12, 14, 4], [16, 18, 8]];
+function handSVG(kind) {
+  const palm = kind === "palm", mirror = kind === "left" || palm;
+  const C = palm ? { base: "#eab48e", hi: "#f6cfaf", sh: "#c4825f", line: "#b8714f" } : { base: "#d9996f", hi: "#ecb894", sh: "#a8684a", line: "#8e5338" };
+  const cuff = { base: "#5b4787", hi: "#7a66a8", sh: "#3b2c5e" };
+  const at = (x, y) => (y >= 0 && y < HH && x >= 0 && x < HW ? MASK[y][x] : 0);
+  let out = "";
+  for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) {
+    let col = null;
+    if (at(x, y)) {
+      const pal = y >= 33 ? cuff : C;
+      col = !at(x - 1, y) ? pal.hi : !at(x + 1, y) ? pal.sh : pal.base;
+      if (y === 33) col = cuff.sh;
+      if (!palm && y < 33) {
+        for (const [a, , t] of fingerTops) if (x === a + 1 && y >= t + 1 && y <= t + 2) col = "#f3d6c2";
+        if (y === 17 && [5, 9, 13, 17].includes(x)) col = C.line;
+      }
+      if (palm && ((y === 20 && x >= 6 && x <= 13) || (y === 23 && x >= 9 && x <= 16) || (y === 18 && x >= 12 && x <= 17))) col = C.line;
+    } else if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) col = "#1b0f0c";
+    if (col) out += `<rect x="${mirror ? HW - 1 - x : x}" y="${y}" width="1" height="1" fill="${col}"/>`;
+  }
+  return `<svg viewBox="0 0 ${HW} ${HH}" shape-rendering="crispEdges" aria-hidden="true">${out}</svg>`;
+}
+const HANDS = { right: handSVG("right"), left: handSVG("left"), palm: handSVG("palm") };
+document.querySelectorAll("[data-hand]").forEach((n) => (n.innerHTML = HANDS[n.dataset.hand]));
+
+/* ===== pixel space background ===== */
+function drawSpace(cv) {
+  const r = cv.getBoundingClientRect(); if (!r.width) return;
+  const W = Math.max(60, Math.round(r.width / 4)), H = Math.max(60, Math.round(r.height / 4));
+  cv.width = W; cv.height = H;
+  const c = cv.getContext("2d"), img = c.createImageData(W, H), d = img.data;
+  let seed = 7; const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const blobs = Array.from({ length: 5 }, () => ({ x: rand() * W, y: rand() * H, r: (0.25 + rand() * 0.35) * Math.max(W, H) }));
+  const bayer = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let v = 0; for (const b of blobs) { const dd = Math.hypot(x - b.x, (y - b.y) * 1.3) / b.r; v += Math.max(0, 1 - dd) ** 2; }
+    const lvl = Math.min(3, Math.floor(v * 3.2 + bayer[y & 3][x & 3] / 16));
+    const pal = [[12, 9, 24], [26, 15, 48], [46, 22, 86], [78, 38, 134]][lvl];
+    const i = (y * W + x) * 4; d[i] = pal[0]; d[i + 1] = pal[1]; d[i + 2] = pal[2]; d[i + 3] = 255;
+  }
+  c.putImageData(img, 0, 0);
+  c.strokeStyle = "rgba(120,80,200,.22)"; c.lineWidth = 1;
+  for (let k = -6; k < 14; k++) { c.beginPath(); for (let x = 0; x <= W; x += 2) { const y = k * H / 8 + Math.sin(x / W * 3 + k) * H * 0.06; x ? c.lineTo(x, Math.round(y) + .5) : c.moveTo(x, Math.round(y) + .5); } c.stroke(); }
+  for (let s = 0; s < W * H / 90; s++) { const x = Math.floor(rand() * W), y = Math.floor(rand() * H), b = rand(); c.fillStyle = b > .92 ? "#fff6d8" : b > .6 ? "#d8c8ff" : "#7d6aa8"; c.fillRect(x, y, 1, 1); if (b > .985) { c.fillRect(x - 1, y, 3, 1); c.fillRect(x, y - 1, 1, 3); } }
+}
+const ro = new ResizeObserver((es) => es.forEach((e) => drawSpace(e.target)));
+document.querySelectorAll("canvas[data-space]").forEach((cv) => ro.observe(cv));
+
+/* ===== routing ===== */
+const screens = ["start", "lobby", "game"];
+function route() {
+  const s = screens.includes(location.hash.slice(1)) ? location.hash.slice(1) : "start";
+  screens.forEach((k) => ($("#s-" + k).hidden = k !== s));
+  document.querySelectorAll(".wfbar a").forEach((a) => (a.dataset.screen === s ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  $("#simLobby").classList.toggle("on", s === "lobby");
+  $("#simGame").classList.toggle("on", s === "game");
+  if (s === "game") layoutTable();
+}
+addEventListener("hashchange", route);
+
+/* ===== start ===== */
+const ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+$("#code").addEventListener("input", (e) => { e.target.value = e.target.value.toUpperCase(); e.target.classList.remove("bad"); $("#codeHint").textContent = ""; });
+$("#joinForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const c = $("#code").value.trim(), bad = [...c].find((ch) => !ALPHA.includes(ch));
+  const msg = c.length !== 6 ? "Lobby codes are 6 characters long." : bad ? `“${bad}” never appears in lobby codes (no 0, O, 1 or I).` : "";
+  if (msg) { $("#code").classList.add("bad"); $("#codeHint").textContent = msg; return; }
+  location.hash = "lobby";
+});
+$("#hostBtn").addEventListener("click", () => (location.hash = "lobby"));
+function openName() { $("#nameModal").hidden = false; $("#nameIn").value = me.name; $("#nameHint").textContent = ""; $("#nameIn").select(); }
+$("#nameForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = $("#nameIn").value.trim();
+  const taken = lobbyPlayers.some((p) => !p.me && p.name.toLowerCase() === v.toLowerCase());
+  $("#nameHint").textContent = !v ? "Your name can't be empty." : taken ? `“${v}” is already taken in this lobby.` : "";
+  if (!v || taken) return;
+  me.name = v; $("#nameModal").hidden = true; lobbyPlayers[0].name = v; if (seats[0]) seats[0].name = v; renderLobby(); layoutTable(); renderSide($("#sideG"), "game");
+});
+$("#nameCancel").onclick = () => ($("#nameModal").hidden = true);
+
+/* ===== lobby ===== */
+const NAMES = ["Alex", "Mira", "Jonte", "Sanna", "Ibbe", "Wilma", "Otto", "Freja", "Leo", "Nova", "Kim", "Ruth"];
+const me = { name: "Player #1" };
+let lobbyPlayers = [{ id: 0, name: "Player #1", host: true, me: true }, { id: 1, name: "Mira" }, { id: 2, name: "Player #3" }];
+let isHostLobby = true;
+function renderLobby() {
+  const g = $("#pgrid"); g.innerHTML = "";
+  lobbyPlayers.forEach((p) => {
+    const t = el("div", "ptile pix" + (p.me ? " me" : ""));
+    t.innerHTML = `${p.host ? '<span class="crown">HOST</span>' : ""}<div class="hand-ico">${HANDS.right}</div><div class="name">${p.name}${p.me ? " (you)" : ""}</div>`;
+    g.append(t);
+  });
+  $("#startGame").disabled = !(isHostLobby && lobbyPlayers.length >= 3);
+  $("#startGame").title = !isHostLobby ? "Only the host can start the game" : lobbyPlayers.length < 3 ? "Needs at least 3 players" : "Start game";
+  renderSide($("#sideL"), "lobby");
+}
+$("#simAddPlayer").addEventListener("click", () => { if (lobbyPlayers.length >= 12) return; const used = new Set(lobbyPlayers.map((p) => p.name)); const id = Math.max(...lobbyPlayers.map((p) => p.id)) + 1; lobbyPlayers.push({ id, name: Math.random() < .5 ? `Player #${id + 1}` : NAMES.find((n) => !used.has(n)) || `Player #${id + 1}` }); renderLobby(); });
+$("#simHostLeaves").addEventListener("click", () => {
+  const h = lobbyPlayers.find((p) => p.host); if (!h || h.me) return;
+  lobbyPlayers = lobbyPlayers.filter((p) => p !== h); lobbyPlayers[0].host = true; isHostLobby = !!lobbyPlayers[0].me; $("#simHostL").checked = isHostLobby; renderLobby();
+});
+$("#simHostL").addEventListener("change", (e) => { isHostLobby = e.target.checked; lobbyPlayers.forEach((p) => (p.host = false)); (isHostLobby ? lobbyPlayers[0] : lobbyPlayers[1]).host = true; renderLobby(); });
+$("#renameBtn").addEventListener("click", openName);
+$("#startGame").addEventListener("click", () => { N = Math.max(3, lobbyPlayers.length); $("#simN").value = N; $("#simNv").textContent = N; location.hash = "game"; resetMatch(); showWait(true); });
+$("#leaveLobby").addEventListener("click", () => (location.hash = "start"));
+$("#copyLink").addEventListener("click", async (e) => {
+  const link = location.href.split("#")[0] + "#K9H3MX";
+  try { await navigator.clipboard.writeText(link); e.target.textContent = "LINK COPIED"; } catch { e.target.textContent = "#K9H3MX"; }
+  setTimeout(() => (e.target.textContent = "COPY INVITE LINK"), 1600);
+});
+$("#qrBtn").addEventListener("click", (e) => { const p = $("#qrPop"); p.hidden = !p.hidden; e.target.setAttribute("aria-expanded", String(!p.hidden)); });
+(function fakeQR() {
+  const c = $("#qr").getContext("2d"); c.fillStyle = "#f1eee6"; c.fillRect(0, 0, 25, 25); c.fillStyle = "#1d1826";
+  for (let y = 0; y < 25; y++) for (let x = 0; x < 25; x++) if (Math.random() < .45) c.fillRect(x, y, 1, 1);
+  [[0, 0], [18, 0], [0, 18]].forEach(([x, y]) => { c.fillStyle = "#1d1826"; c.fillRect(x, y, 7, 7); c.fillStyle = "#f1eee6"; c.fillRect(x + 1, y + 1, 5, 5); c.fillStyle = "#1d1826"; c.fillRect(x + 2, y + 2, 3, 3); });
+})();
+
+/* ===== sidebar ===== */
+const ICONS = {
+  match: '<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="currentColor" fill-rule="evenodd" d="M5 1h6v1h2v2h1v2h1v4h-1v2h-1v2h-2v1H5v-1H3v-2H2v-2H1V6h1V4h1V2h2zM5 3v1H4v2H3v4h1v2h1v1h6v-1h1v-2h1V6h-1V4h-1V3z"/></svg>',
+  lobby: '<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="currentColor" d="M4 2h4v4H4zM2 8h8v5H2zM11 4h3v3h-3zM11 9h4v4h-4z"/></svg>',
+  lset: '<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="currentColor" d="M1 3h14v1H1zM1 8h14v1H1zM1 12h14v1H1zM4 2h3v3H4zM9 7h3v3H9zM3 11h3v3H3z"/></svg>',
+  log: '<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="currentColor" d="M2 2h2v2H2zM6 2h8v2H6zM2 7h2v2H2zM6 7h8v2H6zM2 12h2v2H2zM6 12h6v2H6z"/></svg>',
+  cset: '<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="currentColor" d="M2 6h3v4H2zM5 5h2v6H5zM7 3h2v10H7zM11 5h1v6h-1zM13 3h1v10h-1z"/></svg>',
+  col: '<svg viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges"><path fill="currentColor" d="M5 3h2v2h2v2h2v2H9v2H7v2H5v-2h2V9h2V7H7V5H5z"/></svg>',
+  exp: '<svg viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges"><path fill="currentColor" d="M9 3h2v2H9v2H7v2h2v2h2v2H9v-2H7V9H5V7h2V5h2z"/></svg>',
+};
+const sideState = { lobby: { tab: "lobby", collapsed: false }, game: { tab: "match", collapsed: false } };
+function renderSide(root, where) {
+  const st = sideState[where];
+  const tabs = where === "lobby" ? [["lobby", "LOBBY"], ["lset", "SETTINGS"], ["cset", "CLIENT"]] : [["match", "MATCH"], ["log", "LOG"], ["lobby", "LOBBY"], ["lset", "SETTINGS"], ["cset", "CLIENT"]];
+  if (!tabs.some(([k]) => k === st.tab)) st.tab = tabs[0][0];
+  root.classList.toggle("collapsed", st.collapsed);
+  root.innerHTML = "";
+  const head = el("div", "side-tabs"); head.setAttribute("role", "tablist");
+  const cb = el("button", "", st.collapsed ? ICONS.exp : ICONS.col); cb.title = st.collapsed ? "Expand sidebar" : "Collapse sidebar"; cb.style.flex = "0 0 auto";
+  cb.onclick = () => { st.collapsed = !st.collapsed; renderSide(root, where); };
+  head.append(cb);
+  tabs.forEach(([k, label]) => {
+    const b = el("button", "", ICONS[k] + `<span>${label}</span>`); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(st.tab === k)); b.title = label;
+    b.onclick = () => { st.tab = k; st.collapsed = false; renderSide(root, where); };
+    head.append(b);
+  });
+  const body = el("div", "side-body");
+  const host = where === "lobby" ? isHostLobby : isHost;
+  if (st.tab === "log") {
+    body.innerHTML = `<h3>ACTIONS</h3><ol class="log">${LOG.map((l) => `<li class="${l.kind}"><span>${l.kind === "round" ? "" : l.t.toFixed(1) + "s"}</span><span>${l.text}</span></li>`).join("")}</ol>`;
+    requestAnimationFrame(() => (body.scrollTop = body.scrollHeight));
+  } else if (st.tab === "match") {
+    body.innerHTML = `<h3>MATCH · SEAT ORDER</h3><ul class="plist">${seats.map((s, i) => `<li class="${i === 0 ? "me" : ""} ${s.off ? "off" : ""}"><span class="n">${i + 1}</span><span>${s.name}${i === 0 ? " (you)" : ""}${s.off ? '<div class="tagline">offline</div>' : ""}</span><span></span></li>`).join("")}</ul>
+      <p class="note" style="margin-top:12px">Same order for everyone. The player after you sits to your left.</p>`;
+  } else if (st.tab === "lobby") {
+    const list = where === "lobby" ? lobbyPlayers : seats.map((s, i) => ({ name: s.name, me: i === 0, host: i === 0 ? isHost : !isHost && i === 1, off: s.off }));
+    body.innerHTML = `<h3>LOBBY · K9H3MX</h3><p class="note">If the host leaves, the player who has been here longest becomes host.</p><ul class="plist">${list.map((p, i) => `<li class="${p.me ? "me" : ""} ${p.off ? "off" : ""}"><span class="n">${i + 1}</span><span>${p.name}${p.me ? " (you)" : ""}${p.host ? '<div class="tagline">host</div>' : ""}</span><button class="kebab" ${host && !p.me ? "" : "disabled"} title="${host ? "Kick or make host" : "Only the host can manage players"}">⋯</button></li>`).join("")}</ul>`;
+  } else if (st.tab === "lset") {
+    const d = host ? "" : "disabled";
+    body.innerHTML = `<h3>LOBBY SETTINGS</h3>${host ? "" : '<p class="note">Only the host can change settings.</p>'}<div class="settings">
+      <label>Max players<input type="number" value="12" min="3" max="12" ${d}></label>
+      <label>Cards per player<input type="number" value="7" min="1" ${d}></label>
+      <label>Max cards picked up when losing<div class="unit"><input type="number" value="5" min="0" ${d}><select ${d}><option>cards</option><option>unlimited</option></select></div></label>
+      <label>Cards removed after a correct error report<input type="number" value="0" min="0" ${d}></label>
+      <label>Error reaction time<div class="unit"><input type="number" value="2" step="0.1" ${d}><span>s</span></div></label>
+      <label>Action timeout<div class="unit"><input type="number" value="10" ${d}><span>s</span></div></label>
+      <label>Auto-start next round<div class="unit"><input type="number" value="3" ${d}><span>s, empty = off</span></div></label>
+      <label>Auto-start next match<div class="unit"><input type="number" value="10" ${d}><span>s, empty = off</span></div></label></div>`;
+  } else {
+    body.innerHTML = `<h3>CLIENT SETTINGS</h3><div class="settings">
+      <label>Your name<div class="unit"><input value="${me.name}" disabled><button class="pbtn small" type="button" onclick="document.getElementById('renameBtn').click()">EDIT</button></div></label>
+      <label>Music volume<input type="range" value="60"></label>
+      <label>Sound effects volume<input type="range" value="80"></label>
+      <label>Server address<input value="wss://play.example.net" disabled title="Leave the lobby to change servers"></label></div>
+      <h3 style="margin-top:16px">CONTROLS</h3><div class="keys">
+      <kbd>SPACE</kbd><span>Turn on the clock</span><kbd>0-9</kbd><span>Type the time</span><kbd>N</kbd><span>“the name of this rule”</span>
+      <kbd>ENTER</kbd><span>Say and lay card</span><kbd>⇧ ENTER</kbd><span>Say only</span><kbd>ESC</kbd><span>Turn off the clock</span>
+      <kbd>F</kbd><span>Hit, one hand</span><kbd>D</kbd><span>Hit, both hands</span><kbd>G</kbd><span>Hit, palm up</span>
+      <kbd>E</kbd><span>Report error</span><kbd>W</kbd><span>I won (only at 0 cards)</span></div>`;
+  }
+  root.append(head, body);
+}
+
+/* ===== cards (original placeholder art) ===== */
+const CLOCKS = { Sun: "#e8a23a", Hourglass: "#3aa0a8", Chinese: "#c2413a", Yellow: "#d6c23a", Purple: "#8a52c8", Watch: "#5a7fc8", Atomic: "#4ab866", TimeMachine: "#c84aa8" };
+const CLOCK_NAMES = Object.keys(CLOCKS);
+const TIMES = ["01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "07:30", "08:30", "09:30", "10:30", "11:30", "12:30"];
+function faceSVG(card) {
+  const [h, m] = card.time.split(":").map(Number);
+  const ma = m * 6, ha = (h % 12) * 30 + m * 0.5, col = CLOCKS[card.clock];
+  const hand = (a, len, w) => `<line x1="20" y1="21" x2="${(20 + len * Math.sin(a * Math.PI / 180)).toFixed(1)}" y2="${(21 - len * Math.cos(a * Math.PI / 180)).toFixed(1)}" stroke="#1d1826" stroke-width="${w}" stroke-linecap="square"/>`;
+  return `<svg viewBox="0 0 40 40"><text x="2.2" y="6" font-family="VT323" font-size="6.2" fill="#1d1826">${card.time}</text><text x="37.8" y="38" text-anchor="end" font-family="VT323" font-size="6.2" fill="#1d1826">${card.time}</text>
+    <circle cx="20" cy="21" r="11.5" fill="${col}" stroke="#1d1826" stroke-width="1.4"/><circle cx="20" cy="21" r="9" fill="#fbf8f0"/>
+    ${[0, 90, 180, 270].map((a) => `<rect x="19.4" y="12.6" width="1.2" height="2" fill="#1d1826" transform="rotate(${a} 20 21)"/>`).join("")}
+    ${hand(ha, 5, 1.8)}${hand(ma, 7.5, 1.1)}<circle cx="20" cy="21" r="1.1" fill="#1d1826"/>
+    <text x="2.2" y="38" font-family="Silkscreen" font-size="3.2" fill="${col}">${card.clock === "TimeMachine" ? "T.MACH" : card.clock.toUpperCase().slice(0, 6)}</text></svg>`;
+}
+const BACK = `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path fill="#e6c35c" fill-rule="evenodd" d="M6 2h4v1h2v1h1v2h1v4h-1v2h-1v1h-2v1H6v-1H4v-1H3v-2H2V6h1V4h1V3h2zM6 4v1H5v1H4v4h1v1h1v1h4v-1h1v-1h1V6h-1V5h-1V4z"/><path fill="#e6c35c" d="M7 5h2v3h2v2H7z"/></svg>`;
+function cardEl(face, edge) {
+  const c = el("div", "card" + (face ? " up" : "") + (edge ? " edge" : ""));
+  c.innerHTML = `<div class="b">${edge ? "" : BACK}</div><div class="f">${face && !edge ? faceSVG(face) : ""}</div>`;
+  return c;
+}
+
+/* ===== game sim (wireframe only — the real client never computes turns) ===== */
+let N = 8, isHost = true, seats = [], turn = 0, countDir = 1, countIdx = -1, lastActionAt = performance.now(), roundOver = false, revealing = null;
+const timeoutMs = 10000;
+let rules = [
+  { id: 0, c: "When the current player says the same time as the card they revealed", e: "Everyone hits the middle with one hand. The last player loses the round", def: true },
+  { id: 1, c: "When the revealed card is a Time Machine", e: "From now on the count direction reverses", def: true },
+  { id: 2, c: "When the revealed card shows 07:00", e: "Next player is skipped" },
+];
+const POOL_RULES = [["When the revealed card is Atomic", "Everyone hits the middle with both hands. The last player loses the round"], ["When the revealed card shows xx:30", "Next player should say “the name of this rule”"], ["When the revealed card's hands form a right angle", "From now on count in steps of 2 hours"], ["When the revealed card has the same clock as the previous one", "Everyone hits the middle palm up. The last player loses the round"]];
+function resetMatch() {
+  const used = new Set([me.name]);
+  seats = Array.from({ length: N }, (_, i) => { const name = i === 0 ? me.name : NAMES.find((n) => !used.has(n)); used.add(name); return { name, hidden: 7, revealed: [], off: i === N - 2 && N > 4 }; });
+  turn = 0; countDir = 1; countIdx = -1;
+  $("#wonBtn").hidden = true;
+  layoutTable(); renderSide($("#sideG"), "game");
+}
+
+/* ===== table geometry ===== */
+const sq = $("#sq");
+const sidesFor = (n) => (n >= 5 ? n : n * 2);
+function geom() {
+  const S = sidesFor(N), R = 44, ap = R * Math.cos(Math.PI / S);
+  const card = N <= 8 ? 8.6 : 8.6 - (N - 8) * 0.45;
+  return { S, R, ap, card, seatR: ap - card * 0.95, revR: ap - card * 2.25 };
+}
+const theta = (i) => (-i * 2 * Math.PI) / N;
+const at = (t, r) => ({ x: 50 + r * Math.sin(t), y: 50 + r * Math.cos(t) });
+function polyPts(R, S) { const p = []; for (let i = 0; i < S; i++) { const a = (i + 0.5) * 2 * Math.PI / S; p.push([50 + R * Math.sin(a), 50 + R * Math.cos(a)]); } return p; }
+function layoutTable() {
+  if ($("#s-game").hidden) return;
+  const g = geom();
+  sq.style.setProperty("--card", g.card + "cqmin");
+  const str = (p) => p.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
+  $("#polyRail").setAttribute("points", str(polyPts(g.R + 2.2, g.S))); $("#polyRailHi").setAttribute("points", str(polyPts(g.R + 1.3, g.S))); $("#polyFelt").setAttribute("points", str(polyPts(g.R, g.S)));
+  $("#rivets").innerHTML = polyPts(g.R + 1.3, g.S).map(([x, y]) => `<rect x="${(x - .9).toFixed(2)}" y="${(y - .9).toFixed(2)}" width="1.8" height="1.8" fill="var(--gem)" stroke="#2a0d3a" stroke-width=".35"/>`).join("");
+  const L = $("#tableLayer"); L.innerHTML = "";
+  seats.forEach((s, i) => {
+    const t = theta(i), rot = (-t * 180) / Math.PI;
+    const hs = stackEl(s.hidden, null); place(hs, at(t, g.seatR), rot); hs.dataset.seat = i; hs.dataset.kind = "hidden";
+    if (s.off) hs.style.opacity = .45;
+    if (i === 0) { hs.classList.add("mine"); hs.title = "Click (or Space) to turn on the clock"; hs.onclick = () => openInput(); }
+    L.append(hs);
+    if (s.revealed.length) { const rs = stackEl(s.revealed.length, s.revealed[s.revealed.length - 1]); place(rs, at(t, g.revR), rot); rs.dataset.seat = i; rs.dataset.kind = "rev"; L.append(rs); }
+  });
+  const P = $("#pool"); P.innerHTML = "";
+  for (let k = 0; k < 9; k++) { const c = cardEl(null, k < 8); c.style.bottom = k * 0.55 + "cqmin"; P.append(c); }
+}
+function place(n, p, rot) { n.style.left = p.x + "%"; n.style.top = p.y + "%"; n.style.transform = `rotate(${rot}deg)`; }
+function stackEl(n, top) {
+  const st = el("div", "stack"), layers = Math.min(n, 6);
+  for (let k = 0; k < layers; k++) {
+    const last = k === layers - 1, c = cardEl(last ? top : null, !last);
+    c.style.translate = `0 ${(layers - 1 - k) * 0.42}cqmin`; // edges step toward the owner, like a pile seen from above
+    st.append(c);
+  }
+  return st;
+}
+new ResizeObserver(() => layoutTable()).observe(sq);
+const gshell = $(".game-shell");
+function sizeSquare() {
+  if (innerWidth <= 860) { gshell.style.removeProperty("--sq"); return; }
+  const H = gshell.clientHeight - 16, side = $("#sideG").offsetWidth + 16;
+  const size = Math.max(240, Math.min(H, gshell.clientWidth - side - 180));
+  gshell.style.setProperty("--sq", size + "px");
+}
+new ResizeObserver(sizeSquare).observe(gshell);
+new ResizeObserver(sizeSquare).observe($("#sideG"));
+
+/* ===== bubbles & moves ===== */
+function bubbleAt(i, text, phrase) {
+  const g = geom(), t = theta(i), p = at(t, g.seatR);
+  const side = { x: -Math.cos(t) * g.card * 1.35, y: Math.sin(t) * g.card * 1.35 }; // owner's left of their pile
+  const x = Math.min(86, Math.max(14, p.x + side.x)), y = Math.min(90, Math.max(13, p.y + side.y - g.card * 0.2));
+  $("#fxLayer").querySelectorAll(`.bubble[data-seat="${i}"]`).forEach((b) => b.remove());
+  const b = el("div", "bubble" + (phrase ? " phrase" : ""), `<span class="who">${seats[i].name}</span>${text}`);
+  b.dataset.seat = i; b.style.left = x + "%"; b.style.top = y + "%";
+  $("#fxLayer").append(b);
+  setTimeout(() => b.classList.add("fade"), 2600); setTimeout(() => b.remove(), 3000);
+}
+function revealCard(i, card) {
+  const s = seats[i]; if (s.hidden <= 0) return;
+  s.hidden--; s.revealed.push(card);
+  layoutTable();
+  const g = geom(), rev = $(`#tableLayer .stack[data-seat="${i}"][data-kind="rev"]`);
+  if (rev && !reduce) {
+    const t = theta(i), rot = (-t * 180) / Math.PI, a = at(t, g.seatR), b = at(t, g.revR);
+    const Z = 24 / g.card, half = 12;
+    const cl = (v) => Math.min(100 - half - 2, Math.max(half + 2, v));
+    const mid = { x: cl((a.x + b.x) / 2 + (50 - (a.x + b.x) / 2) * 0.25), y: cl((a.y + b.y) / 2 + (50 - (a.y + b.y) / 2) * 0.25) };
+    const top = rev.lastElementChild; top.style.visibility = "hidden"; sfx("flip");
+    const fly = cardEl(card); fly.style.zIndex = 14; $("#fxLayer").append(fly);
+        fly.animate([
+      { left: a.x + "%", top: a.y + "%", transform: `rotate(${rot}deg) scale(1) rotateY(0deg)`, easing: "cubic-bezier(.2,.8,.3,1)" },
+      { left: mid.x + "%", top: mid.y + "%", transform: `rotate(0deg) scale(${Z}) rotateY(180deg)`, offset: .26 },
+      { left: mid.x + "%", top: mid.y + "%", transform: `rotate(0deg) scale(${Z * 0.97}) rotateY(180deg)`, offset: .72, easing: "cubic-bezier(.5,0,.75,0)" },
+      { left: b.x + "%", top: b.y + "%", transform: `rotate(${rot}deg) scale(1) rotateY(180deg)` },
+    ], { duration: 950, fill: "forwards" }).onfinish = () => { fly.remove(); top.style.visibility = ""; };
+  }
+  if (card.clock === "TimeMachine") countDir *= -1; // D45: only the COUNT direction reverses
+  if (i === 0) $("#wonBtn").hidden = s.hidden !== 0;
+}
+function act() { lastActionAt = performance.now(); ticksFired.clear(); }
+const LOG = [];
+function logPush(text, kind = "say") {
+  LOG.push({ t: (performance.now() - (typeof roundStartAt === "number" ? roundStartAt : 0)) / 1000, text, kind });
+  if (LOG.length > 300) LOG.shift();
+  if (sideState.game.tab === "log" && !$("#s-game").hidden && !sideState.game.collapsed) renderSide($("#sideG"), "game");
+}
+function nextTime() { countIdx = (countIdx + countDir + 12) % 12; return TIMES[countIdx]; }
+function oppMove(forceTM) {
+  turn = (turn + 1) % N; if (turn === 0) turn = 1; // turn order never reverses
+  const said = Math.random() < .85 ? nextTime() : rnd(TIMES);
+  const card = { clock: forceTM ? "TimeMachine" : rnd(CLOCK_NAMES), time: rnd(TIMES) };
+  bubbleAt(turn, said); revealCard(turn, card);
+  logPush(`${seats[turn].name}: said ${said}, laid ${card.clock} ${card.time}`);
+  act();
+}
+$("#simMove").onclick = () => matchActive() && oppMove(false);
+$("#simTM").onclick = () => matchActive() && oppMove(true);
+
+/* ===== hits ===== */
+function hitFrom(i, type) {
+  setTimeout(() => sfx("hit"), 130);
+  logPush(`${seats[i].name}: hit, ${{ Single: "one hand", Double: "both hands", UpsideDown: "palm up" }[type]}`, "hit");
+  const g = geom(), t = theta(i), rot = (-t * 180) / Math.PI;
+  const jit = () => (Math.random() - .5) * g.card * 0.35;
+  const tip = { x: 50 + jit(), y: 50 + jit() };
+  const hands = type === "Double" ? [["left", -0.42], ["right", 0.42]] : [[type === "UpsideDown" ? "palm" : "right", 0]];
+  hands.forEach(([kind, dx]) => {
+    const h = el("div", "hitmark", HANDS[kind]);
+    const ox = Math.cos(t) * dx * g.card, oy = -Math.sin(t) * dx * g.card;
+    const end = { x: tip.x + ox, y: tip.y + oy }, from = at(t, g.ap + 12);
+    h.style.left = end.x + "%"; h.style.top = end.y + "%";
+    h.style.transform = `translate(-50%, -8%) rotate(${rot}deg)`;
+    $("#fxLayer").append(h);
+    if (!reduce) h.animate([{ left: from.x + ox + "%", top: from.y + oy + "%" }, { left: end.x + "%", top: end.y + "%" }], { duration: 140, easing: "cubic-bezier(.6,0,1,.7)" });
+  });
+  setTimeout(() => $("#target").animate([{ transform: "scale(.9)" }, { transform: "scale(1)" }], { duration: 140, easing: "steps(3)" }), 140);
+}
+$("#simSync").onclick = () => {
+  if (!matchActive()) return;
+  const order = [...Array(N).keys()].slice(1).sort(() => Math.random() - .5);
+  order.forEach((i, k) => setTimeout(() => hitFrom(i, "Single"), 150 + k * (110 + Math.random() * 150)));
+  const last = order[order.length - 1];
+  setTimeout(() => endRound(last, "HIT LAST", `${seats[last].name} was the last to hit the middle`, [["hit the middle last", last]]), 450 + order.length * 280);
+};
+
+/* hand menu FSM (D48): closed → Double | Single | UpsideDown; fixed slots, zone by x */
+const hm = $("#handmenu"), rh = $("#rh3d"), lbl = $("#handlabel");
+let hand = "closed";
+const zoneFor = (fx) => (fx < 0.475 ? "Double" : fx < 0.665 ? "Single" : "UpsideDown");
+const TRIGGER = 0.065; // bottom strip ≈ half the visible hand height opens the menu
+const overEl = (e, b, pad = 8) => { const q = b.getBoundingClientRect(); return e.clientX >= q.left - pad && e.clientX <= q.right + pad && e.clientY >= q.top - pad && e.clientY <= q.bottom + pad; };
+let viaTarget = false, suspended = false;
+$("#target").addEventListener("pointerenter", () => {
+  if (hand !== "closed" || !matchActive()) return;
+  viaTarget = true; sq.classList.add("sq-hands"); hm.classList.add("open"); hand = "Single";
+  rh.classList.remove("spun"); hm.classList.remove("dbl", "palm"); lbl.textContent = "ONE HAND";
+});
+$("#target").addEventListener("pointerleave", () => { if (viaTarget) closeHand(); });
+sq.addEventListener("pointermove", (e) => {
+  if (viaTarget) return;
+  const r = sq.getBoundingClientRect(), overErr = overEl(e, $("#errBtn"));
+  if (hand === "closed") {
+    if (matchActive() && e.clientY > r.bottom - r.height * TRIGGER && !overErr) { sq.classList.add("sq-hands"); hm.classList.add("open"); hand = "open"; select(e); }
+    return;
+  }
+  if (e.clientY < r.bottom - r.height * 0.30) return closeHand();
+  if (overErr !== suspended) { suspended = overErr; hm.classList.toggle("open", !overErr); sq.classList.toggle("sq-hands", !overErr); }
+  if (!overErr) select(e);
+});
+sq.addEventListener("pointerleave", (e) => { const r = sq.getBoundingClientRect(); if (e.clientY < r.bottom - 4) closeHand(); });
+sq.addEventListener("pointerdown", (e) => { if (hand === "closed" || suspended) return; if (e.target.closest(".stack.mine")) { closeHand(); return; } e.preventDefault(); doHit(hand); closeHand(); });
+function select(e) {
+  const r = sq.getBoundingClientRect(), z = zoneFor(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)));
+  if (z === hand) return; hand = z;
+  rh.classList.toggle("spun", z === "UpsideDown"); hm.classList.toggle("dbl", z === "Double"); hm.classList.toggle("palm", z === "UpsideDown");
+  lbl.textContent = { Single: "ONE HAND", UpsideDown: "PALM UP", Double: "BOTH HANDS" }[z];
+}
+function closeHand() { viaTarget = false; suspended = false; if (hand === "closed") return; hand = "closed"; hm.classList.remove("open", "dbl", "palm"); rh.classList.remove("spun"); sq.classList.remove("sq-hands"); }
+function doHit(type) { hitFrom(0, type); act(); }
+$("#simZones").onchange = (e) => $("#zones").classList.toggle("show", e.target.checked);
+
+/* ===== count clock FSM (D47): off ↔ ready{digits | phrase} ===== */
+const lcd = $("#lcd");
+let input = { open: false, digits: "", phrase: false };
+const SEG = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abcdfg" };
+function segShape(k, ox) {
+  const H = (y) => `${ox + 2},${y} ${ox + 3},${y - 1} ${ox + 9},${y - 1} ${ox + 10},${y} ${ox + 9},${y + 1} ${ox + 3},${y + 1}`;
+  const V = (x, y0, y1) => `${x},${y0 + 1} ${x + 1},${y0 + 2} ${x + 1},${y1 - 2} ${x},${y1 - 1} ${x - 1},${y1 - 2} ${x - 1},${y0 + 2}`;
+  return { a: H(1.5), g: H(11), d: H(20.5), f: V(ox + 1.2, 1.5, 11), b: V(ox + 10.8, 1.5, 11), e: V(ox + 1.2, 11, 20.5), c: V(ox + 10.8, 11, 20.5) }[k];
+}
+function lcdSVG(chars, color, blinkIdx) {
+  const xs = [0, 14, 31, 45];
+  let s = `<svg viewBox="-1 0 58 22">`;
+  chars.forEach((ch, i) => {
+    for (const k of "abcdefg") {
+      const lit = ch === "_" ? k === "d" : ch != null && (SEG[ch] || "").includes(k);
+      s += `<polygon class="${lit && i === blinkIdx ? "seg-blink" : ""}" points="${segShape(k, xs[i])}" fill="${lit ? color : "var(--seg-off)"}"/>`;
+    }
+  });
+  return s + `<rect x="27.3" y="6" width="1.8" height="1.8" fill="${color}"/><rect x="27.3" y="14" width="1.8" height="1.8" fill="${color}"/></svg>`;
+}
+function fmt(d) {
+  if (!d) return null;
+  const h = d.length <= 2 ? d : d.slice(0, 2), m = d.length === 3 ? d[2] + "0" : d.length === 4 ? d.slice(2) : "00", hh = h.padStart(2, "0");
+  return { text: `${hh}:${m}`, chars: [hh[0], hh[1], m[0], m[1]], valid: +hh <= 19 && (m === "00" || m === "30") };
+}
+function renderInput() {
+  lcd.title = input.open ? "" : "Click, Space or your stack to turn on the clock";
+  if (!input.open) { lcd.innerHTML = ""; return; }            // off: black screen
+  if (input.phrase) { lcd.innerHTML = `<div class="txt">the name<br>of this rule</div>`; return; }
+  if (!input.digits) { lcd.innerHTML = lcdSVG(["_", null, null, null], "var(--seg)", 0); return; } // ready: blinking cursor
+  const f = fmt(input.digits);
+  lcd.innerHTML = lcdSVG(f.chars, f.valid ? "var(--seg)" : "var(--seg-bad)", -1);
+}
+function openInput() { if (!matchActive()) return; sfx("beep"); input = { open: true, digits: "", phrase: false }; renderInput(); }
+function closeInput() { input = { open: false, digits: "", phrase: false }; renderInput(); }
+function submit(lay) {
+  if (!input.open) return;
+  const f = fmt(input.digits);
+  if (input.digits && !f.valid) { lcd.animate([{ transform: "translateX(-0.6cqmin)" }, { transform: "translateX(0.6cqmin)" }, { transform: "none" }], { duration: 150, easing: "steps(3)" }); return; }
+  const said = input.phrase ? "the name of this rule" : f ? f.text : null;
+  if (!said && !lay) return;
+  if (said) bubbleAt(0, said, input.phrase);
+  const card = lay ? { clock: rnd(CLOCK_NAMES), time: rnd(TIMES) } : null;
+  if (card) revealCard(0, card);
+  logPush(`${seats[0].name}: ${said ? `said ${said}` : ""}${said && card ? ", " : ""}${card ? `laid ${card.clock} ${card.time}` : ""}`);
+  turn = 0; act(); closeInput();
+}
+lcd.onclick = () => { if (!input.open) openInput(); };
+$("#sayLay").onclick = () => (input.open ? submit(true) : openInput());
+$("#sayOnly").onclick = () => (input.open ? submit(false) : openInput());
+
+/* ===== keyboard (D41) ===== */
+addEventListener("keydown", (e) => {
+  if ($("#s-game").hidden || e.target.closest("input,select,textarea") || !$("#nameModal").hidden) return;
+  if (revealing) { e.preventDefault(); endReveal(); return; }
+  if (input.open) {
+    if (/^[0-9]$/.test(e.key)) { if (input.digits.length < 4) { input.phrase = false; input.digits += e.key; sfx("beep"); } }
+    else if (e.key === "Backspace") { input.phrase ? (input.phrase = false) : (input.digits = input.digits.slice(0, -1)); }
+    else if (e.key.toLowerCase() === "n") { input.phrase = true; input.digits = ""; }
+    else if (e.key === "Enter") { e.preventDefault(); return submit(!e.shiftKey); }
+    else if (e.key === "Escape") return closeInput();
+    else return;
+    e.preventDefault(); return renderInput();
+  }
+  if (!matchActive()) return;
+  const k = e.key.toLowerCase();
+  if (e.key === " ") { e.preventDefault(); openInput(); }
+  else if (k === "f") doHit("Single");
+  else if (k === "d") doHit("Double");
+  else if (k === "g") doHit("UpsideDown");
+  else if (k === "e") { $("#errBtn").classList.add("press"); setTimeout(() => $("#errBtn").classList.remove("press"), 120); reportError(0); }
+  else if (k === "w" && !$("#wonBtn").hidden) declareWin();
+});
+
+/* ===== error / round end / pickup ===== */
+$("#errBtn").onclick = () => reportError(0);
+$("#simErr").onclick = () => reportError(1 + Math.floor(Math.random() * (N - 1)));
+function splash(reporter) {
+  sfx("buzzer"); logPush(`${seats[reporter].name}: reported an error`, "err");
+  const sp = el("div", "errsplash", `<div><b>ERROR!</b><small>${seats[reporter].name.toUpperCase()} REPORTED AN ERROR</small></div>`);
+  sq.append(sp); setTimeout(() => sp.remove(), 1100);
+}
+$("#simBadReport").onclick = () => { if (!matchActive()) return; const r = 1 + Math.floor(Math.random() * (N - 1)); closeInput(); closeHand(); roundOver = true; splash(r); setTimeout(() => endRound(r, "INVALID ERROR REPORT", `${seats[r].name} reported an error, but nobody had made one`, [], null), 1000); };
+$("#simTimeout").onclick = () => { if (!matchActive()) return; const p = 1 + Math.floor(Math.random() * (N - 1)); endRound(p, "TIMEOUT", `${seats[p].name} took too long`, [], null); };
+$("#simBadWin").onclick = () => { if (!matchActive()) return; const p = 1 + Math.floor(Math.random() * (N - 1)); bubbleAt(p, "I won!", true); endRound(p, "INVALID WIN DECLARATION", `${seats[p].name} declared a win, but it wasn't their turn`, [], null); };
+function reportError(reporter) {
+  if (!matchActive()) return;
+  // server rule: the LATEST error-maker loses (playing on after an error is the bigger error)
+  const others = [...Array(N).keys()].filter((i) => i !== reporter).sort(() => Math.random() - .5);
+  const first = others[0], second = others[1];
+  closeInput(); closeHand(); roundOver = true;
+  splash(reporter);
+  setTimeout(() => endRound(second, "ERROR REPORTED", `${seats[second].name} kept playing after ${seats[first].name}'s mistake`, [[`counted ${rnd(TIMES)} out of turn`, first], ["laid a card instead of reporting it", second]], reporter), 1000);
+}
+function endRound(loser, title, reason, errors, reporter) {
+  logPush(`${title}: ${seats[loser].name} takes the cards`, "round");
+  closeInput(); closeHand(); roundOver = true;
+  const v = el("div", "verdict pix");
+  const list = errors.map(([what, who]) => `<li class="${who === loser ? "loser" : ""}">${seats[who].name} ${what}${who === loser ? " (loses)" : ""}</li>`).join("");
+  v.innerHTML = `<div class="t">${title}</div><div class="s"><b>${seats[loser].name}</b> takes the cards. ${reason}${reporter != null ? `. Reported by ${seats[reporter].name}.` : "."}</div>${errors.length ? `<button>SEE ERRORS MADE</button><ol hidden>${list}</ol>` : ""}`;
+  if (errors.length) v.querySelector("button").onclick = (e) => { const ol = v.querySelector("ol"); ol.hidden = !ol.hidden; e.target.textContent = ol.hidden ? "SEE ERRORS MADE" : "HIDE ERRORS"; };
+  sq.append(v);
+  setTimeout(() => pickup(loser), 900);
+  setTimeout(() => { if (v.querySelector("ol") && !v.querySelector("ol").hidden) return; v.style.transition = "opacity .4s"; v.style.opacity = 0; setTimeout(() => v.remove(), 400); }, 5200);
+}
+function pickup(loser) {
+  const g = geom(), r = sq.getBoundingClientRect(), pr = $("#pool").getBoundingClientRect();
+  const lp = at(theta(loser), g.seatR), poolPt = { x: ((pr.left + pr.width / 2 - r.left) / r.width) * 100, y: ((pr.bottom - pr.width / 2 - r.top) / r.height) * 100 };
+  const all = []; seats.forEach((s, i) => s.revealed.forEach(() => all.push(i)));
+  const take = Math.min(5, all.length), fx = $("#fxLayer");
+  fx.querySelectorAll(".hitmark").forEach((h) => h.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: "forwards" }));
+  seats.forEach((s) => (s.revealed = [])); layoutTable();
+  all.forEach((i, k) => {
+    const from = at(theta(i), g.revR), to = k < take ? lp : poolPt, c = cardEl(null);
+    c.style.left = from.x + "%"; c.style.top = from.y + "%"; fx.append(c);
+    c.animate([{ left: from.x + "%", top: from.y + "%" }, { left: "50%", top: "50%", offset: .4 }, { left: to.x + "%", top: to.y + "%" }], { duration: reduce ? 1 : 850, delay: k * 22, easing: "cubic-bezier(.5,0,.3,1)", fill: "forwards" }).onfinish = () => c.remove();
+  });
+  seats[loser].hidden += take;
+  setTimeout(() => { fx.querySelectorAll(".hitmark").forEach((h) => h.remove()); layoutTable(); renderSide($("#sideG"), "game"); roundOver = false; showRoundOv(true); }, 900 + all.length * 22);
+  countIdx = -1; countDir = 1;
+  $("#wonBtn").hidden = seats[0].hidden !== 0;
+}
+function declareWin() { closeInput(); closeHand(); roundOver = true; const v = el("div", "verdict pix"); v.innerHTML = `<div class="t">${seats[0].name.toUpperCase()} WINS THE MATCH!</div><div class="s">A new rule will be added.</div>`; sq.append(v); setTimeout(() => { v.remove(); roundOver = false; ruleAdded(true); }, 1800); }
+
+/* ===== overlays ===== */
+function matchActive() { return $("#waitOv").hidden && $("#roundOv").hidden && !revealing && !roundOver; }
+function showWait(on) { $("#waitOv").hidden = !on; $("#startMatch").disabled = !isHost; $("#hostOnlyM").hidden = isHost; if (on) { $("#roundOv").hidden = true; closeInput(); closeHand(); } }
+let autoStart = true, paused = false, cdTimer = null, cdLeft = 3;
+function showRoundOv(on) { $("#roundOv").hidden = !on; clearInterval(cdTimer); if (!on) return; cdLeft = 3; renderRoundOv(); if (autoStart && !paused) startCountdown(); }
+function startCountdown() { cdLeft = 3; renderRoundOv(); clearInterval(cdTimer); cdTimer = setInterval(() => { if (--cdLeft <= 0) { clearInterval(cdTimer); beginRound(); } else renderRoundOv(); }, 1000); }
+function renderRoundOv() {
+  const btn = $("#startRound"), st = $("#rStatus");
+  btn.hidden = !isHost;
+  if (!autoStart) { st.textContent = isHost ? "" : "WAITING FOR THE HOST TO START THE ROUND"; btn.textContent = "START ROUND"; return; }
+  st.textContent = paused ? "NEXT ROUND PAUSED" : `NEXT ROUND IN ${cdLeft}`;
+  btn.textContent = paused ? "▶ PLAY" : "❚❚ PAUSE";
+}
+$("#startMatch").onclick = () => { showWait(false); resetMatch(); clearRoundUi(); roundNo = 0; logPush("MATCH STARTED", "round"); showRoundOv(true); };
+let roundNo = 1, roundStartAt = performance.now();
+function clearRoundUi() { sq.querySelectorAll(".verdict, .errsplash").forEach((v) => v.remove()); }
+function beginRound() { showRoundOv(false); clearRoundUi(); roundNo++; roundStartAt = performance.now(); logPush(`ROUND ${roundNo}`, "round"); act(); }
+$("#startRound").onclick = () => {
+  if (!autoStart) { beginRound(); return; }
+  paused = !paused; if (paused) { clearInterval(cdTimer); renderRoundOv(); } else startCountdown();
+};
+$("#simAuto").onchange = (e) => { autoStart = e.target.checked; if (!$("#roundOv").hidden) showRoundOv(true); };
+$("#simWait").onclick = () => showWait($("#waitOv").hidden);
+$("#simZero").onclick = () => { seats[0].hidden = 0; layoutTable(); $("#wonBtn").hidden = false; };
+$("#wonBtn").onclick = declareWin;
+$("#simHost").onchange = (e) => { isHost = e.target.checked; showWait(!$("#waitOv").hidden); if (!$("#roundOv").hidden) showRoundOv(true); renderRules(); renderSide($("#sideG"), "game"); };
+$("#simN").oninput = (e) => { N = +e.target.value; $("#simNv").textContent = N; resetMatch(); };
+$("#simRule").onclick = () => matchActive() && declareWin();
+
+/* ===== rules grid, peek, remove-confirm (D46), reveal (D25) ===== */
+function renderRules() {
+  const g = $("#rgrid"); g.innerHTML = "";
+  rules.forEach((r) => {
+    const c = el("div", "rcard", r.c); c.dataset.id = r.id; c.tabIndex = 0;
+    if (isHost && !r.def) {
+      const x = el("button", "x", "X"); x.title = "Remove rule"; x.setAttribute("aria-label", "Remove rule");
+      x.onclick = (e) => {
+        e.stopPropagation(); hidePeek();
+        const cf = el("div", "confirm", `REMOVE RULE?<div><button class="yes">REMOVE</button><button class="no">KEEP</button></div>`);
+        cf.querySelector(".yes").onclick = (ev) => { ev.stopPropagation(); rules = rules.filter((q) => q !== r); renderRules(); };
+        cf.querySelector(".no").onclick = (ev) => { ev.stopPropagation(); cf.remove(); };
+        c.append(cf); cf.querySelector(".no").focus();
+      };
+      c.append(x);
+    }
+    c.onmouseenter = c.onfocus = () => { if (!c.querySelector(".confirm")) showPeek(c, r); };
+    c.onmouseleave = c.onblur = hidePeek;
+    g.append(c);
+  });
+  if (isHost) { const a = el("button", "radd", "+ ADD RULE"); a.onclick = () => ruleAdded(false); g.append(a); }
+}
+const peek = $("#rpeek");
+function showPeek(anchor, r) {
+  const b = anchor.getBoundingClientRect();
+  peek.innerHTML = `<div class="rcard">${r.c}<span class="k">WHEN</span></div><div class="rcard eff">${r.e}<span class="k">THEN</span></div>`;
+  const col = $(".rules").getBoundingClientRect();
+  peek.style.setProperty("--pw", Math.max(120, Math.min(176, (col.width - 28) / 2)) + "px");
+  peek.hidden = false;
+  const w = peek.offsetWidth, h = peek.offsetHeight;
+  let left = b.left + b.width / 2 > col.left + col.width / 2 ? b.right - w : b.left; // right half grows left, left half grows right
+  left = w > col.width - 12 ? col.left + 6 : Math.max(col.left + 6, Math.min(left, col.right - 6 - w));
+  peek.style.left = left + "px"; peek.style.top = Math.max(8, Math.min(innerHeight - h - 8, b.top + b.height / 2 - h / 2)) + "px";
+}
+function hidePeek() { peek.hidden = true; }
+function ruleAdded(afterMatch) {
+  const pick = POOL_RULES.shift(); if (!pick) { if (afterMatch) showWait(true); return; }
+  closeInput(); closeHand();
+  const r = { id: Date.now(), c: pick[0], e: pick[1] }, ov = el("div", "reveal");
+  ov.innerHTML = `<div class="pair"><div class="rc c1"><div class="in"><div class="bk">?</div><div class="fc rcard">${r.c}</div></div></div><div class="rc c2"><div class="in"><div class="bk">!</div><div class="fc rcard eff">${r.e}</div></div></div></div><div class="cap">NEW RULE · CLICK OR PRESS ANY KEY</div>`;
+  document.body.append(ov);
+  revealing = { ov, r, afterMatch, timer: setTimeout(endReveal, 6500) };
+  sfx("reveal"); setTimeout(() => ov.querySelector(".c1").classList.add("flip"), 350);
+  setTimeout(() => ov.querySelector(".c2").classList.add("flip"), 650);
+  ov.onclick = endReveal;
+}
+function endReveal() {
+  if (!revealing) return;
+  const { ov, r, timer, afterMatch } = revealing; revealing = null; clearTimeout(timer);
+  const src = ov.querySelector(".c1").getBoundingClientRect();
+  rules.push(r); renderRules();
+  const tile = $(`#rgrid .rcard[data-id="${r.id}"]`); tile.style.visibility = "hidden";
+  const dst = tile.getBoundingClientRect(); ov.remove();
+  const f = el("div", "flyer"); document.body.append(f);
+  f.animate([{ left: src.left + "px", top: src.top + "px", width: src.width + "px", height: src.height + "px" }, { left: dst.left + "px", top: dst.top + "px", width: dst.width + "px", height: dst.height + "px" }], { duration: reduce ? 1 : 480, easing: "cubic-bezier(.5,0,.2,1)", fill: "forwards" }).onfinish = () => { f.remove(); tile.style.visibility = ""; };
+  if (afterMatch) showWait(true);
+}
+
+/* ===== portal clock (D17) + tick-tack (D37), presentation only ===== */
+const pc = $("#portal").getContext("2d"), pimg = pc.createImageData(40, 40);
+const ticksFired = new Set();
+let ang = 0, swirl = 0, lastT = performance.now();
+function drawPortal(urg) {
+  const d = pimg.data;
+  for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) {
+    const dx = x - 19.5, dy = y - 19.5, r = Math.hypot(dx, dy), i = (y * 40 + x) * 4;
+    let c = null;
+    if (r < 13.5) {
+      const a = Math.atan2(dy, dx), v = Math.sin(a * 3 + r * 0.55 - swirl) * 0.5 + 0.5;
+      c = [[22, 40, 120], [40, 90, 190], [80, 150, 230], [170, 220, 255], [210, 240, 255]][Math.min(4, Math.floor(v * 3 + r / 14))];
+      if (urg > 0) c = [c[0] + (255 - c[0]) * urg * 0.5, c[1] * (1 - urg * 0.5), c[2] * (1 - urg * 0.6)];
+    } else if (r < 15) c = [30, 24, 44];
+    else if (r < 18.5) { const sh = dy < 0 ? 1 : 0.7; c = [138 * sh, 133 * sh, 163 * sh]; }
+    else if (r < 19.6) c = [18, 14, 28];
+    if (c) { d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; } else d[i + 3] = 0;
+  }
+  [0, 90, 180, 270].forEach((a) => { const x = Math.round(19.5 + 16.7 * Math.cos(a * Math.PI / 180)), y = Math.round(19.5 + 16.7 * Math.sin(a * Math.PI / 180)), i = (y * 40 + x) * 4; d[i] = 196; d[i + 1] = 108; d[i + 2] = 240; d[i + 3] = 255; });
+  pc.putImageData(pimg, 0, 0);
+  const handLine = (a, len) => { pc.fillStyle = "#ffffff"; for (let k = 0; k <= len; k++) pc.fillRect(Math.round(19.5 + k * Math.sin(a)), Math.round(19.5 - k * Math.cos(a)), 1, 1); };
+  handLine(ang * Math.PI / 180, 11); handLine(ang / 12 * Math.PI / 180, 7);
+}
+function frame(t) {
+  const dt = Math.min(.05, (t - lastT) / 1000); lastT = t;
+  const onGame = !$("#s-game").hidden, active = onGame && matchActive();
+  const remaining = timeoutMs - (t - lastActionAt);
+  const urg = active ? Math.max(0, Math.min(1, 1 - remaining / 4000)) : 0;
+  ang += dt * countDir * (30 + urg * 700); swirl += dt * countDir * (1.5 + urg * 9);
+  if (onGame) drawPortal(urg);
+  if (active && remaining > 0 && remaining <= 4000) {
+    const k = Math.ceil(remaining / 1000);
+    if (!ticksFired.has(k)) { ticksFired.add(k); sfx(k % 2 ? "tack" : "tick"); sq.classList.remove("pulse"); void sq.offsetWidth; sq.classList.add("pulse"); }
+  }
+  if (active && remaining <= 0) act(); // wireframe: loop the demo instead of ending the round
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ===== boot ===== */
+renderLobby(); resetMatch(); renderRules(); renderInput(); route();
+})();
+</script>

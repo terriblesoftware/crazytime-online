@@ -64,9 +64,12 @@ switched on with the rule's red effect card (text snapped to crisp pixels) while
 swapping cards keeps it on; it never changes size. Clicking a rule moves it into the reader (its rack slot stays empty); clicking the bare
 wall, the card itself or Esc ejects it; clicking another rule swaps it; hovering does nothing. Cards
 can be picked up and dragged (the card follows the pointer, `$input/cardDrag`) into the reader or the
-shredder: an open thin slot (host; the two built-in rules are refused). Then a cooling grille.
-New rule (`RuleAdded`): centre reveal of both cards with flip, skippable by click/key, then they fly
-into the rack.
+shredder: an open thin slot (host; the two built-in rules are refused). Clicking the shredder feeds it
+the card in the reader. Either way a plain centred dialog asks "Are you sure you want to remove this
+rule?"; on REMOVE the card is pulled in jerkily while strips of it come out below and drop away, then
+the rule is removed (`$input/shredder`). Then a cooling grille. ADD RULE pushes a card back out of the
+dispenser's slit. New rule (`RuleAdded`): centre reveal of both cards with flip, skippable by
+click/key, then the criteria card flies into the card reader (a new rule is put in the reader).
 
 ### Game square
 - **Table** (D22): regular N-gon (3→hexagon, 4→octagon, ≥5 one edge per seat), metal rail + gem rivets;

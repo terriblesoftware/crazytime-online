@@ -9,6 +9,7 @@
     type CardSource,
     type DropTarget,
   } from "$input/cardDrag";
+  import { SHRED_IDLE, shredStep, type ShredEvent, type ShredState } from "$input/shredder";
   import { t } from "$i18n/en";
   import CrtScreen from "$ui/CrtScreen.svelte";
   import RuleText from "$ui/RuleText.svelte";
@@ -17,8 +18,10 @@
    * The rules wall: a riveted machine panel. Up top, a rack with the active rule cards. Below it,
    * a rule dispenser (a long engraved ADD RULE bar over its mail slot; host only) beside a card reader
    * holder sitting on a rack-mounted CRT. The CRT is off while the reader is empty, and shows the
-   * red effect card of the rule in the reader. At the bottom, a shredder slot (host: drop a card in to remove the rule) and a
-   * cooling grille.
+   * red effect card of the rule in the reader. At the bottom, a shredder slot and a cooling grille.
+   * The host feeds the shredder a card (drop it in, or click the shredder to feed it the card in
+   * the reader); after a confirmation it chews the card up strip by strip, then the rule is removed
+   * ($input/shredder).
    *
    * Clicking a rule moves it into the reader (its rack slot stays empty) until you click anywhere
    * else on the wall, the card itself, or another rule. Cards can be picked up and dragged into the
@@ -27,11 +30,23 @@
   let { rules, host }: { rules: readonly RuleInfo[]; host: boolean } = $props();
 
   let selectedId: number | null = $state(null);
-  let shredding: number | null = $state(null);
+  let shredder: ShredState = $state(SHRED_IDLE);
   let dispensing = $state(false);
   let drag: CardDragState = $state(DRAG_IDLE);
   /** the lifted card's size, taken from the card that was picked up */
   let dragWidth = $state(0);
+
+  // a rule added while you are here lands in the reader; the rules already there on arrival do not
+  let known: Set<number> | null = null;
+  $effect(() => {
+    const ids = rules.map((r) => r.id);
+    if (known) {
+      const fresh = ids.filter((id) => !known?.has(id));
+      const newest = fresh.at(-1);
+      if (newest !== undefined) selectedId = newest;
+    }
+    known = new Set(ids);
+  });
 
   const selected = $derived(rules.find((r) => r.id === selectedId) ?? null);
   const dragged = $derived.by(() => {
@@ -40,9 +55,19 @@
   });
   /** the two default rules cannot be removed (server rule) */
   const removable = (rule: RuleInfo) => host && rule.id > 1;
-  /** a card is out of its place while it is lifted or being shredded */
+  /** the card at (or in) the shredder */
+  const fed = $derived.by(() => {
+    const s = shredder;
+    return s.kind === "idle" ? null : (rules.find((r) => r.id === s.id) ?? null);
+  });
+  /** a card is out of its place while it is lifted or at the shredder */
   const away = (id: number, from: CardSource) =>
-    shredding === id || (drag.kind === "dragging" && drag.id === id && drag.from === from);
+    (shredder.kind !== "idle" && shredder.id === id) ||
+    (drag.kind === "dragging" && drag.id === id && drag.from === from);
+  /** how long the shredder takes to chew a card */
+  const CHEW_MS = 1900;
+  /** strips the shredder cuts a card into */
+  const STRIPS = 9;
 
   function select(id: number | null) {
     if (id === selectedId) return;
@@ -50,18 +75,43 @@
     session.sfx("click");
   }
 
-  function shred(rule: RuleInfo) {
-    if (!removable(rule) || shredding !== null) {
-      session.sfx("deny");
-      return;
+  function shred(event: ShredEvent) {
+    const step = shredStep(shredder, event);
+    shredder = step.state;
+    const outcome = step.outcome;
+    if (!outcome) return;
+    switch (outcome.kind) {
+      case "refused":
+        session.sfx("deny");
+        return;
+      case "returned":
+        // a card that came from the reader goes back into it; one from the rack, to the rack
+        session.sfx("click");
+        return;
+      case "chewing": {
+        if (selectedId === outcome.id) selectedId = null;
+        const ms = session.settings.animations ? CHEW_MS : 0;
+        session.sfx("shuffle");
+        if (ms > 0) setTimeout(() => session.sfx("shuffle"), ms * 0.5);
+        setTimeout(() => {
+          shred({ type: "chewed" });
+        }, ms);
+        return;
+      }
+      case "remove":
+        session.send({ RemoveRule: outcome.id });
+        return;
     }
-    shredding = rule.id;
-    if (selectedId === rule.id) selectedId = null;
-    session.sfx("shuffle");
-    setTimeout(() => {
-      session.send({ RemoveRule: rule.id });
-      shredding = null;
-    }, 700);
+  }
+
+  function offer(rule: RuleInfo, from: CardSource) {
+    shred({ type: "offer", id: rule.id, from, allowed: removable(rule) });
+  }
+
+  /** clicking the shredder feeds it the card in the reader */
+  function feedReaderCard() {
+    if (selected) offer(selected, "reader");
+    else session.sfx("deny");
   }
 
   function dispense() {
@@ -72,7 +122,7 @@
     dispensing = true;
     session.sfx("flip");
     session.send("AddNewRule");
-    setTimeout(() => (dispensing = false), 900);
+    setTimeout(() => (dispensing = false), 1100);
   }
 
   // ---------------------------------------------------------------- picking cards up
@@ -101,7 +151,7 @@
         select(rule.id);
         break;
       case "shredder":
-        shred(rule);
+        offer(rule, outcome.from);
         break;
       case null:
         // let go elsewhere: a card from the reader goes back to the rack
@@ -111,7 +161,7 @@
   }
 
   function press(event: PointerEvent, rule: RuleInfo, from: CardSource) {
-    if (event.button !== 0 || shredding !== null) return;
+    if (event.button !== 0) return;
     event.preventDefault();
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
     dragWidth = box.width;
@@ -154,7 +204,7 @@
   /** a click on the bare wall (not a card or control) takes the card out of the reader */
   function wallClick(event: MouseEvent) {
     const target = event.target as HTMLElement;
-    if (target.closest("button, [data-rule]")) return;
+    if (target.closest("button, [data-rule], .shredder, .confirm")) return;
     select(null);
   }
 </script>
@@ -166,7 +216,9 @@
   aria-label={t.rules.title}
   onclick={wallClick}
   onkeydown={(e) => {
-    if (e.key === "Escape") select(null);
+    if (e.key !== "Escape") return;
+    if (shredder.kind === "confirm") shred({ type: "cancel" });
+    else select(null);
   }}
 >
   <header class="plate"><span class="stencil">{t.rules.title}</span></header>
@@ -207,8 +259,9 @@
           <span class="engraved">{t.rules.dispense}</span>
         </button>
         <div class="mouth" class:busy={dispensing}>
-          <span class="ejected" aria-hidden="true"></span>
           <span class="slit"></span>
+          <!-- the new card comes out of the slit: hidden above its lip, in front of what is below -->
+          <span class="exit" aria-hidden="true"><span class="ejected"></span></span>
         </div>
       </div>
 
@@ -264,24 +317,82 @@
     <div
       class="shredder"
       class:over={drag.kind === "dragging" && drag.over === "shredder"}
-      role="region"
-      aria-label={t.rules.shredder}
+      role="button"
+      tabindex="0"
+      aria-label={t.rules.shredHint}
       title={t.rules.shredHint}
+      onclick={feedReaderCard}
+      onkeydown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          feedReaderCard();
+        }
+      }}
     >
       <span class="engraved small">{t.rules.shredder}</span>
       <div class="throat">
-        <span class="slot"></span>
-        {#if shredding !== null}
-          <span class="strips" aria-hidden="true">
-            {#each [0, 1, 2, 3, 4, 5, 6] as i (i)}<span></span>{/each}
-          </span>
+        {#if fed}
+          <!-- the card going in: only the part above the slot shows -->
+          <div class="feeder" aria-hidden="true">
+            <div class="card fed-card" class:chewing={shredder.kind === "chewing"}>
+              <span class="text"><span><RuleText text={fed.criteria.english} /></span></span>
+            </div>
+          </div>
+          {#if shredder.kind === "chewing"}
+            <!-- what comes out underneath: the same card, cut into strips -->
+            <div class="shreds" aria-hidden="true">
+              {#each Array.from({ length: STRIPS }, (_, i) => i) as i (i)}
+                <span class="strip" class:panel={i > 0 && i < STRIPS - 1} style:--i={i}></span>
+              {/each}
+            </div>
+          {/if}
         {/if}
+        <span class="slot"></span>
       </div>
     </div>
 
     <div class="grille" aria-hidden="true"></div>
   </div>
 </aside>
+
+{#if shredder.kind === "confirm" && fed}
+  <!-- the confirmation: a plain dialog in the middle of the screen -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div
+    class="scrim"
+    onclick={(e) => {
+      if (e.target === e.currentTarget) shred({ type: "cancel" });
+    }}
+  >
+    <div class="confirm" role="alertdialog" aria-modal="true" aria-label={t.rules.shredAsk}>
+      <p class="ask">{t.rules.shredAsk}</p>
+      <p class="which">“{fed.criteria.english}” → {fed.rule.english}</p>
+      <div class="choices">
+        <button
+          class="pbtn small danger"
+          onclick={() => {
+            shred({ type: "confirm" });
+          }}
+        >
+          {t.rules.shredYes}
+        </button>
+        <!-- svelte-ignore a11y_autofocus -->
+        <button
+          class="pbtn small"
+          autofocus
+          onkeydown={(e) => {
+            if (e.key === "Escape") shred({ type: "cancel" });
+          }}
+          onclick={() => {
+            shred({ type: "cancel" });
+          }}
+        >
+          {t.rules.shredNo}
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}
 
 {#if dragged && drag.kind === "dragging"}
   <div
@@ -451,6 +562,8 @@
     display: grid;
   }
   .feed {
+    position: relative;
+    z-index: 4;
     display: grid;
     grid-template-columns: 1fr 1.35fr;
     gap: 12px;
@@ -476,8 +589,6 @@
     place-items: center;
   }
   .slit {
-    position: relative;
-    z-index: 1;
     width: 80%;
     height: 7px;
     background: #000;
@@ -485,32 +596,58 @@
       0 -2px 0 #120e1c,
       0 2px 0 #5c5278;
   }
+  /* everything above the slit's lower edge is inside the machine */
+  .exit {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(50% + 2px);
+    height: 120px;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 6;
+  }
   .ejected {
     position: absolute;
-    left: 22%;
-    width: 56%;
-    top: 50%;
+    left: 50%;
+    top: 0;
+    width: 66%;
     aspect-ratio: 1;
     background: var(--art-criteria-back) center / cover no-repeat;
     border: 2px solid #1b1126;
     border-radius: 4px;
-    opacity: 0;
+    box-shadow: inset 1px 1px 0 rgb(255 255 255 / 40%);
+    transform: translate(-50%, -102%);
   }
+  /* pushed out in jerks by the rollers, hangs a moment, then is pulled off (to the reader) */
   .busy .ejected {
-    animation: eject 900ms steps(6) both;
+    animation: eject 1100ms steps(1) both;
   }
-  /* the new card slides out of the slot and drops away */
   @keyframes eject {
     0% {
-      transform: translateY(-60%) scaleY(0.1);
-      opacity: 1;
+      transform: translate(-50%, -102%);
     }
-    50% {
-      transform: translateY(0) scaleY(1);
+    12% {
+      transform: translate(-50%, -80%);
+    }
+    24% {
+      transform: translate(-50%, -58%);
+    }
+    36% {
+      transform: translate(-50%, -36%);
+    }
+    48% {
+      transform: translate(-50%, -16%);
+    }
+    60% {
+      transform: translate(-50%, -4%);
+    }
+    88% {
+      transform: translate(-50%, -4%);
       opacity: 1;
     }
     100% {
-      transform: translateY(70%);
+      transform: translate(-50%, 10%);
       opacity: 0;
     }
   }
@@ -557,7 +694,6 @@
       inset -7px 0 0 #261f35,
       inset 0 -6px 0 #3d3454,
       inset 0 0 0 3px #3a3150;
-    overflow: hidden;
   }
   .reader::before {
     /* the frame's lit top rim */
@@ -573,7 +709,8 @@
     outline-offset: -3px;
   }
   .reader .card {
-    inset: 12px 10px 4px;
+    inset: 10px 9px 5px;
+    z-index: 3;
     font-size: clamp(10px, 3.8cqi, 15px);
   }
   .ledge {
@@ -587,12 +724,14 @@
       inset 0 3px 0 #8279a6,
       inset 0 -3px 0 #2b2340;
   }
+  /* set into the holder from the front: it comes in a little large (closer) and settles */
   .inserted {
-    animation: insert 260ms steps(4) both;
+    animation: insert 220ms steps(4) both;
   }
   @keyframes insert {
     from {
-      transform: translateY(-50%);
+      transform: scale(1.16) translateY(-4%);
+      filter: drop-shadow(4px 8px 0 rgb(0 0 0 / 45%));
     }
   }
 
@@ -634,7 +773,7 @@
     position: absolute;
     top: -5px;
     left: 50%;
-    transform: translateX(-50%) rotate(-2deg);
+    transform: translateX(-50%) rotate(-0.6deg);
     padding: 1px 16px 0;
     background: var(--noise), #e4d6ab;
     background-blend-mode: soft-light, normal;
@@ -731,34 +870,132 @@
       0 -2px 0 #120e1c,
       0 2px 0 #5c5278;
   }
-  .strips {
+  /* a card at the shredder: it stands in the slot, then is pulled in bit by bit while strips of
+     it come out underneath and drop away */
+  .shredder {
+    position: relative;
+    cursor: pointer;
+    --card: 92px;
+  }
+  .feeder {
     position: absolute;
-    left: 10%;
-    right: 10%;
-    top: 60%;
-    display: flex;
-    justify-content: space-between;
+    left: 50%;
+    bottom: 50%;
+    width: var(--card);
+    height: var(--card);
+    transform: translateX(-50%);
+    overflow: hidden;
     pointer-events: none;
+    z-index: 5;
   }
-  .strips span {
-    width: 5px;
-    height: 22px;
-    background: #f4f1e8;
-    border-left: 2px solid #8fbf6f;
-    animation: fall 700ms steps(5) forwards;
+  .fed-card {
+    inset: 0;
+    cursor: default;
+    animation: offer 200ms steps(3) both;
+    transform: translateY(14%);
   }
-  .strips span:nth-child(even) {
-    animation-delay: 90ms;
-  }
-  @keyframes fall {
+  @keyframes offer {
     from {
-      transform: translateY(-14px);
-      opacity: 1;
+      transform: translateY(-30%);
+    }
+  }
+  .fed-card.chewing {
+    animation:
+      chew 1900ms steps(16) forwards,
+      judder 120ms steps(2) infinite;
+  }
+  @keyframes chew {
+    from {
+      transform: translateY(14%);
     }
     to {
-      transform: translateY(30px);
+      transform: translateY(100%);
+    }
+  }
+  @keyframes judder {
+    50% {
+      margin-left: 1px;
+    }
+  }
+  .shreds {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: var(--card);
+    height: calc(var(--card) * 0.9);
+    transform: translateX(-50%);
+    display: flex;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .strip {
+    flex: 1;
+    height: var(--card);
+    margin-right: 1px;
+    background: var(--art-criteria-front) calc(var(--i) * var(--card) / -9) 0 / var(--card) var(--card)
+      no-repeat;
+    transform: translateY(-100%);
+    animation:
+      emerge 1900ms steps(16) forwards,
+      drop 500ms steps(5) 1900ms forwards;
+  }
+  /* the white text panel shows on the middle strips */
+  .strip.panel {
+    background:
+      linear-gradient(transparent 28%, #fff 28% 68%, transparent 68%),
+      var(--art-criteria-front) calc(var(--i) * var(--card) / -9) 0 / var(--card) var(--card) no-repeat;
+  }
+  .strip:nth-child(odd) {
+    animation-delay: 40ms, calc(1900ms + 60ms);
+  }
+  @keyframes emerge {
+    from {
+      transform: translateY(-100%);
+    }
+    to {
+      transform: translateY(-14%);
+    }
+  }
+  @keyframes drop {
+    to {
+      transform: translateY(40%) rotate(4deg);
       opacity: 0;
     }
+  }
+  /* the confirmation: plain, centred on the screen */
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: grid;
+    place-items: center;
+    background: rgb(5 3 10 / 60%);
+  }
+  .confirm {
+    width: min(360px, calc(100vw - 32px));
+    display: grid;
+    gap: 12px;
+    justify-items: center;
+    padding: 20px 22px;
+    text-align: center;
+    background: var(--panel-2);
+    border: 3px solid #07050c;
+    box-shadow: 0 6px 0 rgb(0 0 0 / 50%);
+  }
+  .ask {
+    margin: 0;
+    font-size: 17px;
+    color: var(--fg);
+  }
+  .which {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .choices {
+    display: flex;
+    gap: 8px;
   }
 
   /* the cooling grille */

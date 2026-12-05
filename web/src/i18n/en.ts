@@ -211,7 +211,11 @@ export const en = {
     hostOnly: "Only the host can add rules",
     reader: "Card reader: click a rule or drag it here to read it",
     shredder: "SHREDDER",
-    shredHint: "Drop a rule card in here to remove the rule (host; the two built-in rules stay)",
+    shredHint:
+      "Drop a rule card in here, or click to feed it the card in the reader, to remove the rule (host; the two built-in rules stay)",
+    shredAsk: "Are you sure you want to remove this rule?",
+    shredYes: "REMOVE",
+    shredNo: "KEEP",
     /** a note on masking tape stuck to the monitor, handwritten: "do NOT count to 13" */
     sticker: { before: "do", stress: "NOT", after: "count to 13" },
   },

@@ -34,8 +34,13 @@
     const tile = document.querySelector<HTMLElement>(`[data-rule="${rule.id}"]`);
     const to = tile?.getBoundingClientRect();
     if (from && to && tile) {
-      const flyer = document.createElement("div");
-      flyer.className = "rule-flyer";
+      // a copy of the card it lands on, text and all
+      const flyer = tile.cloneNode(true) as HTMLElement;
+      flyer.removeAttribute("data-rule");
+      flyer.removeAttribute("tabindex");
+      flyer.classList.add("rule-flyer");
+      // not !important in CSS: that would beat the animated left/top
+      flyer.style.inset = "auto";
       document.body.append(flyer);
       tile.style.visibility = "hidden";
       flyer
@@ -193,12 +198,9 @@
     font: 11px var(--font-pix);
   }
   :global(.rule-flyer) {
-    position: fixed;
-    z-index: 70;
+    position: fixed !important;
+    z-index: 70 !important;
     pointer-events: none;
-    border-radius: 6%;
-    background:
-      var(--art-criteria-front) center / cover no-repeat,
-      var(--crit);
+    animation: none !important;
   }
 </style>

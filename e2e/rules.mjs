@@ -28,12 +28,20 @@ await wall.screenshot({ path: `${out}/1-idle.png` });
 
 const before = await ruleCount();
 await page.locator(".wall .bar").click();
-await page.waitForTimeout(250);
+await page.waitForTimeout(450);
 await wall.screenshot({ path: `${out}/2-dispensing.png` });
 await page.waitForFunction((n) => globalThis.__session.model.lobby.game.rules.length === n + 1, before, { timeout: 5000 }).catch(() => fail("dispense did not add a rule"));
 await page.waitForTimeout(1800);
-await page.mouse.click(800, 450); // dismiss the reveal
-await page.waitForTimeout(1200);
+await page.mouse.click(800, 450); // dismiss the reveal: its card flies into the reader
+await page.waitForTimeout(200);
+await page.screenshot({ path: `${out}/2b-flying.png`, clip: { x: 0, y: 0, width: 800, height: 900 } });
+await page.waitForTimeout(1000);
+const newest = await page.evaluate(() => String(globalThis.__session.model.lobby.game.rules.at(-1).id));
+if ((await page.locator(".reader [data-rule]").getAttribute("data-rule").catch(() => null)) !== newest) fail("a new rule should land in the reader");
+await wall.screenshot({ path: `${out}/2c-new-in-reader.png` });
+const rackBox = await page.locator(".rack").boundingBox();
+await page.mouse.click(rackBox.x + rackBox.width - 6, rackBox.y + rackBox.height - 6);
+await page.waitForTimeout(900);
 
 // hovering does nothing; clicking puts the card in the reader and empties its rack spot
 await page.locator(".rack [data-rule]").last().hover();
@@ -65,13 +73,27 @@ await dragTo(page.locator(".reader [data-rule]"), page.locator(".shredder"));
 await page.waitForTimeout(900);
 if ((await ruleCount()) !== before + 1) fail("a built-in rule was shredded");
 
-// the dispensed rule goes into the shredder
+// dropping the dispensed rule in asks first; keeping it puts it back
 await dragTo(page.locator(".rack [data-rule]").last(), page.locator(".shredder"), "5-to-shredder");
+await page.waitForTimeout(300);
+if ((await page.locator(".confirm").count()) !== 1) fail("no confirmation before shredding");
+await page.screenshot({ path: `${out}/6-confirm.png` });
+await page.locator(".confirm button", { hasText: "KEEP" }).click();
+await page.waitForTimeout(300);
+if ((await ruleCount()) !== before + 1) fail("KEEP still shredded");
+// clicking the shredder feeds it the card in the reader; SHRED chews it up
+await page.locator(".rack [data-rule]").last().click();
+await page.waitForTimeout(300);
+await page.locator(".shredder").click();
 await page.waitForTimeout(250);
-await wall.screenshot({ path: `${out}/6-shredding.png` });
+await page.locator(".confirm button", { hasText: "REMOVE" }).click();
+await page.waitForTimeout(500);
+await wall.screenshot({ path: `${out}/7-chewing.png` });
+await page.waitForTimeout(800);
+await wall.screenshot({ path: `${out}/8-chewing.png` });
 await page.waitForFunction((n) => globalThis.__session.model.lobby.game.rules.length === n, before, { timeout: 5000 }).catch(() => fail("shred did not remove the rule"));
 await page.waitForTimeout(500);
-await page.screenshot({ path: `${out}/7-page.png` });
+await page.screenshot({ path: `${out}/9-page.png` });
 console.log(problems.length ? "FAIL" : "PASS", "rules wall");
 console.log("problems:", problems.length ? problems.join("\n") : "none");
 await browser.close();

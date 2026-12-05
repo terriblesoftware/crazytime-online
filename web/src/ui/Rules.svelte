@@ -122,15 +122,17 @@
     position: relative;
     aspect-ratio: 1;
     min-width: 0;
-    background: var(--face);
+    background:
+      var(--art-criteria-front) center / cover no-repeat,
+      var(--crit);
+    border-radius: 6%;
     color: var(--ink);
     font: 500 11px/1.2 var(--font-body);
     display: grid;
     place-items: center;
     text-align: center;
-    padding: 8px;
-    border: 4px solid var(--crit);
-    box-shadow: inset 0 0 0 2px var(--crit-deep);
+    padding: 6px;
+    box-shadow: 0 2px 0 rgb(0 0 0 / 45%);
     overflow-wrap: anywhere;
     cursor: default;
     animation: deal 380ms cubic-bezier(0.2, 1.3, 0.4, 1);
@@ -142,8 +144,23 @@
     }
   }
   .card.eff {
-    border-color: var(--eff);
-    box-shadow: inset 0 0 0 2px var(--eff-deep);
+    background:
+      var(--art-effect-front) center / cover no-repeat,
+      var(--eff);
+  }
+  /* the white text panel; matches the blank panel in the art (tools/crop_cards.py RULE_PANEL) */
+  .text {
+    position: absolute;
+    left: 12%;
+    width: 76%;
+    top: 48%;
+    transform: translateY(-50%);
+    min-height: 40%;
+    display: grid;
+    place-items: center;
+    background: #fff;
+    border-radius: 4.6%;
+    padding: 4px 5px;
   }
   .card:hover {
     filter: brightness(1.05);
@@ -218,6 +235,8 @@
   .k {
     position: absolute;
     bottom: 7px;
+    color: var(--face);
+    text-shadow: 0 1px 0 rgb(0 0 0 / 70%);
     left: 0;
     right: 0;
     font: 8px var(--font-pix);

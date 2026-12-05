@@ -7,8 +7,10 @@ Read `docs/PLAN.md` first. It is the approved spec; decision IDs (Dn) refer to i
   correctness, winners/losers or timeouts. It may project card counts from events.
 - Game-rule behaviour changes in `server/` must be confirmed with the user before implementing.
 - `~/repos/crazytime-server` (the user's original) is read-only reference: never modify it.
-- Original identity only: no commercial game name, logo or card artwork anywhere in the repo.
-  `inspiration/` is local reference material and is git-ignored.
+- Card art: by the user's decision (2026-12-05, supersedes D1 for cards), the card faces, card back,
+  rule card art and stop card are cropped from scans of the physical game
+  (`tools/crop_cards.py` → `web/public/art/cards/`). Everything else stays original, and the title
+  stays "Chaoz Time" in code and UI. The raw scans in `inspiration/` stay git-ignored.
 - Git: Claude is the sole author and committer (repo-local config). Never use the user's identity.
 
 ## Architecture invariants (enforced by ESLint layer rules in web/eslint.config.js)

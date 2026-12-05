@@ -7,6 +7,7 @@ import { formatCount } from "$protocol/counts";
 import type { Cue } from "$director/cues";
 import { playerName, revealedOf, type LobbyModel } from "$model/model";
 import { drawCardBack, drawCardFace } from "$theme/art/cards";
+import { drawScannedExtra, drawScannedFace, preloadCardArt } from "$theme/art/scans";
 import { HAND_H, HAND_TIP_Y, HAND_W, handCanvas, type HandKind } from "$theme/art/hands";
 import { TABLE_CLOCKS, drawSpace } from "$theme/art/space";
 import { PALETTE } from "$theme/palette";
@@ -62,7 +63,9 @@ export class TableScene {
   readonly #world = new Container();
   readonly #felt = new Graphics();
   readonly #piles = new Container();
-  readonly #target = new Graphics();
+  /** the stop card in the middle: art (if loaded) over a drawn frame */
+  readonly #target = new Container();
+  readonly #targetShape = new Graphics();
   readonly #pool = new Container();
   readonly #hits = new Container();
   readonly #fx = new Container();
@@ -98,6 +101,9 @@ export class TableScene {
     app.stage.addChild(this.#backdrop, this.#world, this.#overlay);
     this.#world.addChild(this.#felt, this.#piles, this.#target, this.#pool, this.#hits, this.#fx);
     this.#overlay.addChild(this.#portal, this.#bubbles);
+    this.#target.addChild(this.#targetShape);
+    const stop = drawScannedExtra("stop");
+    if (stop) this.#target.addChild(new Sprite(this.#smoothTexture("stop", () => stop)));
     this.#target.eventMode = "static";
     this.#target.cursor = "pointer";
     this.#target.on("pointerover", () => {
@@ -121,9 +127,12 @@ export class TableScene {
   }
 
   static async create(host: HTMLElement, hooks: TableHooks): Promise<TableScene> {
-    await Promise.all(
-      ["30px VT323", "14px Silkscreen", "16px 'Pixelify Sans'"].map((font) => document.fonts.load(font)),
-    );
+    await Promise.all([
+      ...["30px VT323", "14px Silkscreen", "16px 'Pixelify Sans'", "700 16px 'Pixelify Sans'"].map((font) =>
+        document.fonts.load(font),
+      ),
+      preloadCardArt(),
+    ]);
     const app = new Application();
     await app.init({
       resizeTo: host,
@@ -290,15 +299,22 @@ export class TableScene {
         .stroke({ width: 0.35, color: PALETTE.gemShadow });
     }
     const c = g.card;
-    this.#target.clear();
-    this.#target
+    const shape = this.#targetShape;
+    shape.clear();
+    shape
       .rect(50 - c / 2, 50 - c / 2, c, c)
       .fill(PALETTE.target)
       .stroke({ width: 0.45, color: PALETTE.targetLine });
     const inset = c * 0.22;
-    this.#target
+    shape
       .rect(50 - c / 2 + inset, 50 - c / 2 + inset, c - inset * 2, c - inset * 2)
       .stroke({ width: 0.3, color: PALETTE.targetLine, alpha: 0.7 });
+    const art = this.#target.children[1];
+    if (art instanceof Sprite) {
+      art.anchor.set(0.5);
+      art.position.set(50, 50);
+      art.width = art.height = c;
+    }
   }
 
   #seatIndex(id: PlayerId): number {
@@ -405,15 +421,27 @@ export class TableScene {
     return texture;
   }
 
-  #cardTexture(card: Card | null): Texture {
-    if (!card) return this.#pixelTexture("back", drawCardBack);
-    const key = `face:${card.clock}:${card.time}`;
+  /** painted art drawn much smaller than its pixels: smooth, with mipmaps */
+  #smoothTexture(key: string, draw: () => HTMLCanvasElement): Texture {
     let texture = this.#textures.get(key);
     if (!texture) {
-      texture = Texture.from(drawCardFace(card));
+      texture = Texture.from(draw());
+      texture.source.autoGenerateMipmaps = true;
+      texture.source.updateMipmaps();
       this.#textures.set(key, texture);
     }
     return texture;
+  }
+
+  #cardTexture(card: Card | null): Texture {
+    if (!card) {
+      const back = drawScannedExtra("back");
+      return back ? this.#smoothTexture("back", () => back) : this.#pixelTexture("back", drawCardBack);
+    }
+    return this.#smoothTexture(
+      `face:${card.clock}:${card.time}`,
+      () => drawScannedFace(card) ?? drawCardFace(card),
+    );
   }
 
   #handTexture(kind: HandKind): Texture {
@@ -635,6 +663,11 @@ export class TableScene {
 
     this.#gathered = [];
     this.#gatherReady = this.#tweens.wait(hold).then(async () => {
+      // a snapshot or a new match cleared the table meanwhile: nothing left to gather
+      if (piles.some(({ pile }) => pile.destroyed)) {
+        for (const { pile } of piles) if (!pile.destroyed) pile.destroy({ children: true });
+        return;
+      }
       if (piles.length > 0) this.#cue("shuffle");
       await Promise.all(
         piles.map(({ pile, count }, k) => {

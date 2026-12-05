@@ -12,7 +12,7 @@ export async function launch(viewport = { width: 1600, height: 900 }) {
   page.on("console", (msg) => {
     if (msg.type() === "error") problems.push(`console: ${msg.text()}`);
   });
-  page.on("pageerror", (err) => problems.push(`pageerror: ${err.message}`));
+  page.on("pageerror", (err) => problems.push(`pageerror: ${err.stack ?? err.message}`));
   return { browser, page, problems };
 }
 

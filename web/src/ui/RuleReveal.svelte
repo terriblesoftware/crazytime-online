@@ -71,14 +71,14 @@
   <div class="pair">
     <div class="rc" class:flip={flipped >= 1} bind:this={first}>
       <div class="in">
-        <div class="bk">?</div>
-        <div class="fc crit">{rule.criteria.english}</div>
+        <div class="bk crit"></div>
+        <div class="fc crit"><span class="text">{rule.criteria.english}</span></div>
       </div>
     </div>
     <div class="rc" class:flip={flipped >= 2}>
       <div class="in">
-        <div class="bk">!</div>
-        <div class="fc eff">{rule.rule.english}</div>
+        <div class="bk eff"></div>
+        <div class="fc eff"><span class="text">{rule.rule.english}</span></div>
       </div>
     </div>
   </div>
@@ -135,26 +135,50 @@
     text-align: center;
     backface-visibility: hidden;
   }
-  .bk {
-    background: #22307a;
-    border: 6px solid var(--gold);
-    font: 700 64px var(--font-pix);
-    color: var(--gold);
+  .bk,
+  .fc {
+    border-radius: 6%;
+    box-shadow: 0 6px 0 rgb(0 0 0 / 40%);
+  }
+  .bk.crit {
+    background:
+      var(--art-criteria-back) center / cover no-repeat,
+      var(--crit);
+  }
+  .bk.eff {
+    background:
+      var(--art-effect-back) center / cover no-repeat,
+      var(--eff);
   }
   .fc {
     transform: rotateY(180deg);
-    background: var(--face);
     color: var(--ink);
     font: 500 17px/1.25 var(--font-body);
     padding: 20px;
   }
   .fc.crit {
-    border: 6px solid var(--crit);
-    box-shadow: inset 0 0 0 3px var(--crit-deep);
+    background:
+      var(--art-criteria-front) center / cover no-repeat,
+      var(--crit);
   }
   .fc.eff {
-    border: 6px solid var(--eff);
-    box-shadow: inset 0 0 0 3px var(--eff-deep);
+    background:
+      var(--art-effect-front) center / cover no-repeat,
+      var(--eff);
+  }
+  /* the white text panel; matches the blank panel in the art (tools/crop_cards.py RULE_PANEL) */
+  .text {
+    position: absolute;
+    left: 12%;
+    width: 76%;
+    top: 48%;
+    transform: translateY(-50%);
+    min-height: 40%;
+    display: grid;
+    place-items: center;
+    background: #fff;
+    border-radius: 4.6%;
+    padding: 10px 12px;
   }
   .cap {
     position: absolute;
@@ -169,7 +193,9 @@
     position: fixed;
     z-index: 70;
     pointer-events: none;
-    background: var(--face);
-    border: 4px solid var(--crit);
+    border-radius: 6%;
+    background:
+      var(--art-criteria-front) center / cover no-repeat,
+      var(--crit);
   }
 </style>

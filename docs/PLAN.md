@@ -15,6 +15,8 @@ Non-negotiables:
 - **Server is authoritative.** The client never computes turns, expected moves, active effects, correctness,
   winners/losers or timeouts. It may project card counts from events.
 - **Original identity**: working title **"Chaoz Time"** (one constant), all art original (D1).
+  *Amended 2026-12-05 (D71):* card faces, back, rule cards and stop card use the user's scans of the
+  physical deck; each time card is its own image and the corner digits are drawn by the client.
 - **Gameplay feel + UX first** on placeholder art; stylized art is the last phase, and must drop in
   without code changes (D26).
 - Desktop landscape first; layout/input layers ready for phone later (D3).
@@ -251,7 +253,8 @@ bottom-right, small · D51 inspiration_1 as style reference · D52 columns fill 
 D54 still lobby hands · D55 target hover/click · D56 hand geometry · D57 card reveal motion · D58 no
 ready-up · D59 names · D60 host succession · D61 pause · D62 verdict titles · D63 SFX set · D64/D65 input
 priorities · D66 trigger strip · D67 clear round UI · D68 rule peek in column · D69 no lobby layout shift ·
-D70 action log tab.
+D70 action log tab · D71 scanned card art (user decision, amends D1) · D72 deal the whole deck
+evenly by default; cards per player is an optional cap.
 
 ## Appendix B — Sources
 

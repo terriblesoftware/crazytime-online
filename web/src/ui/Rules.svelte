@@ -20,7 +20,7 @@
    * holder sitting on a rack-mounted CRT. The CRT is off while the reader is empty, and shows the
    * red effect card of the rule in the reader. At the bottom, a shredder slot and a cooling grille.
    * The host feeds the shredder a card (drop it in, or click the shredder to feed it the card in
-   * the reader); after a confirmation it chews the card up strip by strip, then the rule is removed
+   * the reader); after a confirmation it pulls the card into the wall, then the rule is removed
    * ($input/shredder).
    *
    * Clicking a rule moves it into the reader (its rack slot stays empty) until you click anywhere
@@ -66,8 +66,6 @@
     (drag.kind === "dragging" && drag.id === id && drag.from === from);
   /** how long the shredder takes to chew a card */
   const CHEW_MS = 1900;
-  /** strips the shredder cuts a card into */
-  const STRIPS = 9;
 
   function select(id: number | null) {
     if (id === selectedId) return;
@@ -365,7 +363,7 @@
           </button>
         </div>
       {:else}
-        <span class="engraved small">{t.rules.shredder}</span>
+        <span aria-hidden="true"></span>
       {/if}
       <div class="throat">
         {#if fed}
@@ -375,14 +373,6 @@
               <span class="text"><span><RuleText text={fed.criteria.english} /></span></span>
             </div>
           </div>
-          {#if shredder.kind === "chewing"}
-            <!-- what comes out underneath: the same card, cut into strips -->
-            <div class="shreds" aria-hidden="true">
-              {#each Array.from({ length: STRIPS }, (_, i) => i) as i (i)}
-                <span class="strip" class:panel={i > 0 && i < STRIPS - 1} style:--i={i}></span>
-              {/each}
-            </div>
-          {/if}
         {/if}
         <span class="slot"></span>
       </div>
@@ -454,11 +444,6 @@
       0 1px 0 rgb(255 255 255 / 45%),
       0 -1px 0 rgb(0 0 0 / 35%);
     white-space: nowrap;
-  }
-  .engraved.small {
-    font-size: 7px;
-    color: #120d1a;
-    text-shadow: 0 1px 0 rgb(255 255 255 / 18%);
   }
 
   /* ------------------------------------------------------------------ rule cards */
@@ -837,7 +822,10 @@
   /* the shredder: just an open, thin slot in a plate */
   .shredder {
     display: grid;
-    grid-template-columns: auto 1fr;
+    /* blank metal on the left, where the confirm keys appear */
+    grid-template-columns: 52px 1fr;
+    /* a fixed height: the confirm keys appearing never move anything */
+    height: 42px;
     gap: 10px;
     align-items: center;
     margin: 10px 14px 0;
@@ -868,8 +856,7 @@
       0 -2px 0 #120e1c,
       0 2px 0 #5c5278;
   }
-  /* a card at the shredder: it stands in the slot, then is pulled in bit by bit while strips of
-     it come out underneath and drop away */
+  /* a card at the shredder: it stands in the slot, then is pulled into the wall bit by bit */
   .shredder {
     position: relative;
     cursor: pointer;
@@ -913,52 +900,6 @@
   @keyframes judder {
     50% {
       margin-left: 1px;
-    }
-  }
-  .shreds {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: var(--card);
-    height: calc(var(--card) * 0.9);
-    transform: translateX(-50%);
-    display: flex;
-    overflow: hidden;
-    pointer-events: none;
-    z-index: 5;
-  }
-  .strip {
-    flex: 1;
-    height: var(--card);
-    margin-right: 1px;
-    background: var(--art-criteria-front) calc(var(--i) * var(--card) / -9) 0 / var(--card) var(--card)
-      no-repeat;
-    transform: translateY(-100%);
-    animation:
-      emerge 1900ms steps(16) forwards,
-      drop 500ms steps(5) 1900ms forwards;
-  }
-  /* the white text panel shows on the middle strips */
-  .strip.panel {
-    background:
-      linear-gradient(transparent 28%, #fff 28% 68%, transparent 68%),
-      var(--art-criteria-front) calc(var(--i) * var(--card) / -9) 0 / var(--card) var(--card) no-repeat;
-  }
-  .strip:nth-child(odd) {
-    animation-delay: 40ms, calc(1900ms + 60ms);
-  }
-  @keyframes emerge {
-    from {
-      transform: translateY(-100%);
-    }
-    to {
-      transform: translateY(-14%);
-    }
-  }
-  @keyframes drop {
-    to {
-      transform: translateY(40%) rotate(4deg);
-      opacity: 0;
     }
   }
   /* the confirmation: a green and a red key take the label's place, with a note popping out above */

@@ -65,9 +65,10 @@ swapping cards keeps it on; it never changes size. Clicking a rule moves it into
 wall, the card itself or Esc ejects it; clicking another rule swaps it; hovering does nothing. Cards
 can be picked up and dragged (the card follows the pointer, `$input/cardDrag`) into the reader or the
 shredder: an open thin slot (host; the two built-in rules are refused). Clicking the shredder feeds it
-the card in the reader. Either way the card waits in the slot while a green ✓ and a red ✗ key take the
-place of the SHREDDER label, with an "Are you sure?" note popping out above them; on ✓ the card is pulled in jerkily while strips of it come out below and drop away, then
-the rule is removed (`$input/shredder`). Then a cooling grille. ADD RULE pushes a card back out of the
+the card in the reader. Either way the card waits in the slot while a green ✓ and a red ✗ key appear on
+the blank metal beside it, with an "Are you sure?" note popping out above them; on ✓ the card is
+pulled into the wall jerkily (nothing comes out: the shredder is inside the wall), then the rule is
+removed (`$input/shredder`). Then a cooling grille. ADD RULE pushes a card back out of the
 dispenser's slit. New rule (`RuleAdded`): centre reveal of both cards with flip, skippable by
 click/key, then the criteria card flies into the card reader (a new rule is put in the reader).
 

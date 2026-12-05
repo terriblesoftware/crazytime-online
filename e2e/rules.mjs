@@ -73,10 +73,13 @@ await dragTo(page.locator(".reader [data-rule]"), page.locator(".shredder"));
 await page.waitForTimeout(900);
 if ((await ruleCount()) !== before + 1) fail("a built-in rule was shredded");
 
-// dropping the dispensed rule in asks first; keeping it puts it back
+// dropping the dispensed rule in asks first (and nothing on the wall moves); keeping it puts it back
+const layout = () => page.evaluate(() => [".rack", ".shredder", ".grille"].map((q) => document.querySelector(q).getBoundingClientRect().y.toFixed(1)).join());
+const steady = await layout();
 await dragTo(page.locator(".rack [data-rule]").last(), page.locator(".shredder"), "5-to-shredder");
 await page.waitForTimeout(300);
 if ((await page.locator(".shredder .yn").count()) !== 1) fail("no confirmation before shredding");
+if ((await layout()) !== steady) fail("the wall moved when the confirm keys appeared");
 await wall.screenshot({ path: `${out}/6-confirm.png` });
 await page.locator(".shredder .key.no").click();
 await page.waitForTimeout(300);

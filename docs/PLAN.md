@@ -55,14 +55,17 @@ inputs, seconds, host-only, D40) · Client settings (name, music/SFX volume, ser
 while in a lobby, controls list).
 
 ### Rules column (D25, D46, D80)
-A riveted machine wall. Top: a rack of recessed slots holding the criteria cards. Below: a rule
-dispenser (square mail slot + push button; host: dispense a new rule) beside a card reader bay that
-sits on a rack-mounted CRT (handles, knobs, sticker). Clicking a rule moves it into the reader (its rack
-slot stays empty) and the CRT shows WHEN/THEN; clicking the bare wall (or Esc) ejects it, clicking
-another rule swaps it; hovering previews on the CRT; cards can be dragged into the reader or the
-shredder. Shredder slot (host, two presses or drop a card; the two built-in rules are LOCKED), then a
-cooling grille. New rule (`RuleAdded`): centre reveal of both cards with flip, skippable by click/key,
-then they fly into the rack.
+A riveted machine wall. Top: a rack of recessed slots holding the criteria cards (hard plastic with a
+thin dark rim). Below: a dispenser (output mail slot over a long, thin ADD RULE bar with the text
+engraved; host only) beside a 3D card reader holder with a ledge, sitting on a rack-mounted CRT
+(handles, knobs, sticker). The CRT is a canvas tube (curved glass, scanlines, vignette, flicker,
+glare): static while the reader is empty, the rule's red effect card while a card is in it; it never
+changes size. Clicking a rule moves it into the reader (its rack slot stays empty); clicking the bare
+wall, the card itself or Esc ejects it; clicking another rule swaps it; hovering does nothing. Cards
+can be picked up and dragged (the card follows the pointer, `$input/cardDrag`) into the reader or the
+shredder: an open thin slot (host; the two built-in rules are refused). Then a cooling grille.
+New rule (`RuleAdded`): centre reveal of both cards with flip, skippable by click/key, then they fly
+into the rack.
 
 ### Game square
 - **Table** (D22): regular N-gon (3→hexagon, 4→octagon, ≥5 one edge per seat), metal rail + gem rivets;

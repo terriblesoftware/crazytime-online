@@ -205,26 +205,16 @@ export const en = {
   },
   rules: {
     title: "RULES",
-    /** the rules wall (Rules.svelte): rack, card reader + CRT, dispenser, shredder */
-    count: (n: number) => `${n} ACTIVE`,
-    dispense: "NEW RULE",
+    /** the rules wall (Rules.svelte): rack, dispenser, card reader + CRT, shredder */
+    dispense: "ADD RULE",
     dispenseHint: "Dispense a new rule (host)",
-    hostOnly: "HOST ONLY",
-    reader: "Card reader: click a rule or drop it here to read it",
-    insert: "INSERT CARD",
-    idle: ["NO CARD IN READER", "CLICK A RULE ABOVE", "OR DROP IT IN THE SLOT"],
-    ruleNo: (id: number) => `RULE #${String(id).padStart(2, "0")}`,
-    when: "WHEN",
-    then: "THEN",
-    preview: "PREVIEW",
-    builtIn: "BUILT-IN RULE · CANNOT BE SHREDDED",
+    hostOnly: "Only the host can add rules",
+    reader: "Card reader: click a rule or drag it here to read it",
     shredder: "SHREDDER",
-    shred: "SHRED",
-    shredArmed: "SHRED?",
-    shredHint: "Shred the rule in the reader (host). Or drop a rule card into the slot.",
-    locked: "LOCKED",
+    shredHint: "Drop a rule card in here to remove the rule (host; the two built-in rules stay)",
     sticker: "DO NOT IGNORE ERRORS",
   },
+
   net: {
     reconnecting: "Reconnecting…",
     lost: "Connection lost. Your seat may be gone.",

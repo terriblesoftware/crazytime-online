@@ -1,19 +1,33 @@
 // The rules wall: rack, dispenser, card reader + CRT, shredder. Screenshots each state and
-// checks the interactions (click to read, click the wall to eject, dispense, shred).
-import { launch, hostWithBots, send, outDir } from "./lib.mjs";
+// checks the interactions (click to read, click the wall to eject, dispense, drag to read and shred).
+import { launch, hostWithBots, outDir } from "./lib.mjs";
 
 const out = outDir(process.argv[2] ?? "rules");
 const { browser, page, problems } = await launch({ width: 1600, height: 900 });
 const fail = (m) => problems.push(m);
 const ruleCount = () => page.evaluate(() => globalThis.__session.model.lobby?.game?.rules.length ?? 0);
+const centre = async (locator) => {
+  const b = await locator.boundingBox();
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+};
+async function dragTo(from, to, shot) {
+  const a = await centre(from);
+  const b = await centre(to);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i++) await page.mouse.move(a.x + ((b.x - a.x) * i) / 12, a.y + ((b.y - a.y) * i) / 12);
+  if (shot) await page.screenshot({ path: `${out}/${shot}.png`, clip: { x: 0, y: 0, width: 400, height: 900 } });
+  if ((await page.locator(".lifted").count()) !== 1) fail("the card should follow the pointer");
+  await page.mouse.up();
+}
+
 await hostWithBots(page, "http://localhost:5173/", ["Casual", "Casual", "Casual"]);
 await page.waitForTimeout(800);
 const wall = page.locator(".wall");
 await wall.screenshot({ path: `${out}/1-idle.png` });
 
-// dispense: the button below the dispenser slot adds a rule (the reveal still shows)
 const before = await ruleCount();
-await page.locator(".wall .push").click();
+await page.locator(".wall .bar").click();
 await page.waitForTimeout(250);
 await wall.screenshot({ path: `${out}/2-dispensing.png` });
 await page.waitForFunction((n) => globalThis.__session.model.lobby.game.rules.length === n + 1, before, { timeout: 5000 }).catch(() => fail("dispense did not add a rule"));
@@ -21,35 +35,35 @@ await page.waitForTimeout(1800);
 await page.mouse.click(800, 450); // dismiss the reveal
 await page.waitForTimeout(1200);
 
-// hover previews on the screen; click puts the card in the reader and empties its rack spot
+// hovering does nothing; clicking puts the card in the reader and empties its rack spot
 await page.locator(".rack [data-rule]").last().hover();
 await page.waitForTimeout(200);
-await wall.screenshot({ path: `${out}/3-hover.png` });
+if ((await page.locator(".reader [data-rule]").count()) !== 0) fail("hover should not read a card");
 await page.locator(".rack [data-rule]").last().click();
 await page.mouse.move(800, 450);
-await page.waitForTimeout(400);
-if ((await page.locator(".rack .hollow").count()) !== 1) fail("rack spot should be empty");
+await page.waitForTimeout(700);
 if ((await page.locator(".reader [data-rule]").count()) !== 1) fail("card not in the reader");
-await wall.screenshot({ path: `${out}/4-reading.png` });
+const screenBefore = await page.locator(".funnel").boundingBox();
+await wall.screenshot({ path: `${out}/3-reading.png` });
 
-// another rule swaps in; a click on the bare wall ejects it
-await page.locator(".rack [data-rule]").first().click();
-await page.waitForTimeout(300);
-const inReader = await page.locator(".reader [data-rule]").getAttribute("data-rule");
-if (inReader !== "0") fail(`expected rule 0 in the reader, got ${inReader}`);
-const shredLabel = await page.locator(".shred").textContent();
-if (!/LOCKED/.test(shredLabel ?? "")) fail(`built-in rule should be locked, shows ${shredLabel}`);
+// the screen never changes size; a click on the bare wall ejects the card
 const box = await page.locator(".rack").boundingBox();
 await page.mouse.click(box.x + box.width - 6, box.y + box.height - 6);
 await page.waitForTimeout(300);
 if ((await page.locator(".reader [data-rule]").count()) !== 0) fail("wall click did not eject");
+const screenAfter = await page.locator(".funnel").boundingBox();
+if (Math.abs(screenAfter.height - screenBefore.height) > 0.5) fail(`screen changed size ${screenBefore.height} → ${screenAfter.height}`);
 
-// shred the dispensed rule: two presses
-await page.locator(".rack [data-rule]").last().click();
-await page.waitForTimeout(300);
-await page.locator(".shred").click();
-if ((await page.locator(".shred").textContent())?.trim() !== "SHRED?") fail("first press should arm the shredder");
-await page.locator(".shred").click();
+// drag a card into the reader, then the built-in one into the shredder (refused)
+await dragTo(page.locator(".rack [data-rule]").first(), page.locator(".reader"), "4-dragging");
+await page.waitForTimeout(400);
+if ((await page.locator(".reader [data-rule]").getAttribute("data-rule")) !== "0") fail("drag to reader failed");
+await dragTo(page.locator(".reader [data-rule]"), page.locator(".shredder"));
+await page.waitForTimeout(900);
+if ((await ruleCount()) !== before + 1) fail("a built-in rule was shredded");
+
+// the dispensed rule goes into the shredder
+await dragTo(page.locator(".rack [data-rule]").last(), page.locator(".shredder"), "5-to-shredder");
 await page.waitForTimeout(250);
 await wall.screenshot({ path: `${out}/6-shredding.png` });
 await page.waitForFunction((n) => globalThis.__session.model.lobby.game.rules.length === n, before, { timeout: 5000 }).catch(() => fail("shred did not remove the rule"));

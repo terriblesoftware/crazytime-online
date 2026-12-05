@@ -89,11 +89,11 @@ await shot("14-verdict");
 await wait(2500);
 await shot("15-after-pickup");
 
-// rules wall: hovering a rule previews it on the CRT
+// rules wall: a rule in the card reader, shown on the CRT
 const firstRule = page.locator("[data-rule]").first();
-await firstRule.hover();
+await firstRule.click();
 await wait(300);
-await shot("16-rule-preview");
+await shot("16-rule-reader");
 
 for (const tab of ["LOG", "SETUP", "CLIENT"]) {
   await page.getByRole("tab", { name: tab }).click();

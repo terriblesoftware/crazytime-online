@@ -3,8 +3,8 @@
    * A rocker power switch drawn after a real one (smooth shading, not pixel art), the whole thing
    * turned on its side, light and marks included: a rounded bezel with a bright rim, a dark well,
    * the rocker's face shading from its lit end to its dark end, and the raised end's lip stepping
-   * out with a bright edge and a shadow under it. On: the I end is pressed and the O end's lip
-   * stands out; off: the other way round. A switch for assistive tech; `locked` greys it out.
+   * out with a bright edge and a shadow under it. On: lip, O, I from left to right; off: the whole
+   * rocker turned end for end, marks included (I, O, lip). A switch for assistive tech; `locked` greys it out.
    */
   let {
     on,
@@ -77,21 +77,21 @@
         <rect x="9.5" y="65.4" width="53" height="1.6" fill="#a59dc2" opacity="0.85" />
         <rect x="9.5" y="67" width="53" height="1.4" fill="#000" opacity="0.25" />
         <rect x="10" y="81" width="52" height="1.4" fill="#000" opacity="0.4" />
+        <!-- the marks: I and O, with a soft drop shadow (flipped with the rocker, so off reads I, O, lip) -->
+        <rect x="34" y="17.6" width="4" height="19" rx="2" fill="#000" opacity="0.35" />
+        <rect x="34" y="16.5" width="4" height="19" rx="2" fill="url(#{id}-mark)" />
+        <ellipse
+          cx="36"
+          cy="51"
+          rx="9.5"
+          ry="6.6"
+          fill="none"
+          stroke="#000"
+          stroke-opacity="0.35"
+          stroke-width="3.2"
+        />
+        <ellipse cx="36" cy="50" rx="9.5" ry="6.6" fill="none" stroke="url(#{id}-mark)" stroke-width="3" />
       </g>
-      <!-- the marks: I and O, with a soft drop shadow -->
-      <rect x="34" y="17.6" width="4" height="19" rx="2" fill="#000" opacity="0.35" />
-      <rect x="34" y="16.5" width="4" height="19" rx="2" fill="url(#{id}-mark)" />
-      <ellipse
-        cx="36"
-        cy="51"
-        rx="9.5"
-        ry="6.6"
-        fill="none"
-        stroke="#000"
-        stroke-opacity="0.35"
-        stroke-width="3.2"
-      />
-      <ellipse cx="36" cy="50" rx="9.5" ry="6.6" fill="none" stroke="url(#{id}-mark)" stroke-width="3" />
     </g>
   </svg>
   <span class="name">{label}</span>

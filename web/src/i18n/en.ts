@@ -44,6 +44,8 @@ export const en = {
     cancel: "CANCEL",
   },
   game: {
+    /** on the clock and ERROR button before you are dealt in */
+    idleControl: "Ready once a match starts",
     waitingTitle: "NEXT MATCH",
     waitingText: "The host starts the next match.",
     startMatch: "START MATCH",

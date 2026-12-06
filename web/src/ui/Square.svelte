@@ -363,6 +363,10 @@
     <HandMenu menu={hands} skin={lobby.players.find((p) => p.id === lobby.you)?.skin} />
   {:else if match}
     <div class="banner pix">{t.game.spectating}</div>
+  {:else}
+    <!-- in the lobby the same controls are already there, just inert, so nothing pops up later -->
+    <ErrorButton bind:root={errorButton} disabled={true} press={report} {slams} />
+    <Clock clock={CLOCK_OFF} shake={0} disabled turnOn={() => {}} submit={() => {}} />
   {/if}
 
   {#if roundBanner}

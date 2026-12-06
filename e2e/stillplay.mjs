@@ -14,8 +14,9 @@ const settings = await page.evaluate(() => ({ ...globalThis.__session.settings }
 if (settings.animations !== false) fail("animations should be off");
 if (!(await page.evaluate(() => document.documentElement.classList.contains("still")))) fail("page not still");
 await page.screenshot({ path: `${out}/1-start.png` });
-const toggles = await page.locator(".perf [role=switch]").evaluateAll((els) => els.map((e) => [e.getAttribute("aria-checked"), e.getAttribute("aria-disabled")]));
-if (toggles[0]?.[0] !== "false" || toggles[0]?.[1] !== "true") fail(`background switch should show off and locked: ${JSON.stringify(toggles)}`);
+// the animations rocker shows off; the background level stays as chosen (held still)
+const rocker = await page.locator(".perf [role=switch]").getAttribute("aria-checked");
+if (rocker !== "false") fail(`animations switch should show off: ${rocker}`);
 if (await page.evaluate(() => document.querySelector(".space canvas")?.classList.contains("live"))) fail("background should be still");
 
 await hostWithBots(page, "http://localhost:5173/", ["Casual", "Casual", "Casual"]);

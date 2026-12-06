@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$i18n/en";
   import { readTypedDigits } from "$protocol/counts";
   import type { ClockState } from "$input/clock";
   import { extraArtUrl } from "$theme/art/scans";
@@ -10,7 +11,15 @@
     shake,
     turnOn,
     submit,
-  }: { clock: ClockState; shake: number; turnOn: () => void; submit: (lay: boolean) => void } = $props();
+    disabled = false,
+  }: {
+    clock: ClockState;
+    shake: number;
+    turnOn: () => void;
+    submit: (lay: boolean) => void;
+    /** shown but inert (in the lobby, before you are dealt in) */
+    disabled?: boolean;
+  } = $props();
 
   const SEGMENTS: Record<string, string> = {
     "0": "abcdef",
@@ -83,7 +92,7 @@
   });
 </script>
 
-<div class="clock" class:on={clock.on}>
+<div class="clock" class:on={clock.on} class:disabled title={disabled ? t.game.idleControl : undefined}>
   <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span
     class="screw br"
   ></span>
@@ -92,7 +101,12 @@
     bind:this={lcd}
     onclick={() => (clock.on ? undefined : turnOn())}
     aria-label="Count clock"
-    title={clock.on ? "" : "Just type a time, or click your pile to lay a card"}
+    {disabled}
+    title={disabled
+      ? t.game.idleControl
+      : clock.on
+        ? ""
+        : "Just type a time, or click your pile to lay a card"}
   >
     {#if display.kind === "phrase"}
       <span class="phrase">the name<br />of this rule</span>
@@ -118,6 +132,7 @@
       class="key say"
       title="Say only, keep your card (Shift+Enter)"
       aria-label="Say only"
+      {disabled}
       onclick={() => submit(false)}
     >
       <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
@@ -130,6 +145,7 @@
       class="key lay"
       title="Say the typed time and lay card (Enter)"
       aria-label="Say and lay card"
+      {disabled}
       onclick={() => submit(true)}
       style:background-image="url({cardBack})"
     ></button>
@@ -137,6 +153,14 @@
 </div>
 
 <style>
+  /* inert: dimmer, nothing reacts */
+  .clock.disabled {
+    filter: saturate(0.55) brightness(0.8);
+  }
+  .clock.disabled button {
+    cursor: default;
+    pointer-events: none;
+  }
   /* a chunky handheld device: riveted dark steel, a recessed LCD behind glass, two keys */
   .clock {
     position: absolute;

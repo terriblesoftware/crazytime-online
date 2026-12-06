@@ -29,13 +29,13 @@ function faceTexture(): Texture {
   g.beginPath();
   g.arc(c, c, c - 4, 0, Math.PI * 2);
   g.fill();
-  g.strokeStyle = "#8f7bd0";
+  g.strokeStyle = "#c4b5f0";
   g.lineWidth = 10;
   g.stroke();
   // the dial
   const dial = g.createRadialGradient(c * 0.8, c * 0.75, 10, c, c, c * 0.9);
-  dial.addColorStop(0, "#6e5a9e");
-  dial.addColorStop(1, "#2c1f4d");
+  dial.addColorStop(0, "#d6cdf2");
+  dial.addColorStop(1, "#8574b8");
   g.fillStyle = dial;
   g.beginPath();
   g.arc(c, c, c * 0.88, 0, Math.PI * 2);
@@ -94,10 +94,10 @@ function meltedGeometry(drip: number, sag: number): PlaneGeometry {
     const below = Math.max(0, 0.15 - y) / 0.65; // 0 at the top, 1 at the bottom
     const melt = below * below;
     const dripping = Math.exp(-(((x - drip) / 0.16) ** 2));
-    const ny = y - melt * sag * (0.55 + 1.6 * dripping);
+    const ny = y - melt * sag * (0.5 + 1.3 * dripping);
     const nx = x * (1 + melt * 0.25) + melt * 0.08 * Math.sin(y * 9);
     // draped over an edge: the melted part curls away
-    const nz = -melt * 0.45 + 0.08 * Math.sin(x * 3 + y * 2);
+    const nz = -melt * 0.22 + 0.05 * Math.sin(x * 3 + y * 2);
     position.setXYZ(i, nx, ny, nz);
   }
   geometry.computeVertexNormals();
@@ -106,7 +106,9 @@ function meltedGeometry(drip: number, sag: number): PlaneGeometry {
 
 export interface Clock {
   readonly mesh: Mesh;
+  /** sway frequencies (x, y) and how fast it turns round its face (z) */
   readonly spin: Vector3;
+  readonly roll: number;
 }
 
 export function makeClocks(
@@ -150,14 +152,14 @@ export function makeClocks(
         float rim = smoothstep(0.42, 0.5, length(p));
         col = col * (0.55 + 0.45 * facing) + rim * vec3(0.12, 0.08, 0.25);
         float far = 1.0 - smoothstep(160.0, 420.0, vDist);
-        gl_FragColor = vec4(col * 0.85, (0.62 + 0.2 * rim) * far * uFade);
+        gl_FragColor = vec4(col * 0.42, (0.85 + 0.15 * rim) * far * uFade);
       }
     `,
   });
   const group = new Group();
   const clocks: Clock[] = [];
   for (let i = 0; i < count; i++) {
-    const mesh = new Mesh(meltedGeometry(random() - 0.5, 0.5 + random() * 0.7), material);
+    const mesh = new Mesh(meltedGeometry(random() - 0.5, 0.22 + random() * 0.3), material);
     // spread around the sky, well clear of the camera
     const a = (i / count) * Math.PI * 2 + random() * 0.6;
     const up = (random() - 0.4) * 1.1;
@@ -168,7 +170,8 @@ export function makeClocks(
     group.add(mesh);
     clocks.push({
       mesh,
-      spin: new Vector3((random() - 0.5) * 0.02, (random() - 0.5) * 0.05, (random() - 0.5) * 0.02),
+      spin: new Vector3(0.1 + random() * 0.15, 0.08 + random() * 0.12, (random() - 0.5) * 0.08),
+      roll: random() * Math.PI * 2,
     });
   }
   return { group, clocks, material };

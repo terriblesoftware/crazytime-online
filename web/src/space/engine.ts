@@ -1,6 +1,5 @@
 import {
   Matrix3,
-  Matrix4,
   PerspectiveCamera,
   Quaternion,
   Scene,
@@ -293,14 +292,18 @@ export class Space {
       const m = this.#mode;
       const ms = now - m.start;
       const emitter = m.ufo.clone().add(new Vector3(0, EMITTER_Y, 0));
-      // look up from where we were to the saucer's emitter
-      const up = new Quaternion().setFromRotationMatrix(
-        new Matrix4().lookAt(
-          m.from,
-          m.ufo.clone().add(new Vector3(0, EMITTER_Y * 0.5, 0)),
-          new Vector3(0, 0, -1).applyQuaternion(m.look),
-        ),
-      );
+      // tilt the head back to the saucer: the same heading, only the pitch changes (no turning
+      // or rolling on the way), so it reads as looking up
+      const ahead = new Vector3(0, 0, -1).applyQuaternion(m.look);
+      const heading = Math.atan2(-ahead.x, -ahead.z);
+      const target = m.ufo
+        .clone()
+        .add(new Vector3(0, EMITTER_Y * 0.5, 0))
+        .sub(m.from);
+      const pitch = Math.atan2(target.y, Math.hypot(target.x, target.z));
+      const up = new Quaternion()
+        .setFromAxisAngle(new Vector3(0, 1, 0), heading)
+        .multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), pitch));
       const turn = smooth(clamp01(ms / ABDUCTION.lookUp));
       camera.quaternion.copy(m.look).slerp(up, turn);
       const pull = clamp01((ms - ABDUCTION.pullFrom) / (ABDUCTION.pullTo - ABDUCTION.pullFrom));
@@ -317,11 +320,12 @@ export class Space {
     }
     camera.updateMatrixWorld();
 
-    // drifting clocks
+    // drifting clocks: they keep their faces turned to you, swaying and slowly turning round
     for (const clock of this.#clocks) {
-      clock.mesh.rotation.x += clock.spin.x * dt;
-      clock.mesh.rotation.y += clock.spin.y * dt;
-      clock.mesh.rotation.z += clock.spin.z * dt;
+      clock.mesh.lookAt(camera.position);
+      clock.mesh.rotateZ(clock.roll + t * clock.spin.z);
+      clock.mesh.rotateX(Math.sin(t * clock.spin.x + clock.roll) * 0.4);
+      clock.mesh.rotateY(Math.sin(t * clock.spin.y + clock.roll * 2) * 0.4);
     }
     for (const m of this.#timed) {
       const u = m.uniforms.uTime;

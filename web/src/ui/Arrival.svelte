@@ -23,8 +23,8 @@
   const rightClip = `polygon(${[...seam].reverse().join(", ")}, 100% 0, 100% 100%)`;
 
   $effect(() => {
-    // the door at a quarter of the screen's size, scaled up with hard pixels
-    door = paintBayDoor(Math.ceil(innerWidth / 4), Math.ceil(innerHeight / 4)).toDataURL();
+    // the door at a third of the screen's size, scaled up with hard pixels
+    door = paintBayDoor(Math.ceil(innerWidth / 3), Math.ceil(innerHeight / 3)).toDataURL();
     const at = (ms: number, next: () => void) => timers.push(setTimeout(next, ms));
     const space = abduct ? getSpace() : null;
     const aboard = space ? ABDUCTION.OUT : 0;
@@ -33,9 +33,11 @@
       phase = "door";
       space?.cruise(); // behind the door, the ship flies on
     });
-    at(aboard + 400, () => (phase = "unlock"));
-    at(aboard + 700, () => (phase = "open"));
-    at(aboard + 2400, done);
+    // after the abduction the light fades off the door first
+    const settle = space ? 700 : 0;
+    at(aboard + settle + 400, () => (phase = "unlock"));
+    at(aboard + settle + 700, () => (phase = "open"));
+    at(aboard + settle + 2400, done);
     return () => {
       timers.forEach(clearTimeout);
     };
@@ -75,6 +77,10 @@
       <span class="bar sill"></span>
     </div>
   {/if}
+  {#if abduct && phase !== "abduct"}
+    <!-- the beam's white light, fading off the door -->
+    <div class="whiteout"></div>
+  {/if}
 </div>
 
 <style>
@@ -99,6 +105,18 @@
   /* ---------------------------------------------------------------- the abduction */
 
   /* ---------------------------------------------------------------- the bay door */
+  .whiteout {
+    position: absolute;
+    inset: 0;
+    background: rgb(242 250 255);
+    pointer-events: none;
+    animation: whiteout 900ms ease-out forwards;
+  }
+  @keyframes whiteout {
+    to {
+      opacity: 0;
+    }
+  }
   .half {
     position: absolute;
     inset: 0;

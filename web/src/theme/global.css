@@ -3,6 +3,9 @@
 @import "@fontsource/silkscreen/700.css";
 @import "@fontsource/vt323/400.css";
 @import "@fontsource/gochi-hand/400.css";
+@import "@fontsource/source-sans-3/400.css";
+@import "@fontsource/source-sans-3/700.css";
+@import "@fontsource/source-serif-4/700.css";
 
 /* Design tokens (docs/PLAN.md D51: pixel art, purple space). Single dark look by design. */
 :root {
@@ -43,6 +46,9 @@
   --font-term: "VT323", "Courier New", monospace;
   /* marker handwriting, for notes people stuck on the machines */
   --font-hand: "Gochi Hand", "Comic Sans MS", cursive;
+  /* the printed rule cards' type: a humanist sans, and a bold serif for the "advanced" banner */
+  --font-card: "Source Sans 3", "Myriad Pro", "Segoe UI", sans-serif;
+  --font-card-banner: "Source Serif 4", Georgia, serif;
 
   --step: 3px;
 
@@ -239,4 +245,41 @@ kbd {
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   transition-delay: 0s !important;
+}
+
+/*
+ * A rule card's white text panel, laid out like the printed one: over the blank panel printed on
+ * the art (tools/crop_cards.py CRIT_PANEL / EFF_PANEL), at least that big, growing evenly when the
+ * words need more room, with the cards' soft shadow. Sized with the card (container units), so it
+ * keeps the printed proportions at any size. `.rule-card` is the card (criteria) or
+ * `.rule-card.eff` (effect).
+ */
+.rule-card {
+  container-type: inline-size;
+}
+.rule-panel {
+  position: absolute;
+  left: 16.4%;
+  width: 67.1%;
+  top: 49.7%;
+  transform: translateY(-50%);
+  min-height: 31.4%;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  padding: 3.2cqw 3.8cqw;
+  background: #fff;
+  border-radius: 2.2cqw;
+  filter: drop-shadow(0 0.7cqw 1.2cqw rgb(0 0 0 / 40%));
+  isolation: isolate;
+  color: #2a2a2e;
+  /* the printed line height is about 5.4% of the card */
+  font-size: max(7px, 6cqw);
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: break-word;
+}
+.rule-card.eff .rule-panel {
+  top: 49.6%;
+  min-height: 26.2%;
 }

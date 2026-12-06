@@ -172,6 +172,111 @@ export const en = {
     ["W", "I won (only with no cards)"],
   ] as const,
   hands: { Single: "ONE HAND", Double: "BOTH HANDS", UpsideDown: "PALM UP" },
+  /**
+   * How the rules read on the cards, worded like the printed (German) cards: keyed by the server's
+   * English description (which stays the source of what a rule does). *Starred* parts are printed
+   * bold red; `advanced` rules carry the "for advanced players" banner, as on the real cards.
+   */
+  ruleCards: {
+    advanced: "For Advanced Players",
+    clockLead: "The card just revealed shows",
+    timeLead: "The card just revealed shows:",
+    texts: {
+      // criteria
+      "When the current player says the same time as the card they revealed": {
+        text: "The current player says *the same time* as the card they just revealed.",
+      },
+      "When the revealed cards shows xx:30": {
+        text: "The card just revealed shows *a half hour* (e.g. 7:30).",
+      },
+      "When the revealed card has the same time as the previously revealed card": {
+        text: "The card just revealed shows *the same time* as the card revealed right before it.",
+      },
+      "When the revealed card's clock's hands are in a right angle": {
+        text: "On the card just revealed, the hands are *at a right angle* to each other.",
+      },
+      "When the revealed card has the same clock as the previously revealed card": {
+        text: "The card just revealed shows *the same clock* as the card revealed right before it.",
+      },
+      // effects
+      "everyone should hit in the middle with one hand. the latest player loses the round": {
+        text: "All players slap the stop card *with one hand*. The slowest player takes the cards.",
+      },
+      "everyone should hit in the middle with both hands. the latest player loses the round": {
+        text: "All players slap the stop card *with both hands*. The slowest player takes the cards.",
+      },
+      "everyone should hit in the middle with the palm up. the latest player loses the round": {
+        text: "All players slap the stop card *palm up*. The slowest player takes the cards.",
+      },
+      "from now on the count direction should reverse": {
+        text: "From now on, the time is *counted backwards*.",
+      },
+      "next player should count 01:00": { text: "The next player says: *1 o'clock*." },
+      "next player is skipped in turn": { text: "The next player *is skipped*." },
+      "next player should count the same time as the current player just did": {
+        text: "The next player says *the last time called*.",
+      },
+      "next player should count the highest/latest time seen on the currently visible revealed cards": {
+        text: "The next player says *the latest time revealed*.",
+      },
+      "next player should say the name of this rule": {
+        text: "The next player says *the name of this rule* (and no time).",
+      },
+      "next player should count the same time that was on the latest revealed card": {
+        text: "The next player says *the time on the card revealed last*.",
+      },
+      "the current player should play again": {
+        text: "The current player *goes again right away*.",
+      },
+      "next player should not reveal a card": {
+        text: "The next player *does not reveal a time card*.",
+      },
+      "next player should say what they were supposed to say plus 30 minutes": {
+        text: "The next player says the time they should say *plus 30 minutes*.",
+      },
+      "next player should say what the last player said minus 3 hours": {
+        text: "The next player says the last time called *minus 3 hours*.",
+      },
+      "next player should say what the last player said plus 2 hours": {
+        text: "The next player says the last time called *plus 2 hours*.",
+      },
+      "from now on the player direction is reversed": { text: "The *turn order* is *reversed*." },
+      "from now on the count interval is in steps of 2 hours at a time": {
+        text: "From now on, the time goes *in steps of 2 hours*.",
+      },
+      "from now on the count interval is in steps of 30 minutes at a time": {
+        text: "From now on, the time goes *in steps of 30 minutes*.",
+      },
+      "from now on, everyone should count in another language or dialect than their own": {
+        text: "From now on, all players say the time *in a dialect or another language*.",
+      },
+      "the winner of the previous match should do the next move": {
+        text: "The *winner of the last match* goes next.",
+      },
+      "the player with the highest/latest time seen on top of their currently visible revealed card stack should do the next move":
+        {
+          text: "The player with *the latest time* on their discard pile goes next.",
+          advanced: true,
+        },
+      "next player should say any valid time except the time they're supposed to count": {
+        text: "The next player may say *any time* except the one they should say.",
+        advanced: true,
+      },
+      "the players left and right of the current player should hit in the middle. the latest player loses the round":
+        {
+          text: "The players *left and right* of the current player slap the stop card. The slowest one takes the cards.",
+        },
+      "from now on all players should say any valid time except the time they're supposed to count": {
+        text: "From now on, all players may say *any time* except the one they should say.",
+        advanced: true,
+      },
+      "all players with even time on the top of their card stack should hit in the middle. the latest player loses the round":
+        {
+          text: "All players with *an even time* on their discard pile slap the stop card. The slowest one takes the cards.",
+          advanced: true,
+        },
+    } as Readonly<Record<string, { readonly text: string; readonly advanced?: boolean }>>,
+  },
   /** error tracebacks (ErrorTrace.svelte) */
   trace: {
     error: "ERROR",

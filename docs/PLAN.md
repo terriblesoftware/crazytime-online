@@ -296,7 +296,13 @@ penalty), so a double hit cannot happen by accident; switching hand type counts 
 2026-12-06) card art is cut as whole cards: 300 dpi renders, each card straightened on its own
 outline (lines fitted through the shadow edge; residual tilt < 0.005°), all at one common size
 (924.5 px at 300 dpi), white border included, rounded corners (6.71% radius) transparent; plates and
-the rule panel re-measured in that frame (tools/card_geometry.py, tools/crop_cards.py) · D81 performance switches
+the rule panel re-measured in that frame (tools/card_geometry.py, tools/crop_cards.py) · D84 (user request,
+2026-12-06) rule cards look like the printed ones, in English: white panel with the cards' shadow over
+the printed panel, Source Sans 3 text with the key phrase bold red, a "For Advanced Players" banner
+(Source Serif 4) where the real card has one, clock paintings in a round bump, times on flip tiles;
+the wording is a client catalogue keyed by the server's English text (i18n ruleCards; a test checks
+every server rule is covered); breaks the pixel style on purpose. Stop card: the black-bordered print;
+table slots are card-shaped · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion) · D74 hand sprites from inspiration/hand.png + upside_down_hand.png; palm side paler.
 
 ## Appendix B — Sources

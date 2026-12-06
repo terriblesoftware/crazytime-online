@@ -78,12 +78,18 @@ EXTRAS = {
     ("12-33-12", 6): "effect-back",
     ("12-31-34", 3): "criteria-front",
     ("12-27-34", 3): "effect-front",
-    ("12-29-57", 8): "stop",
+    # the black-bordered stop card (12-29-57 #8 is a lighter print of it)
+    ("12-31-34", 12): "stop",
 }
 
-# rule fronts: a clean white panel over the printed (German) text; the client writes on it.
-# Fractions of the card's content (art) box.
-RULE_PANEL = (0.12, 0.28, 0.88, 0.68)
+# rule fronts: a clean white panel exactly over the printed (German) one, as fractions of the whole
+# card (measured on the source cards, with a hair of margin); the client lays its English panel
+# over it, at least as big (theme/global.css .rule-panel)
+RULE_PANELS = {
+    "criteria-front": (0.164, 0.340, 0.835, 0.6535),
+    "effect-front": (0.164, 0.365, 0.835, 0.6265),
+}
+PANEL_RADIUS = 0.022  # of the card's side
 
 # the corner number plates, as fractions of the whole card (measured on 15 unblanked cards: the
 # bounding boxes of each corner's four black digit tiles, median); theme/art/scans.ts PLATES draws
@@ -226,14 +232,12 @@ def main(src, out):
                 name = f"{ident[0]}-{ident[1]}"
             else:
                 name = extra
-                if name.endswith("-front"):
-                    a, bb, c2, d = RULE_PANEL
+                if name in RULE_PANELS:
+                    a, bb, c2, d = RULE_PANELS[name]
+                    k = face.width
                     draw.rounded_rectangle(
-                        (content[0] + a * w, content[1] + bb * h, content[0] + c2 * w, content[1] + d * h),
-                        radius=0.035 * w,
-                        fill=(255, 255, 255),
+                        (a * k, bb * k, c2 * k, d * k), radius=PANEL_RADIUS * k, fill=(255, 255, 255)
                     )
-                    frames.append(content)
             report.append({"name": name, "angle": card["angle"], "centre": [round(v, 1) for v in centre]})
             finish(face, name)
 
@@ -242,14 +246,11 @@ def main(src, out):
     n = round(size)
     l, t, r, b = (float(v) for v in np.median(np.array(frames), axis=0))
     w, h = r - l, b - t
-    fx = lambda v: round((l + v * w) / n, 4)  # noqa: E731
-    fy = lambda v: round((t + v * h) / n, 4)  # noqa: E731
     print(json.dumps({
         "time_cards": len(seen),
         "card_px_at_300dpi": round(size, 2),
         "corner": round(CORNER, 4),
         "content_in_card": [round(l / n, 4), round(t / n, 4), round(r / n, 4), round(b / n, 4)],
-        "rule_panel_in_card": [fx(RULE_PANEL[0]), fy(RULE_PANEL[1]), fx(RULE_PANEL[2]), fy(RULE_PANEL[3])],
         "plate_scale": round(w / n, 4),
         "cards": report,
     }, indent=1))

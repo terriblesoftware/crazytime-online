@@ -224,7 +224,7 @@
       <div class="cell" data-slot={rule.id}>
         {#if rule.id !== selectedId && !away(rule.id, "rack") && !arriving.has(rule.id)}
           <div
-            class="card"
+            class="card rule-card"
             data-rule={rule.id}
             role="button"
             tabindex="0"
@@ -236,7 +236,7 @@
               keyed(e, rule, "rack");
             }}
           >
-            <span class="text"><span><RuleText text={rule.criteria.english} /></span></span>
+            <span class="rule-panel"><span><RuleText text={rule.criteria.english} /></span></span>
           </div>
         {/if}
       </div>
@@ -272,7 +272,7 @@
           {#if selected && !away(selected.id, "reader")}
             {#key selected.id}
               <div
-                class="card inserted"
+                class="card rule-card inserted"
                 data-rule={selected.id}
                 role="button"
                 tabindex="0"
@@ -284,7 +284,7 @@
                   keyed(e, selected, "reader");
                 }}
               >
-                <span class="text"><span><RuleText text={selected.criteria.english} /></span></span>
+                <span class="rule-panel"><span><RuleText text={selected.criteria.english} /></span></span>
               </div>
             {/key}
           {/if}
@@ -367,8 +367,8 @@
         <!-- cards in the slot, side by side: only the part above the slot shows -->
         {#each fed as { card, rule } (card.id)}
           <div class="feeder" style:--spot={card.spot} aria-hidden="true">
-            <div class="card fed-card" class:chewing={card.phase === "chewing"}>
-              <span class="text"><span><RuleText text={rule.criteria.english} /></span></span>
+            <div class="card rule-card fed-card" class:chewing={card.phase === "chewing"}>
+              <span class="rule-panel"><span><RuleText text={rule.criteria.english} /></span></span>
             </div>
           </div>
         {/each}
@@ -382,14 +382,14 @@
 
 {#if dragged && drag.kind === "dragging"}
   <div
-    class="card lifted"
+    class="card rule-card lifted"
     style:left="{drag.x - drag.grabX}px"
     style:top="{drag.y - drag.grabY}px"
     style:width="{dragWidth}px"
     style:--size="{dragWidth}px"
     aria-hidden="true"
   >
-    <span class="text"><span><RuleText text={dragged.criteria.english} /></span></span>
+    <span class="rule-panel"><span><RuleText text={dragged.criteria.english} /></span></span>
   </div>
 {/if}
 
@@ -453,13 +453,14 @@
     place-items: center;
     padding: 6px;
     /* the whole printed card (rounded corners included) in a thin rigid plastic rim */
-    background: var(--art-criteria-front) center / cover no-repeat border-box;
-    border: 2px solid #1b1126;
+    background: var(--art-criteria-front) center / cover no-repeat;
     border-radius: 6.71%;
+    /* the rim sits outside the card, so the art (and the text panel on it) keeps its own frame */
     box-shadow:
+      0 0 0 2px #1b1126,
       inset 1px 1px 0 rgb(255 255 255 / 55%),
       inset -1px -1px 0 rgb(0 0 0 / 40%),
-      0 3px 0 #07050c;
+      0 4px 0 #07050c;
     color: var(--ink);
     font: 500 10px/1.2 var(--font-body);
     text-align: center;
@@ -478,20 +479,6 @@
   }
   .card:hover {
     filter: brightness(1.06);
-  }
-  /* the white text panel; matches the blank panel in the art (tools/crop_cards.py RULE_PANEL) */
-  .text {
-    position: absolute;
-    left: 15.3%;
-    width: 69.2%;
-    top: 48.1%;
-    transform: translateY(-50%);
-    min-height: 36.5%;
-    display: grid;
-    place-items: center;
-    background: #fff;
-    border-radius: 4.6%;
-    padding: 4px 5px;
   }
   /* a card in the hand, following the pointer */
   .lifted {

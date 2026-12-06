@@ -88,15 +88,17 @@
     <div class="rc" class:flip={flipped >= 1} bind:this={first}>
       <div class="in">
         <div class="bk crit"></div>
-        <div class="fc crit">
-          <span class="text"><span><RuleText text={rule.criteria.english} /></span></span>
+        <div class="fc crit rule-card">
+          <span class="rule-panel"><span><RuleText text={rule.criteria.english} /></span></span>
         </div>
       </div>
     </div>
     <div class="rc" class:flip={flipped >= 2}>
       <div class="in">
         <div class="bk eff"></div>
-        <div class="fc eff"><span class="text">{rule.rule.english}</span></div>
+        <div class="fc eff rule-card">
+          <span class="rule-panel"><span><RuleText text={rule.rule.english} /></span></span>
+        </div>
       </div>
     </div>
   </div>
@@ -176,20 +178,6 @@
   }
   .fc.eff {
     background: var(--art-effect-front) center / cover no-repeat;
-  }
-  /* the white text panel; matches the blank panel in the art (tools/crop_cards.py RULE_PANEL) */
-  .text {
-    position: absolute;
-    left: 15.3%;
-    width: 69.2%;
-    top: 48.1%;
-    transform: translateY(-50%);
-    min-height: 36.5%;
-    display: grid;
-    place-items: center;
-    background: #fff;
-    border-radius: 4.6%;
-    padding: 10px 12px;
   }
   .cap {
     position: absolute;

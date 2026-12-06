@@ -1,21 +1,74 @@
 import { TEXTURE_CANVAS } from "$theme/art/canvas";
+import type { Segment } from "$lib/emphasis";
 
 /**
  * The rules wall's CRT: a screen behind curved glass. Each frame samples a source picture through
  * a barrel distortion and adds scanlines, a vignette, a rolling bright band, a little flicker and
  * a glare spot on the glass. The beam switches on (a line that opens up) and off (the classic
  * shutdown: the picture squashes to a line, the line to a dot, the dot fades); switched off, the tube
- * is dark glass. `paintRuleCard` draws the effect card (the red rule card with its text) as a source.
+ * is dark glass. `paintRuleCard` draws the effect card (the red rule card with its text, as printed) as a source.
  */
 export const CRT_W = 384;
 export const CRT_H = 288;
 
-/** the blank white text panel on the rule card art, as fractions of the card (tools/crop_cards.py) */
-const PANEL = { left: 0.153, top: 0.2988, right: 0.8453, bottom: 0.6635 } as const;
-const INK: readonly [number, number, number] = [29, 24, 38];
+/** the effect card's printed panel (tools/crop_cards.py EFF_PANEL), as fractions of the card */
+const PANEL = { left: 0.164, top: 0.365, right: 0.835, bottom: 0.6265 } as const;
+const CARD_FONT = '"Source Sans 3", "Myriad Pro", sans-serif';
+const BANNER_FONT = '"Source Serif 4", Georgia, serif';
+const INK = "#2a2a2e";
+const HOT = "#c4261c";
 
-/** the effect card, centred on a dark screen, with crisp text in its white panel */
-export function paintRuleCard(art: HTMLCanvasElement | null, text: string): HTMLCanvasElement {
+interface Token {
+  readonly text: string;
+  readonly hot: boolean;
+}
+
+/** words (keeping which are hot) wrapped into lines that fit `width` at the current size */
+function layout(
+  ctx: CanvasRenderingContext2D,
+  words: readonly Segment[],
+  width: number,
+  size: number,
+): Token[][] {
+  const tokens: Token[] = words.flatMap((piece) =>
+    piece.text
+      .split(/(\s+)/)
+      .filter((w) => w !== "")
+      .map((w) => ({ text: w, hot: piece.hot })),
+  );
+  const measure = (token: Token) => {
+    ctx.font = `${token.hot ? 700 : 400} ${String(size)}px ${CARD_FONT}`;
+    return ctx.measureText(token.text).width;
+  };
+  const lines: Token[][] = [[]];
+  let used = 0;
+  for (const token of tokens) {
+    const line = lines[lines.length - 1] ?? [];
+    const w = measure(token);
+    const space = /^\s+$/.test(token.text);
+    if (!space && used + w > width && line.length > 0) {
+      // a new line, without the space that ended the last one
+      while (line.length > 0 && /^\s+$/.test(line[line.length - 1]?.text ?? "")) line.pop();
+      lines.push([token]);
+      used = w;
+    } else if (!(space && line.length === 0)) {
+      line.push(token);
+      used += w;
+    }
+  }
+  return lines;
+}
+
+/**
+ * The effect card as printed: the card art (its own panel painted over), and the English panel on
+ * it like the cards' (white, rounded, soft shadow, the key phrase bold red, an "advanced" banner),
+ * the text as large as fits for reading through the tube.
+ */
+export function paintRuleCard(
+  art: HTMLCanvasElement | null,
+  words: readonly Segment[],
+  banner: string | null,
+): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = CRT_W;
   canvas.height = CRT_H;
@@ -23,7 +76,7 @@ export function paintRuleCard(art: HTMLCanvasElement | null, text: string): HTML
   if (!ctx) return canvas;
   ctx.fillStyle = "#07060a";
   ctx.fillRect(0, 0, CRT_W, CRT_H);
-  const size = 262;
+  const size = 268;
   const x0 = Math.round((CRT_W - size) / 2);
   const y0 = Math.round((CRT_H - size) / 2);
   if (art) ctx.drawImage(art, x0, y0, size, size);
@@ -31,54 +84,59 @@ export function paintRuleCard(art: HTMLCanvasElement | null, text: string): HTML
     ctx.fillStyle = "#c4693a";
     ctx.fillRect(x0, y0, size, size);
   }
-  const left = Math.round(x0 + size * PANEL.left);
-  const top = Math.round(y0 + size * PANEL.top);
-  const width = Math.round(size * (PANEL.right - PANEL.left));
-  const height = Math.round(size * (PANEL.bottom - PANEL.top));
+  const left = x0 + size * PANEL.left;
+  const width = size * (PANEL.right - PANEL.left);
+  const minHeight = size * (PANEL.bottom - PANEL.top);
+  const middle = y0 + (size * (PANEL.top + PANEL.bottom)) / 2;
+  const padX = width * 0.06;
+  const padY = width * 0.05;
+  // the largest size that fits the printed panel; failing that, the panel grows (like the cards)
+  let fontSize = 22;
+  let lines: Token[][] = [];
+  const contentHeight = (n: number, px: number) => n * px * 1.2 + (banner ? px * 1.5 : 0);
+  for (; fontSize > 11; fontSize--) {
+    lines = layout(ctx, words, width - padX * 2, fontSize);
+    if (contentHeight(lines.length, fontSize) + padY * 2 <= minHeight) break;
+  }
+  const height = Math.max(minHeight, contentHeight(lines.length, fontSize) + padY * 2);
+  const top = middle - height / 2;
+  ctx.save();
+  ctx.shadowColor = "rgb(0 0 0 / 45%)";
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetY = 2;
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(left, top, width, height);
-  ctx.fillStyle = `rgb(${INK.join(" ")})`;
-  ctx.textAlign = "center";
+  ctx.beginPath();
+  ctx.roundRect(left, top, width, height, size * 0.022);
+  ctx.fill();
+  ctx.restore();
+  let y = middle - contentHeight(lines.length, fontSize) / 2;
   ctx.textBaseline = "top";
-  // the largest size (in whole pixel steps of the font) that fits the panel
-  let fontSize = 25;
-  let lines: string[] = [];
-  for (; fontSize >= 12; fontSize--) {
-    ctx.font = `${String(fontSize)}px Tiny5`;
-    lines = wrap(ctx, text, width - 14);
-    if (lines.length * (fontSize + 3) <= height - 8) break;
+  if (banner) {
+    ctx.font = `700 ${String(Math.round(fontSize * 1.02))}px ${BANNER_FONT}`;
+    const bw = ctx.measureText(banner).width + fontSize * 0.9;
+    ctx.fillStyle = "#b71c1c";
+    ctx.fillRect(left + width / 2 - bw / 2, y, bw, fontSize * 1.22);
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.fillText(banner, left + width / 2, y + fontSize * 0.1);
+    y += fontSize * 1.5;
   }
-  const lineH = fontSize + 3;
-  let y = Math.round(top + (height - lines.length * lineH) / 2 + 2);
+  ctx.textAlign = "left";
   for (const line of lines) {
-    ctx.fillText(line, Math.round(left + width / 2), y);
-    y += lineH;
+    const widths = line.map((token) => {
+      ctx.font = `${token.hot ? 700 : 400} ${String(fontSize)}px ${CARD_FONT}`;
+      return ctx.measureText(token.text).width;
+    });
+    let x = left + width / 2 - widths.reduce((a, b) => a + b, 0) / 2;
+    line.forEach((token, k) => {
+      ctx.font = `${token.hot ? 700 : 400} ${String(fontSize)}px ${CARD_FONT}`;
+      ctx.fillStyle = token.hot ? HOT : INK;
+      ctx.fillText(token.text, x, y);
+      x += widths[k] ?? 0;
+    });
+    y += fontSize * 1.2;
   }
-  // snap the lettering to solid pixels: every pixel of the panel is either ink or paper
-  const panel = ctx.getImageData(left, top, width, height);
-  const p = panel.data;
-  for (let i = 0; i < p.length; i += 4) {
-    const ink = (p[i] ?? 255) + (p[i + 1] ?? 255) + (p[i + 2] ?? 255) < 3 * 150;
-    p[i] = ink ? INK[0] : 255;
-    p[i + 1] = ink ? INK[1] : 255;
-    p[i + 2] = ink ? INK[2] : 255;
-  }
-  ctx.putImageData(panel, left, top);
   return canvas;
-}
-
-function wrap(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
-  const lines: string[] = [];
-  let line = "";
-  for (const word of text.split(/\s+/)) {
-    const next = line ? `${line} ${word}` : word;
-    if (ctx.measureText(next).width > width && line) {
-      lines.push(line);
-      line = word;
-    } else line = next;
-  }
-  if (line) lines.push(line);
-  return lines;
 }
 
 export function readSource(canvas: HTMLCanvasElement): ImageData | null {

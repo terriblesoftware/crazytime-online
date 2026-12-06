@@ -14,6 +14,8 @@
     readSource,
   } from "$theme/art/crt";
   import { drawScannedExtra } from "$theme/art/scans";
+  import { ruleWording } from "$ui/ruleWording";
+  import { t } from "$i18n/en";
 
   /**
    * The CRT tube on the rules wall: switched off (dark glass) while the reader is empty; a card
@@ -35,8 +37,15 @@
     // switching off keeps the last picture for the shutdown
     if (text === null) return;
     let cancelled = false;
-    void document.fonts.load("20px Tiny5").then(() => {
-      if (!cancelled) source = readSource(paintRuleCard(drawScannedExtra("effect-front"), text));
+    const wording = ruleWording(text);
+    void Promise.all([
+      document.fonts.load('400 20px "Source Sans 3"'),
+      document.fonts.load('700 20px "Source Sans 3"'),
+      document.fonts.load('700 20px "Source Serif 4"'),
+    ]).then(() => {
+      if (cancelled) return;
+      const banner = wording.advanced ? t.ruleCards.advanced : null;
+      source = readSource(paintRuleCard(drawScannedExtra("effect-front"), wording.words, banner));
     });
     return () => {
       cancelled = true;

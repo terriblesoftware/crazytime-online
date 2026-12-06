@@ -70,6 +70,45 @@ const REVEAL_MS = 950;
  * The game table: space backdrop, N-gon table, piles, centre target, card pool, portal clock and
  * every table animation. Reads the model for steady state and plays director cues on top.
  */
+/** points evenly spaced around a card's rounded outline (centred on 0, 0), clockwise from the top */
+function cardOutline(size: number, corner: number, steps = 240): Point[] {
+  const h = size / 2;
+  const straight = size - 2 * corner;
+  const arc = (Math.PI / 2) * corner;
+  const perimeter = 4 * straight + 4 * arc;
+  // the four corner centres, with each corner's starting angle, going clockwise from the top left
+  const corners: [number, number, number][] = [
+    [h - corner, -h + corner, -Math.PI / 2],
+    [h - corner, h - corner, 0],
+    [-h + corner, h - corner, Math.PI / 2],
+    [-h + corner, -h + corner, Math.PI],
+  ];
+  const at = (d: number): Point => {
+    let rest = d % perimeter;
+    for (let side = 0; side < 4; side++) {
+      const [cx, cy, start] = corners[side] ?? [0, 0, 0];
+      const [px, py] = corners[(side + 3) % 4] ?? [0, 0, 0];
+      // the straight run into this corner, from the previous corner's end
+      if (rest <= straight) {
+        const t = rest / straight;
+        const sx = px + corner * Math.cos(start);
+        const sy = py + corner * Math.sin(start);
+        const ex = cx + corner * Math.cos(start);
+        const ey = cy + corner * Math.sin(start);
+        return { x: sx + (ex - sx) * t, y: sy + (ey - sy) * t };
+      }
+      rest -= straight;
+      if (rest <= arc) {
+        const a = start + rest / corner;
+        return { x: cx + corner * Math.cos(a), y: cy + corner * Math.sin(a) };
+      }
+      rest -= arc;
+    }
+    return { x: -h + corner, y: -h };
+  };
+  return Array.from({ length: steps }, (_, i) => at((i / steps) * perimeter));
+}
+
 export class TableScene {
   readonly #app: Application;
   readonly #hooks: TableHooks;
@@ -379,16 +418,21 @@ export class TableScene {
     this.#rail.width = this.#rail.height = 100;
     const c = g.card;
     const shape = this.#targetShape;
+    const corner = c * CARD_CORNER;
     shape.clear();
-    shape
-      .rect(50 - c / 2, 50 - c / 2, c, c)
-      .fill(PALETTE.target)
-      .stroke({ width: 0.45, color: PALETTE.targetLine });
-    const inset = c * 0.22;
-    shape
-      .rect(50 - c / 2 + inset, 50 - c / 2 + inset, c - inset * 2, c - inset * 2)
-      .stroke({ width: 0.3, color: PALETTE.targetLine, alpha: 0.7 });
     const art = this.#target.children[1];
+    if (art instanceof Sprite) {
+      // the stop card lies on the cloth: just its shadow, card-shaped, under it
+      shape
+        .roundRect(50 - c / 2 + 0.25, 50 - c / 2 + 0.4, c, c, corner)
+        .fill({ color: 0x000000, alpha: 0.35 });
+    } else {
+      // no art: a drawn target, still card-shaped
+      shape
+        .roundRect(50 - c / 2, 50 - c / 2, c, c, corner)
+        .fill(PALETTE.target)
+        .stroke({ width: 0.45, color: PALETTE.targetLine });
+    }
     if (art instanceof Sprite) {
       art.anchor.set(0.5);
       art.position.set(50, 50);
@@ -513,19 +557,26 @@ export class TableScene {
     const c = g.card;
     const at = this.#pilePoint(index);
     const slot = new Graphics();
+    const corner = c * CARD_CORNER;
     if (seat.ghost) {
-      const dash = c / 6;
-      for (let k = 0; k < 6; k += 2) {
-        const a = -c / 2 + k * dash;
-        slot.moveTo(a, -c / 2).lineTo(a + dash, -c / 2);
-        slot.moveTo(a, c / 2).lineTo(a + dash, c / 2);
-        slot.moveTo(-c / 2, a).lineTo(-c / 2, a + dash);
-        slot.moveTo(c / 2, a).lineTo(c / 2, a + dash);
+      // a dashed outline of a card, rounded corners and all
+      const outline = cardOutline(c, corner);
+      const dashes = 24;
+      for (let k = 0; k < dashes; k += 2) {
+        const from = Math.floor((k / dashes) * outline.length);
+        const to = Math.floor(((k + 1) / dashes) * outline.length);
+        const first = outline[from];
+        if (!first) continue;
+        slot.moveTo(first.x, first.y);
+        for (let i = from + 1; i <= to; i++) {
+          const p = outline[i % outline.length];
+          if (p) slot.lineTo(p.x, p.y);
+        }
       }
       slot.stroke({ width: 0.35, color: 0xa98be8, alpha: 0.45 });
     } else {
       slot
-        .roundRect(-c / 2, -c / 2, c, c, 0.8)
+        .roundRect(-c / 2, -c / 2, c, c, corner)
         .fill({ color: 0x000000, alpha: 0.22 })
         .stroke({ width: 0.35, color: seat.isYou ? 0xa98be8 : 0x6f6592, alpha: seat.offline ? 0.4 : 0.9 });
     }

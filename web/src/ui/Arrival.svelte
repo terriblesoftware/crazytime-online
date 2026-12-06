@@ -90,16 +90,10 @@
     z-index: 200;
     overflow: hidden;
     background: #05040a;
-    animation: in 160ms steps(3);
     cursor: pointer;
   }
   .arrival.aboard {
     background: transparent;
-  }
-  @keyframes in {
-    from {
-      opacity: 0;
-    }
   }
 
   /* ---------------------------------------------------------------- the abduction */

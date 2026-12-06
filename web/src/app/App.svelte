@@ -13,7 +13,8 @@
   let arrival = $state(false);
   // the abduction happens in the 3D space: with a lighter background only the bay door opens
   let abduct = $state(false);
-  $effect(() => {
+  // before the DOM updates, so the lobby is never drawn without the cutscene over it
+  $effect.pre(() => {
     if (lobby && session.arriving) {
       session.arriving = false;
       arrival = session.settings.animations;

@@ -22,9 +22,11 @@ await page.reload();
 await page.waitForSelector(".perf .toggle");
 const checked = await page.locator(".perf .toggle").evaluateAll((els) => els.map((e) => e.getAttribute("aria-checked")));
 if (checked.join() !== "false,false") fail(`not persisted: ${checked}`);
-// back on, so other scripts see the defaults
-await page.locator(".perf .toggle").nth(0).click();
+// with animations off the background switch is locked (the background is still anyway)
+if ((await page.locator(".perf .toggle").nth(0).getAttribute("aria-disabled")) !== "true") fail("background switch should be locked while animations are off");
+// back on, so other scripts see the defaults: animations first, which unlocks the background
 await page.locator(".perf .toggle").nth(1).click();
+await page.locator(".perf .toggle").nth(0).click();
 console.log(problems.length ? "FAIL" : "PASS", "performance switches");
 console.log("problems:", problems.length ? problems.join("\n") : "none");
 await browser.close();

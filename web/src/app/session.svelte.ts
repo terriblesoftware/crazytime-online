@@ -76,6 +76,8 @@ export class Session {
   status: ConnectionStatus = $state.raw({ kind: "idle" });
   settings: ClientSettings = $state(loadSettings());
   log: LogEntry[] = $state([]);
+  /** set when you host or join: the lobby you enter next is greeted with the arrival cutscene */
+  arriving = $state(false);
   /** server time (ms) of the last action or round start, for the tick-tack */
   activityAt: number | null = $state(null);
 
@@ -157,10 +159,12 @@ export class Session {
   }
 
   host(): void {
+    this.arriving = true;
     this.send("HostLobby");
   }
 
   join(code: string): void {
+    this.arriving = true;
     this.send({ JoinLobby: code });
   }
 

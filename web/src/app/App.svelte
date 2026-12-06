@@ -4,9 +4,19 @@
   import NetBanner from "$ui/NetBanner.svelte";
   import Start from "$ui/Start.svelte";
   import Toasts from "$ui/Toasts.svelte";
+  import Arrival from "$ui/Arrival.svelte";
 
   session.connect();
   const lobby = $derived(session.model.lobby);
+  // entering a lobby you asked to join or host plays the arrival (not when reconnecting); with
+  // animations off it is skipped: it is only decoration
+  let arrival = $state(false);
+  $effect(() => {
+    if (lobby && session.arriving) {
+      session.arriving = false;
+      arrival = session.settings.animations;
+    }
+  });
 </script>
 
 <svelte:window onpointerdown={() => session.audio.unlock()} onkeydown={() => session.audio.unlock()} />
@@ -19,6 +29,7 @@
     <Game {lobby} />
   {/if}
 </div>
+{#if arrival}<Arrival done={() => (arrival = false)} />{/if}
 <NetBanner />
 <Toasts />
 

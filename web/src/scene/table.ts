@@ -149,6 +149,8 @@ export class TableScene {
   #inFlight = new Map<PlayerId, () => void>();
   /** a revealed card lifted up to read while hovered (whose, the sprite, and how to put it back) */
   #peek: { player: PlayerId; card: Card; sprite: Sprite; done: boolean } | null = null;
+  /** where the pointer is over the table (client px), or null when it is off it */
+  #pointer: { x: number; y: number } | null = null;
   /** cards gathered in the middle after a round, waiting to be handed out */
   #gathered: Sprite[] = [];
   /** each player's hand(s) on the stop card this round, and where their fingertips landed */
@@ -223,6 +225,8 @@ export class TableScene {
           return { x: rect.left + p.x * k, y: rect.top + p.y * k };
         },
         lifted: () => this.#peek?.player ?? null,
+        holding: (player: PlayerId) => this.#overRevealedPile(player),
+        revealing: () => [...this.#inFlight.keys()],
       };
     }
   }
@@ -244,8 +248,13 @@ export class TableScene {
     });
     host.appendChild(app.canvas);
     const scene = new TableScene(app, hooks);
+    // the pointer, for holding a revealing card while its pile is hovered (#overRevealedPile)
+    app.canvas.addEventListener("pointermove", (e) => {
+      scene.#pointer = { x: e.clientX, y: e.clientY };
+    });
     // leaving the table entirely puts a lifted card back (Pixi only sees leaving a sprite)
     app.canvas.addEventListener("pointerleave", () => {
+      scene.#pointer = null;
       const peek = scene.#peek;
       if (peek) scene.#putBack(peek.player);
     });
@@ -540,7 +549,8 @@ export class TableScene {
           revealed.eventMode = "static";
           revealed.hitArea = new Rectangle(-c / 2, -c / 2, c, c);
           revealed.on("pointerover", () => {
-            this.#lift(seat.id, top, index);
+            // while their next card is being revealed, hovering keeps that one up instead (#reveal)
+            if (!this.#inFlight.has(seat.id)) this.#lift(seat.id, top, index);
           });
           revealed.on("pointerout", () => {
             this.#putBack(seat.id);
@@ -551,6 +561,23 @@ export class TableScene {
         this.#piles.addChild(revealed);
       }
     });
+  }
+
+  /** whether the pointer is over a player's revealed pile (in the pile's own, turned frame) */
+  #overRevealedPile(player: PlayerId): boolean {
+    const pointer = this.#pointer;
+    const index = this.#seatIndex(player);
+    if (!pointer || index < 0 || this.#size <= 0) return false;
+    const rect = this.#app.canvas.getBoundingClientRect();
+    const k = this.#size / 100;
+    const pile = this.#revealedPoint(index);
+    const dx = (pointer.x - rect.left) / k - pile.x;
+    const dy = (pointer.y - rect.top) / k - pile.y;
+    const r = -seatRotation(index, this.#geometry.seats);
+    const x = dx * Math.cos(r) - dy * Math.sin(r);
+    const y = dx * Math.sin(r) + dy * Math.cos(r);
+    const half = this.#geometry.card / 2;
+    return Math.abs(x) <= half && Math.abs(y) <= half;
   }
 
   /** where a lifted card is read: toward the middle from its pile, kept on the table */
@@ -784,6 +811,8 @@ export class TableScene {
     const index = this.#seatIndex(player);
     if (index < 0) return;
     this.#inFlight.get(player)?.();
+    // a lifted older card of theirs goes back at once, so the two never overlap
+    this.#putBack(player, true);
     const g = this.#geometry;
     const from = this.#pilePoint(index);
     const to = this.#revealedPoint(index);
@@ -830,6 +859,10 @@ export class TableScene {
         sprite.scale.set(scaleFor(size) * Math.max(0.04, flip), scaleFor(size));
       })
       .then(() => this.#tweens.wait(REVEAL_MS - 260 - 250))
+      .then(async () => {
+        // their pile is hovered: the card stays up to read until the pointer leaves it
+        while (this.#overRevealedPile(player) && !sprite.destroyed) await this.#tweens.wait(60);
+      })
       .then(() =>
         this.#tweens.run({ ms: 250, ease: ease.linear, owner: sprite }, (t) => {
           const k = ease.inCubic(t);

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { RuleInfo } from "$protocol/generated/RuleInfo";
   import { t } from "$i18n/en";
-  import RuleText from "$ui/RuleText.svelte";
+  import RuleFace from "$ui/RuleFace.svelte";
   import { arriving } from "$ui/arrivals.svelte";
 
   let { rule, done }: { rule: RuleInfo; done: () => void } = $props();
@@ -89,7 +89,7 @@
       <div class="in">
         <div class="bk crit"></div>
         <div class="fc crit rule-card">
-          <span class="rule-panel"><span><RuleText text={rule.criteria.english} /></span></span>
+          <RuleFace text={rule.criteria.english} side="criteria" />
         </div>
       </div>
     </div>
@@ -97,7 +97,7 @@
       <div class="in">
         <div class="bk eff"></div>
         <div class="fc eff rule-card">
-          <span class="rule-panel"><span><RuleText text={rule.rule.english} /></span></span>
+          <RuleFace text={rule.rule.english} side="effect" />
         </div>
       </div>
     </div>

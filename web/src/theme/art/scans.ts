@@ -47,6 +47,19 @@ const TYPE_PICTURE: Readonly<Record<ClockType, Time>> = {
 };
 export const clockArtUrl = (clock: ClockType): string => url(`${clock}-${TYPE_PICTURE[clock]}`);
 
+/** a printed rule card's art (tools/rule_cards.py): rule-criteria, rule-effect, rule-<ClockType>, … */
+export const ruleArtUrl = (name: string): string => url(name);
+
+/** a rule card's art as an image, for drawing it on a canvas (the CRT); null if it fails */
+export function loadRuleArt(name: string): Promise<HTMLImageElement | null> {
+  const image = new Image();
+  image.src = url(name);
+  return image.decode().then(
+    () => image,
+    () => null,
+  );
+}
+
 /** rule card art as CSS variables (--art-criteria-front, --art-effect-back, …) on the page root */
 export function installRuleArt(root: HTMLElement = document.documentElement): void {
   for (const name of ["criteria-front", "effect-front", "criteria-back", "effect-back"] as const) {

@@ -252,6 +252,7 @@ export const en = {
       },
       "the winner of the previous match should do the next move": {
         text: "The *winner of the last match* goes next.",
+        advanced: true,
       },
       "the player with the highest/latest time seen on top of their currently visible revealed card stack should do the next move":
         {
@@ -265,6 +266,7 @@ export const en = {
       "the players left and right of the current player should hit in the middle. the latest player loses the round":
         {
           text: "The players *left and right* of the current player slap the stop card. The slowest one takes the cards.",
+          advanced: true,
         },
       "from now on all players should say any valid time except the time they're supposed to count": {
         text: "From now on, all players may say *any time* except the one they should say.",

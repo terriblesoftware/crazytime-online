@@ -1,17 +1,13 @@
 <script lang="ts">
-  import { clockArtUrl } from "$theme/art/scans";
+  import type { RuleWording } from "$ui/ruleWording";
   import { t } from "$i18n/en";
-  import { ruleWording } from "$ui/ruleWording";
 
   /**
-   * A rule's text, laid out like the printed rule cards: plain sentences in the cards' sans-serif
-   * with the key phrase in bold red, an "advanced" banner where the real card has one, a clock
-   * painting in a round white bump hanging off the panel, or the time on black flip-digit tiles.
-   * Sized in em: the panel around it (.rule-panel, theme/global.css) sets the size. Display only.
+   * The words on a rule card, as printed: the cards' sans-serif with the key phrase in bold red,
+   * the "for advanced players" banner where the real card has one, and a time on black flip-digit
+   * tiles. Sized in em, so the panel it sits in (RuleFace) sets the size. Display only.
    */
-  let { text }: { text: string } = $props();
-
-  const wording = $derived(ruleWording(text));
+  let { wording }: { wording: RuleWording } = $props();
 </script>
 
 {#if wording.advanced}<span class="banner">{t.ruleCards.advanced}</span>{/if}
@@ -21,16 +17,6 @@
 {#if wording.digits}
   <span class="flaps" aria-label={`${wording.digits.slice(0, 2)}:${wording.digits.slice(2)}`}>
     {#each wording.digits as d, i (i)}<span class="flap" class:gap={i === 2}>{d}</span>{/each}
-  </span>
-{/if}
-{#if wording.clock}
-  <span class="bump">
-    <span
-      class="picture"
-      role="img"
-      aria-label={wording.clock}
-      style:background-image="url({clockArtUrl(wording.clock)})"
-    ></span>
   </span>
 {/if}
 
@@ -45,7 +31,7 @@
     color: #c4261c;
     font-weight: 700;
   }
-  /* "For advanced players": white serif capitals on a red bar, as printed */
+  /* "For advanced players": white serif on a red bar, as printed */
   .banner {
     display: block;
     width: fit-content;
@@ -53,8 +39,9 @@
     padding: 0.02em 0.45em 0.06em;
     background: #b71c1c;
     color: #fff;
-    font: 700 1.05em/1.15 var(--font-card-banner);
+    font: 700 0.92em/1.15 var(--font-card-banner);
     letter-spacing: 0.01em;
+    white-space: nowrap;
   }
   /* the time, on black flip tiles with a split line, like the cards' plates */
   .flaps {
@@ -87,31 +74,5 @@
   }
   .flap.gap {
     margin-left: 0.3em;
-  }
-  /* the round white bump hanging off the bottom of the panel, with the painting in it */
-  .bump {
-    position: absolute;
-    left: 50%;
-    /* about 27% of the card across, its centre just below the panel's edge, as printed */
-    top: calc(100% - 1.6em);
-    width: 4.6em;
-    aspect-ratio: 1;
-    transform: translateX(-50%);
-    display: grid;
-    place-items: center;
-    border-radius: 50%;
-    background: #fff;
-    box-shadow: 0 0.35em 0.7em rgb(0 0 0 / 35%);
-    /* under the panel's own box, so they read as one white shape */
-    z-index: -1;
-  }
-  .picture {
-    width: 78%;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    /* the painting, without the card's white border (it is 91% of the card) */
-    background-size: 165%;
-    background-position: 50% 51.4%;
-    box-shadow: inset 0 0 0 0.08em rgb(0 0 0 / 35%);
   }
 </style>

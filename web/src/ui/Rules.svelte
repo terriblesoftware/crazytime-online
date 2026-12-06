@@ -12,7 +12,7 @@
   import { SHRED_IDLE, isWaiting, shredStep, type ShredEvent, type ShredState } from "$input/shredder";
   import { t } from "$i18n/en";
   import CrtScreen from "$ui/CrtScreen.svelte";
-  import RuleText from "$ui/RuleText.svelte";
+  import RuleFace from "$ui/RuleFace.svelte";
   import { arriving } from "$ui/arrivals.svelte";
 
   /**
@@ -236,7 +236,7 @@
               keyed(e, rule, "rack");
             }}
           >
-            <span class="rule-panel"><span><RuleText text={rule.criteria.english} /></span></span>
+            <RuleFace text={rule.criteria.english} side="criteria" />
           </div>
         {/if}
       </div>
@@ -284,7 +284,7 @@
                   keyed(e, selected, "reader");
                 }}
               >
-                <span class="rule-panel"><span><RuleText text={selected.criteria.english} /></span></span>
+                <RuleFace text={selected.criteria.english} side="criteria" />
               </div>
             {/key}
           {/if}
@@ -368,7 +368,7 @@
         {#each fed as { card, rule } (card.id)}
           <div class="feeder" style:--spot={card.spot} aria-hidden="true">
             <div class="card rule-card fed-card" class:chewing={card.phase === "chewing"}>
-              <span class="rule-panel"><span><RuleText text={rule.criteria.english} /></span></span>
+              <RuleFace text={rule.criteria.english} side="criteria" />
             </div>
           </div>
         {/each}
@@ -389,7 +389,7 @@
     style:--size="{dragWidth}px"
     aria-hidden="true"
   >
-    <span class="rule-panel"><span><RuleText text={dragged.criteria.english} /></span></span>
+    <RuleFace text={dragged.criteria.english} side="criteria" />
   </div>
 {/if}
 

@@ -247,39 +247,7 @@ kbd {
   transition-delay: 0s !important;
 }
 
-/*
- * A rule card's white text panel, laid out like the printed one: over the blank panel printed on
- * the art (tools/crop_cards.py CRIT_PANEL / EFF_PANEL), at least that big, growing evenly when the
- * words need more room, with the cards' soft shadow. Sized with the card (container units), so it
- * keeps the printed proportions at any size. `.rule-card` is the card (criteria) or
- * `.rule-card.eff` (effect).
- */
+/* a rule card: its face (RuleFace) sizes the printed text with the card */
 .rule-card {
   container-type: inline-size;
-}
-.rule-panel {
-  position: absolute;
-  left: 16.4%;
-  width: 67.1%;
-  top: 49.7%;
-  transform: translateY(-50%);
-  min-height: 31.4%;
-  display: grid;
-  place-items: center;
-  align-content: center;
-  padding: 3.2cqw 3.8cqw;
-  background: #fff;
-  border-radius: 2.2cqw;
-  filter: drop-shadow(0 0.7cqw 1.2cqw rgb(0 0 0 / 40%));
-  isolation: isolate;
-  color: #2a2a2e;
-  /* the printed line height is about 5.4% of the card */
-  font-size: max(7px, 6cqw);
-  line-height: 1.15;
-  text-align: center;
-  overflow-wrap: break-word;
-}
-.rule-card.eff .rule-panel {
-  top: 49.6%;
-  min-height: 26.2%;
 }

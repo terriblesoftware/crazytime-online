@@ -1,5 +1,6 @@
 import type { ClockType } from "$protocol/generated/ClockType";
 import { emphasis, type Segment } from "$lib/emphasis";
+import { RULE_ART } from "$theme/art/ruleArt";
 import { t } from "$i18n/en";
 
 /**
@@ -7,7 +8,13 @@ import { t } from "$i18n/en";
  * "advanced" banner, and for some criteria a clock painting or a time on flip-digit tiles.
  * Display only: the server's English description says what the rule does.
  */
+export type RuleSide = "criteria" | "effect";
+
 export interface RuleWording {
+  /** the printed card it is set on (public/art/cards/<art>.webp) */
+  readonly art: string;
+  /** where the text goes on it: [left, top, right, bottom] fractions of the card */
+  readonly box: readonly [number, number, number, number];
   readonly words: readonly Segment[];
   readonly advanced: boolean;
   readonly clock: ClockType | null;
@@ -26,7 +33,21 @@ const CLOCKS: readonly ClockType[] = [
   "TimeMachine",
 ];
 
-export function ruleWording(english: string): RuleWording {
+/** the card a rule is printed on: its clock's own card, or the base for its kind of text */
+function artFor(side: RuleSide, clock: ClockType | null, digits: string | null, advanced: boolean): string {
+  if (clock) return `rule-${clock}`;
+  if (digits) return "rule-time";
+  if (side === "criteria") return "rule-criteria";
+  return advanced ? "rule-advanced" : "rule-effect";
+}
+
+export function ruleWording(english: string, side: RuleSide = "criteria"): RuleWording {
+  const words = wordsFor(english);
+  const art = artFor(side, words.clock, words.digits, words.advanced);
+  return { ...words, art, box: RULE_ART[art] ?? [0.18, 0.33, 0.82, 0.67] };
+}
+
+function wordsFor(english: string): Omit<RuleWording, "art" | "box"> {
   const T = t.ruleCards;
   const type = /of type (\w+)$/.exec(english);
   const clock = CLOCKS.find((c) => c === type?.[1]) ?? null;

@@ -11,8 +11,6 @@ import type { Segment } from "$lib/emphasis";
 export const CRT_W = 384;
 export const CRT_H = 288;
 
-/** the effect card's printed panel (tools/crop_cards.py EFF_PANEL), as fractions of the card */
-const PANEL = { left: 0.164, top: 0.365, right: 0.835, bottom: 0.6265 } as const;
 const CARD_FONT = '"Source Sans 3", "Myriad Pro", sans-serif';
 const BANNER_FONT = '"Source Serif 4", Georgia, serif';
 const INK = "#2a2a2e";
@@ -60,12 +58,14 @@ function layout(
 }
 
 /**
- * The effect card as printed: the card art (its own panel painted over), and the English panel on
- * it like the cards' (white, rounded, soft shadow, the key phrase bold red, an "advanced" banner),
- * the text as large as fits for reading through the tube.
+ * The effect card as printed: the real card's art (its German text taken out) with the English set
+ * in its panel (`box`: [left, top, right, bottom] fractions of the card), the key phrase bold red
+ * and an "advanced" banner where the card has one; the text as large as fits, for reading through
+ * the tube.
  */
 export function paintRuleCard(
-  art: HTMLCanvasElement | null,
+  art: CanvasImageSource | null,
+  box: readonly [number, number, number, number],
   words: readonly Segment[],
   banner: string | null,
 ): HTMLCanvasElement {
@@ -76,40 +76,22 @@ export function paintRuleCard(
   if (!ctx) return canvas;
   ctx.fillStyle = "#07060a";
   ctx.fillRect(0, 0, CRT_W, CRT_H);
-  const size = 268;
-  const x0 = Math.round((CRT_W - size) / 2);
-  const y0 = Math.round((CRT_H - size) / 2);
+  const size = 272;
+  const x0 = (CRT_W - size) / 2;
+  const y0 = (CRT_H - size) / 2;
   if (art) ctx.drawImage(art, x0, y0, size, size);
-  else {
-    ctx.fillStyle = "#c4693a";
-    ctx.fillRect(x0, y0, size, size);
-  }
-  const left = x0 + size * PANEL.left;
-  const width = size * (PANEL.right - PANEL.left);
-  const minHeight = size * (PANEL.bottom - PANEL.top);
-  const middle = y0 + (size * (PANEL.top + PANEL.bottom)) / 2;
-  const padX = width * 0.06;
-  const padY = width * 0.05;
-  // the largest size that fits the printed panel; failing that, the panel grows (like the cards)
-  let fontSize = 22;
+  const left = x0 + size * box[0];
+  const width = size * (box[2] - box[0]);
+  const top = y0 + size * box[1];
+  const height = size * (box[3] - box[1]);
+  const contentHeight = (n: number, px: number) => n * px * 1.18 + (banner ? px * 1.5 : 0);
+  let fontSize = 24;
   let lines: Token[][] = [];
-  const contentHeight = (n: number, px: number) => n * px * 1.2 + (banner ? px * 1.5 : 0);
-  for (; fontSize > 11; fontSize--) {
-    lines = layout(ctx, words, width - padX * 2, fontSize);
-    if (contentHeight(lines.length, fontSize) + padY * 2 <= minHeight) break;
+  for (; fontSize > 9; fontSize--) {
+    lines = layout(ctx, words, width - 6, fontSize);
+    if (contentHeight(lines.length, fontSize) <= height - 4) break;
   }
-  const height = Math.max(minHeight, contentHeight(lines.length, fontSize) + padY * 2);
-  const top = middle - height / 2;
-  ctx.save();
-  ctx.shadowColor = "rgb(0 0 0 / 45%)";
-  ctx.shadowBlur = 6;
-  ctx.shadowOffsetY = 2;
-  ctx.fillStyle = "#ffffff";
-  ctx.beginPath();
-  ctx.roundRect(left, top, width, height, size * 0.022);
-  ctx.fill();
-  ctx.restore();
-  let y = middle - contentHeight(lines.length, fontSize) / 2;
+  let y = top + (height - contentHeight(lines.length, fontSize)) / 2;
   ctx.textBaseline = "top";
   if (banner) {
     ctx.font = `700 ${String(Math.round(fontSize * 1.02))}px ${BANNER_FONT}`;
@@ -134,7 +116,7 @@ export function paintRuleCard(
       ctx.fillText(token.text, x, y);
       x += widths[k] ?? 0;
     });
-    y += fontSize * 1.2;
+    y += fontSize * 1.18;
   }
   return canvas;
 }

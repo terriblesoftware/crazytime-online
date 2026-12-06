@@ -13,7 +13,7 @@
     paintSteady,
     readSource,
   } from "$theme/art/crt";
-  import { drawScannedExtra } from "$theme/art/scans";
+  import { loadRuleArt } from "$theme/art/scans";
   import { ruleWording } from "$ui/ruleWording";
   import { t } from "$i18n/en";
 
@@ -37,15 +37,16 @@
     // switching off keeps the last picture for the shutdown
     if (text === null) return;
     let cancelled = false;
-    const wording = ruleWording(text);
+    const wording = ruleWording(text, "effect");
     void Promise.all([
+      loadRuleArt(wording.art),
       document.fonts.load('400 20px "Source Sans 3"'),
       document.fonts.load('700 20px "Source Sans 3"'),
       document.fonts.load('700 20px "Source Serif 4"'),
-    ]).then(() => {
+    ]).then(([art]) => {
       if (cancelled) return;
       const banner = wording.advanced ? t.ruleCards.advanced : null;
-      source = readSource(paintRuleCard(drawScannedExtra("effect-front"), wording.words, banner));
+      source = readSource(paintRuleCard(art, wording.box, wording.words, banner));
     });
     return () => {
       cancelled = true;

@@ -135,7 +135,7 @@ def portal_cutout(face):
     s = 2
     # the sphere with its rim, the lamp on top and the base it stands on (fractions of the card,
     # read off the scan)
-    cx, cy, r = 0.41 * n, 0.44 * n, 0.218 * n
+    cx, cy, r = 0.41 * n, 0.44 * n, 0.212 * n
     d.ellipse(((cx - r) * s, (cy - r) * s, (cx + r) * s, (cy + r) * s), fill=255)
     d.ellipse((0.425 * n * s, 0.18 * n * s, 0.475 * n * s, 0.235 * n * s), fill=255)
     d.rounded_rectangle((0.29 * n * s, 0.64 * n * s, 0.585 * n * s, 0.735 * n * s), radius=0.012 * n * s, fill=255)
@@ -201,12 +201,16 @@ def main(src, out, ts_out):
         a[..., c] = np.where(hole, est, a[..., c])
     face = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert("RGBA")
     portal = portal_cutout(face_of(PORTAL_FROM))
-    # as big as the hourglass on its card: about a third of the card wide, centred in the bump
+    # as big as the hourglass was: inside the bump, below the text, at most ~30% of the card wide
     n = face.width
-    width = int(n * 0.36)
-    portal = portal.resize((width, int(portal.height * width / portal.width)), Image.LANCZOS)
+    room_top = box[3] + 10
+    room = (py1 - 14) - room_top
+    scale = min(n * 0.30 / portal.width, room / portal.height)
+    portal = portal.resize((int(portal.width * scale), int(portal.height * scale)), Image.LANCZOS)
     bump_mid = (px0 + px1) / 2
-    face.alpha_composite(portal, (int(bump_mid - width / 2), int(box[3] + (py1 - box[3] - portal.height) / 2)))
+    face.alpha_composite(
+        portal, (int(bump_mid - portal.width / 2), int(room_top + (room - portal.height) / 2))
+    )
     save(face.convert("RGB"), "rule-TimeMachine")
     art["rule-TimeMachine"] = frac(box, n)
 

@@ -11,10 +11,13 @@
   // entering a lobby you asked to join or host plays the arrival (not when reconnecting); with
   // animations off it is skipped: it is only decoration
   let arrival = $state(false);
+  // the abduction happens in the 3D space: with a lighter background only the bay door opens
+  let abduct = $state(false);
   $effect(() => {
     if (lobby && session.arriving) {
       session.arriving = false;
       arrival = session.settings.animations;
+      abduct = session.settings.backdrop === "space";
     }
   });
 </script>
@@ -29,7 +32,7 @@
     <Game {lobby} />
   {/if}
 </div>
-{#if arrival}<Arrival done={() => (arrival = false)} />{/if}
+{#if arrival}<Arrival {abduct} done={() => (arrival = false)} />{/if}
 <NetBanner />
 <Toasts />
 

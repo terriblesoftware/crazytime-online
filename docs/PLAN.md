@@ -309,7 +309,16 @@ table slots are card-shaped · D85 (user request, 2026-12-06) hovering a reveale
 lifts it up to read (it spins upright and grows to the reveal's size, toward the middle) until the
 pointer leaves; while that player's next card is being revealed, hovering their pile instead keeps
 the new card up at its reading spot until the pointer leaves (the old one never comes up over it);
-display only · D81 performance switches
+display only · D86 (user request, 2026-12-06) the background is one real 3D space
+(src/space, three.js, the only layer allowed to use it): a sky painted once into a cube map (violet
+nebula, filaments, dust lanes), stars at real depths wrapping round the ship, a black hole with a
+lensed shadow and photon ring in a funnel of space-time grid, melted clock meshes, rendered at a third
+of the screen with bloom and an ordered-dither finish; the ship drifts so landmarks show parallax, and
+relativity (aberration, Doppler) is built in for the time-pressure light-speed effect to come.
+Joining/hosting with it: first-person look up at a 3D saucer, beamed up into it, then the bay door
+opens slowly and linearly. Background levels (performance, slide switch): 3D space / the painted
+art moving (2D shader) / the still painting; below 3D there is no abduction, only the door. The
+animations switch is a sideways rocker drawn after a real one (smooth shading, on purpose) · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

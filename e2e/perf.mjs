@@ -1,32 +1,49 @@
-// Performance switches: the start-screen corner turns the shader off (still picture) and
-// animations off; the settings persist and show again in the sidebar's client tab.
+// Performance controls: the background slide switch (3D space / painted art / still picture) and
+// the animations rocker, on the start screen's corner; settings persist across reloads.
 import { launch, outDir } from "./lib.mjs";
 
 const out = outDir(process.argv[2] ?? "perf");
 const { browser, page, problems } = await launch({ width: 1600, height: 900 });
 const fail = (m) => problems.push(m);
 await page.goto("http://localhost:5173/");
-await page.waitForSelector(".perf [role=switch]");
+await page.waitForSelector(".perf [role=slider]");
 await page.waitForTimeout(1500);
-const live = () => page.evaluate(() => document.querySelector(".space canvas")?.classList.contains("live"));
-if (!(await live())) fail("shader should be live by default");
-await page.screenshot({ path: `${out}/start.png` });
-const toggles = page.locator(".perf [role=switch]");
-await toggles.nth(0).click();
-await toggles.nth(1).click();
+const view = () =>
+  page.evaluate(() => ({
+    space: document.querySelectorAll(".space .space-canvas").length,
+    painted: document.querySelector(".space canvas.painted")?.classList.contains("live") ?? false,
+    level: document.querySelector(".perf [role=slider]")?.getAttribute("aria-valuenow"),
+  }));
+let v = await view();
+if (v.space !== 1 || v.level !== "1") fail(`3D space should be the default: ${JSON.stringify(v)}`);
+await page.screenshot({ path: `${out}/space.png` });
+
+const slider = page.locator(".perf [role=slider]");
+await slider.press("ArrowRight");
+await page.waitForTimeout(600);
+v = await view();
+if (v.space !== 0 || !v.painted || v.level !== "2") fail(`painted level wrong: ${JSON.stringify(v)}`);
+await page.screenshot({ path: `${out}/painted.png` });
+
+await slider.press("ArrowRight");
+await page.locator(".perf [role=switch]").click();
 await page.waitForTimeout(300);
-if (await live()) fail("shader still live after switching it off");
+v = await view();
+if (v.space !== 0 || v.painted || v.level !== "3") fail(`still level wrong: ${JSON.stringify(v)}`);
 if (!(await page.evaluate(() => document.documentElement.classList.contains("still")))) fail("no still class");
-await page.screenshot({ path: `${out}/start-off.png` });
+await page.screenshot({ path: `${out}/still.png` });
+
 await page.reload();
-await page.waitForSelector(".perf [role=switch]");
-const checked = await page.locator(".perf [role=switch]").evaluateAll((els) => els.map((e) => e.getAttribute("aria-checked")));
-if (checked.join() !== "false,false") fail(`not persisted: ${checked}`);
-// with animations off the background switch is locked (the background is still anyway)
-if ((await page.locator(".perf [role=switch]").nth(0).getAttribute("aria-disabled")) !== "true") fail("background switch should be locked while animations are off");
-// back on, so other scripts see the defaults: animations first, which unlocks the background
-await page.locator(".perf [role=switch]").nth(1).click();
-await page.locator(".perf [role=switch]").nth(0).click();
+await page.waitForSelector(".perf [role=slider]");
+const animations = await page.locator(".perf [role=switch]").getAttribute("aria-checked");
+if ((await slider.getAttribute("aria-valuenow")) !== "3" || animations !== "false") fail("not persisted");
+
+// back to the defaults for other scripts
+await page.locator(".perf [role=switch]").click();
+await slider.press("ArrowLeft");
+await slider.press("ArrowLeft");
+await page.waitForTimeout(300);
+if ((await view()).space !== 1) fail("3D space should come back");
 console.log(problems.length ? "FAIL" : "PASS", "performance switches");
 console.log("problems:", problems.length ? problems.join("\n") : "none");
 await browser.close();

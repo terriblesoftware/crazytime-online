@@ -22,13 +22,15 @@ const ALLOWED = {
   director: ["model", "protocol", "lib"],
   audio: ["director", "model", "protocol", "theme", "lib"],
   scene: ["director", "model", "input", "protocol", "theme", "lib"],
-  ui: ["app", "model", "director", "input", "protocol", "theme", "i18n", "audio", "lib"],
+  // the 3D space the game happens in (backdrop, arrival): three.js lives only here
+  space: ["theme", "lib"],
+  ui: ["app", "model", "director", "input", "protocol", "theme", "space", "i18n", "audio", "lib"],
   app: ["protocol", "net", "model", "director", "scene", "input", "ui", "audio", "theme", "i18n", "lib"],
 };
 const LAYERS = Object.keys(ALLOWED);
 
 /** third-party libraries confined to one layer */
-const CONFINED = { "pixi.js": "scene", howler: "audio" };
+const CONFINED = { "pixi.js": "scene", howler: "audio", three: "space" };
 
 /** @param {string} layer */
 function layerRules(layer) {
@@ -45,6 +47,10 @@ function layerRules(layer) {
             message: `${name} may only be imported inside src/${home}.`,
           })),
           patterns: [
+            ...forbiddenLibs.map(([name, home]) => ({
+              group: [`${name}/*`],
+              message: `${name} may only be imported inside src/${home}.`,
+            })),
             ...(forbiddenLayers.length > 0
               ? [
                   {

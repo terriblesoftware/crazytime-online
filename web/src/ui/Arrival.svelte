@@ -1,19 +1,20 @@
 <script lang="ts">
   import { DOOR_SEAM, paintBayDoor } from "$theme/art/bayDoor";
-  import { UFO_EMITTER, UFO_H, UFO_W, paintUfo } from "$theme/art/ufo";
-  import { ABDUCTION, abductionScene, paintAbduction } from "$theme/art/abduction";
+  import { ABDUCTION, getSpace } from "$space/engine";
+  import SpaceBackdrop from "$ui/SpaceBackdrop.svelte";
 
   /**
-   * Joining or hosting a lobby: a short cutscene in first person. You look up into space and see
-   * a flying saucer above you; its light comes on and you are pulled up into it, closer and
-   * closer, until all is light. Aboard, a heavy bay door's lights turn green and it slides open,
-   * slowly and evenly from the middle, onto the lobby. Click or press a key to skip. Decoration only.
+   * Joining or hosting a lobby. With the 3D space background (`abduct`), a short cutscene in first
+   * person in that same space: you look up and see a flying saucer above you; its light comes on
+   * and you are pulled up into it, closer and closer, until all is light. Then (or straight away,
+   * with lighter backgrounds) a heavy bay door's lights turn green and it slides open, slowly and
+   * evenly from the middle, onto the lobby. Click or press a key to skip. Decoration only.
    */
-  let { done }: { done: () => void } = $props();
+  let { done, abduct }: { done: () => void; abduct: boolean } = $props();
 
   type Phase = "abduct" | "door" | "unlock" | "open";
-  let phase: Phase = $state("abduct");
-  let view: HTMLCanvasElement | undefined = $state();
+  // svelte-ignore state_referenced_locally (the cutscene is decided once, when it starts)
+  let phase: Phase = $state(abduct ? "abduct" : "door");
   let door: string | null = $state(null);
   const timers: ReturnType<typeof setTimeout>[] = [];
 
@@ -25,33 +26,18 @@
     // the door at a quarter of the screen's size, scaled up with hard pixels
     door = paintBayDoor(Math.ceil(innerWidth / 4), Math.ceil(innerHeight / 4)).toDataURL();
     const at = (ms: number, next: () => void) => timers.push(setTimeout(next, ms));
-    at(ABDUCTION.OUT, () => (phase = "door"));
-    at(3050, () => (phase = "unlock"));
-    at(3350, () => (phase = "open"));
-    at(5050, done);
+    const space = abduct ? getSpace() : null;
+    const aboard = space ? ABDUCTION.OUT : 0;
+    space?.abduct();
+    at(aboard, () => {
+      phase = "door";
+      space?.cruise(); // behind the door, the ship flies on
+    });
+    at(aboard + 400, () => (phase = "unlock"));
+    at(aboard + 700, () => (phase = "open"));
+    at(aboard + 2400, done);
     return () => {
       timers.forEach(clearTimeout);
-    };
-  });
-
-  // the first-person view: a little 3D scene drawn every frame at a third of the screen's size
-  $effect(() => {
-    const canvas = view;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
-    const scale = 3;
-    canvas.width = Math.ceil(innerWidth / scale);
-    canvas.height = Math.ceil(innerHeight / scale);
-    const scene = abductionScene();
-    const saucer = paintUfo();
-    const emitter = { x: UFO_EMITTER.x / UFO_W, y: UFO_EMITTER.y / UFO_H };
-    const start = performance.now();
-    let frame = requestAnimationFrame(function draw(now) {
-      paintAbduction(ctx, canvas.width, canvas.height, now - start, scene, saucer, emitter);
-      frame = requestAnimationFrame(draw);
-    });
-    return () => {
-      cancelAnimationFrame(frame);
     };
   });
 
@@ -59,6 +45,7 @@
   function skip() {
     if (phase === "open") return;
     timers.forEach(clearTimeout);
+    if (abduct) getSpace()?.cruise();
     phase = "open";
     timers.push(setTimeout(done, 1700));
   }
@@ -74,7 +61,7 @@
   aria-hidden="true"
 >
   {#if phase === "abduct"}
-    <canvas class="view" bind:this={view}></canvas>
+    <SpaceBackdrop vignette={false} />
   {:else if door}
     <div class="half left" style:clip-path={leftClip} style:background-image="url({door})"></div>
     <div class="half right" style:clip-path={rightClip} style:background-image="url({door})"></div>
@@ -110,13 +97,6 @@
   }
 
   /* ---------------------------------------------------------------- the abduction */
-  .view {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    image-rendering: pixelated;
-  }
 
   /* ---------------------------------------------------------------- the bay door */
   .half {

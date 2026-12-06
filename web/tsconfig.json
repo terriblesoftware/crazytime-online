@@ -25,6 +25,7 @@
       "$model/*": ["./src/model/*"],
       "$director/*": ["./src/director/*"],
       "$scene/*": ["./src/scene/*"],
+      "$space/*": ["./src/space/*"],
       "$input/*": ["./src/input/*"],
       "$ui/*": ["./src/ui/*"],
       "$audio/*": ["./src/audio/*"],

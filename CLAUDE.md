@@ -19,7 +19,8 @@ Read `docs/PLAN.md` first. It is the approved spec; decision IDs (Dn) refer to i
 3. Every switch over a union (e.g. `ServerMessage`) is exhaustive.
 4. Local interaction state machines (`src/input`, `src/net`, `src/director`) are discriminated unions
    with pure transition functions and unit tests.
-5. `pixi.js` only in `src/scene`; `howler` only in `src/audio`.
+5. `pixi.js` only in `src/scene`; `howler` only in `src/audio`; `three` only in `src/space` (the 3D space
+   scene behind everything).
 6. Art, sounds and UI strings come from manifests/catalogs (`src/theme`, `src/audio`, `src/i18n`).
 7. Import other layers via `$layer/...` aliases, never `../`.
 

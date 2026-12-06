@@ -1,47 +1,62 @@
 <script lang="ts">
-  import { session, type ClientSettings } from "$app/session.svelte";
+  import { BACKDROPS, session, type Backdrop } from "$app/session.svelte";
   import { t } from "$i18n/en";
   import Lever from "$ui/Lever.svelte";
+  import SlideSwitch from "$ui/SlideSwitch.svelte";
 
-  /** Performance switches (moving background, animations) as levers with LEDs: the start screen corner and the sidebar. */
-  type Flag = "liveBackdrop" | "animations";
-  const FLAGS: readonly { key: Flag; label: string; hint: string }[] = [
-    { key: "liveBackdrop", label: t.settings.liveBackdrop, hint: t.settings.liveBackdropHint },
-    { key: "animations", label: t.settings.animations, hint: t.settings.animationsHint },
-  ];
-
-  /** the background only moves with animations on: off with them, its switch shows off (locked) */
-  const locked = (key: Flag) => key === "liveBackdrop" && !session.settings.animations;
-  const isOn = (key: Flag) => session.settings[key] && !locked(key);
-
-  function flip(key: Flag) {
-    if (locked(key)) return;
-    const patch: Partial<ClientSettings> = { [key]: !session.settings[key] };
-    session.saveSettings(patch);
+  /**
+   * Performance controls, on the start screen's corner panel and in the sidebar: the background on
+   * a three-position slide switch (3D space, moving painted art, still picture) and animations on
+   * a rocker switch.
+   */
+  function pickBackdrop(backdrop: Backdrop) {
+    session.saveSettings({ backdrop });
+    session.sfx("click");
+  }
+  function flipAnimations() {
+    session.saveSettings({ animations: !session.settings.animations });
     session.sfx("click");
   }
 </script>
 
 <div class="toggles">
-  {#each FLAGS as flag (flag.key)}
-    <Lever
-      on={isOn(flag.key)}
-      label={flag.label}
-      hint={locked(flag.key) ? t.settings.liveBackdropLocked : flag.hint}
-      locked={locked(flag.key)}
-      toggle={() => {
-        flip(flag.key);
-      }}
+  <div class="backdrop" title={session.settings.animations ? undefined : t.settings.backdropLocked}>
+    <SlideSwitch
+      value={session.settings.backdrop}
+      options={BACKDROPS}
+      marks={t.settings.backdropMarks}
+      names={t.settings.backdropNames}
+      pick={pickBackdrop}
+      label={t.settings.backdrop}
+      cell={17}
     />
-  {/each}
+    <span class="name">{t.settings.backdrop}</span>
+  </div>
+  <Lever
+    on={session.settings.animations}
+    label={t.settings.animations}
+    hint={t.settings.animationsHint}
+    toggle={flipAnimations}
+  />
 </div>
 
 <style>
-  /* two levers side by side on the panel */
   .toggles {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 10px;
+    align-items: end;
     justify-items: center;
+  }
+  .backdrop {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    padding-bottom: 1px;
+  }
+  .name {
+    font: 8px var(--font-pix);
+    color: #cfc6e4;
+    letter-spacing: 0.06em;
   }
 </style>

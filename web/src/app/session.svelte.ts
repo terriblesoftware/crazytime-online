@@ -13,6 +13,10 @@ import { AudioEngine, type Sfx } from "$audio/audio";
 import { checkLobbyCode } from "$lib/lobbyCode";
 import { t } from "$i18n/en";
 
+/** background levels, heaviest first */
+export const BACKDROPS = ["space", "painted", "still"] as const;
+export type Backdrop = (typeof BACKDROPS)[number];
+
 export interface ClientSettings {
   endpoint: string;
   /** scales music and sound effects together (0..1) */
@@ -21,8 +25,8 @@ export interface ClientSettings {
   sfxVolume: number;
   /** the name to restore when joining a lobby */
   name: string | null;
-  /** performance: animate the space backdrop with a shader (false = the still painting) */
-  liveBackdrop: boolean;
+  /** performance: the background, from the full 3D space down to the still painting */
+  backdrop: Backdrop;
   /** performance: play UI and table animations (false = jump straight to the end) */
   animations: boolean;
 }
@@ -51,12 +55,18 @@ function loadSettings(): ClientSettings {
     musicVolume: 0.5,
     sfxVolume: 0.8,
     name: null,
-    liveBackdrop: true,
+    backdrop: "space",
     animations: !matchMedia("(prefers-reduced-motion: reduce)").matches,
   };
   try {
     const stored = localStorage.getItem(SETTINGS_KEY);
-    return stored ? { ...defaults, ...(JSON.parse(stored) as Partial<ClientSettings>) } : defaults;
+    if (!stored) return defaults;
+    const saved = JSON.parse(stored) as Partial<ClientSettings> & { liveBackdrop?: boolean };
+    // the old on/off switch: off was the still picture
+    if (saved.backdrop === undefined && saved.liveBackdrop === false) saved.backdrop = "still";
+    delete saved.liveBackdrop;
+    if (saved.backdrop !== undefined && !BACKDROPS.includes(saved.backdrop)) delete saved.backdrop;
+    return { ...defaults, ...saved };
   } catch {
     return defaults;
   }

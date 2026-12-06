@@ -8,6 +8,7 @@ const LAYERS = [
   "model",
   "director",
   "scene",
+  "space",
   "input",
   "ui",
   "audio",

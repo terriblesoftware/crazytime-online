@@ -157,9 +157,14 @@ export const en = {
     server: "Server address",
     serverLocked: "Leave the lobby to change servers",
     apply: "APPLY",
-    liveBackdrop: "MOVING BACKGROUND",
-    liveBackdropHint: "Off: a still picture instead of the space shader",
-    liveBackdropLocked: "Still while animations are off",
+    backdrop: "BACKGROUND",
+    backdropMarks: ["3D", "ART", "OFF"],
+    backdropNames: [
+      "3D space: you fly through it (and get abducted on joining)",
+      "Painted art, gently moving",
+      "A still picture (lightest)",
+    ],
+    backdropLocked: "Still while animations are off",
     animations: "ANIMATIONS",
     animationsHint:
       "Off: things jump straight to where they end up (the background is still too); what the table shows stays up just as long",

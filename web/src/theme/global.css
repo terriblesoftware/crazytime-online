@@ -103,22 +103,27 @@ button {
  * Anything): flat colours, hard bevels one art pixel (--px) wide, dark outlines, stepped corners,
  * square rivets. No soft gradients, no blurred shadows. Light comes from the top left.
  *
- * .pix   a riveted panel: outline, light bevel top/left, dark bevel bottom/right
+ * .pix   a panel screwed on at its corners: outline, light bevel top/left, dark bevel bottom/right
  * .pbtn  a key with a hard thickness band that drops away when pressed
  * .field an inset well
  */
 :root {
   --px: 3px;
+  /* slotted screw heads for panel corners, each turned a little differently (pixel art, lit from
+     the top left); use 10×10 px */
+  --screw-a: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' shape-rendering='crispEdges'><circle cx='5' cy='5.6' r='4.5' fill='%2305040a' opacity='.7'/><circle cx='5' cy='5' r='4.4' fill='%230b0812'/><circle cx='5' cy='5' r='3.6' fill='%235d5675'/><circle cx='4.4' cy='4.4' r='2.6' fill='%238e87a6'/><circle cx='3.6' cy='3.6' r='1' fill='%23d6d0e6'/><path d='M1.8 5h6.4' stroke='%23120e19' stroke-width='1.4' transform='rotate(35 5 5)'/></svg>");
+  --screw-b: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' shape-rendering='crispEdges'><circle cx='5' cy='5.6' r='4.5' fill='%2305040a' opacity='.7'/><circle cx='5' cy='5' r='4.4' fill='%230b0812'/><circle cx='5' cy='5' r='3.6' fill='%235d5675'/><circle cx='4.4' cy='4.4' r='2.6' fill='%238e87a6'/><circle cx='3.6' cy='3.6' r='1' fill='%23d6d0e6'/><path d='M1.8 5h6.4' stroke='%23120e19' stroke-width='1.4' transform='rotate(-20 5 5)'/></svg>");
+  --screw-c: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' shape-rendering='crispEdges'><circle cx='5' cy='5.6' r='4.5' fill='%2305040a' opacity='.7'/><circle cx='5' cy='5' r='4.4' fill='%230b0812'/><circle cx='5' cy='5' r='3.6' fill='%235d5675'/><circle cx='4.4' cy='4.4' r='2.6' fill='%238e87a6'/><circle cx='3.6' cy='3.6' r='1' fill='%23d6d0e6'/><path d='M1.8 5h6.4' stroke='%23120e19' stroke-width='1.4' transform='rotate(80 5 5)'/></svg>");
+  --screw-d: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' shape-rendering='crispEdges'><circle cx='5' cy='5.6' r='4.5' fill='%2305040a' opacity='.7'/><circle cx='5' cy='5' r='4.4' fill='%230b0812'/><circle cx='5' cy='5' r='3.6' fill='%235d5675'/><circle cx='4.4' cy='4.4' r='2.6' fill='%238e87a6'/><circle cx='3.6' cy='3.6' r='1' fill='%23d6d0e6'/><path d='M1.8 5h6.4' stroke='%23120e19' stroke-width='1.4' transform='rotate(5 5 5)'/></svg>");
 }
 
 .pix {
-  --rivet: linear-gradient(135deg, #d8d0ee 0 50%, #3e3558 50% 100%);
   position: relative;
   background:
-    var(--rivet) 8px 8px / 6px 6px no-repeat,
-    var(--rivet) calc(100% - 8px) 8px / 6px 6px no-repeat,
-    var(--rivet) 8px calc(100% - 8px) / 6px 6px no-repeat,
-    var(--rivet) calc(100% - 8px) calc(100% - 8px) / 6px 6px no-repeat,
+    var(--screw-a) 7px 7px / 10px 10px no-repeat,
+    var(--screw-b) calc(100% - 7px) 7px / 10px 10px no-repeat,
+    var(--screw-c) 7px calc(100% - 7px) / 10px 10px no-repeat,
+    var(--screw-d) calc(100% - 7px) calc(100% - 7px) / 10px 10px no-repeat,
     #1d1630;
   border: var(--px) solid #07050c;
   box-shadow:

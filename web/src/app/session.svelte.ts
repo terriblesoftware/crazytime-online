@@ -15,6 +15,8 @@ import { t } from "$i18n/en";
 
 export interface ClientSettings {
   endpoint: string;
+  /** scales music and sound effects together (0..1) */
+  masterVolume: number;
   musicVolume: number;
   sfxVolume: number;
   /** the name to restore when joining a lobby */
@@ -45,6 +47,7 @@ function defaultEndpoint(): string {
 function loadSettings(): ClientSettings {
   const defaults: ClientSettings = {
     endpoint: defaultEndpoint(),
+    masterVolume: 1,
     musicVolume: 0.5,
     sfxVolume: 0.8,
     name: null,
@@ -86,7 +89,7 @@ export class Session {
   #pendingInvite: string | null = null;
 
   constructor() {
-    this.audio.setVolumes(this.settings.musicVolume, this.settings.sfxVolume);
+    this.#applyVolumes();
     this.#applyMotion();
     const invite = checkLobbyCode(location.hash.replace(/^#/, ""));
     if (invite.ok) this.#pendingInvite = invite.code;
@@ -118,7 +121,7 @@ export class Session {
 
   saveSettings(patch: Partial<ClientSettings>): void {
     Object.assign(this.settings, patch);
-    this.audio.setVolumes(this.settings.musicVolume, this.settings.sfxVolume);
+    this.#applyVolumes();
     this.#applyMotion();
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
@@ -126,6 +129,12 @@ export class Session {
       // not persisted in private mode
     }
     if (patch.endpoint !== undefined && !this.model.lobby) this.connect();
+  }
+
+  /** the master knob scales both volumes */
+  #applyVolumes(): void {
+    const { masterVolume, musicVolume, sfxVolume } = this.settings;
+    this.audio.setVolumes(musicVolume * masterVolume, sfxVolume * masterVolume);
   }
 
   /** "animations off" is a page-wide CSS switch (global.css) */

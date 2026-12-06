@@ -6,10 +6,12 @@
   import { DEFAULT_SKIN, NATURAL_TONES, SKIN_TONES, SLEEVES, handSvg } from "$theme/art/hands";
   import { t } from "$i18n/en";
   import Invite from "$ui/Invite.svelte";
+  import DifficultyLeds from "$ui/DifficultyLeds.svelte";
 
   /**
-   * The lobby, as a sidebar tab: who is here (with their hands), the host's tools (bots and their
-   * difficulty, kick, make host), your own name and hand skin, and the invite at the bottom.
+   * The lobby, as a sidebar tab: who is here (with their hands, and a bot's difficulty on four
+   * LEDs), the host's keys beside the list (bot level, make host, kick: pick a player first) and
+   * adding bots, your own name and hand skin, and the invite at the bottom.
    */
   let { lobby, rename }: { lobby: LobbyModel; rename: () => void } = $props();
 
@@ -19,7 +21,9 @@
   const mySkin = $derived(me?.skin ?? DEFAULT_SKIN);
   const human = $derived(mySkin === "Robot" ? { tone: 1, sleeve: 0 } : mySkin.Human);
 
-  let menuFor: number | null = $state(null);
+  /** the player picked in the list, for the host's keys beside it */
+  let picked: number | null = $state(null);
+  const pickedPlayer = $derived(lobby.players.find((p) => p.id === picked) ?? null);
   let newBot: BotDifficulty = $state("Casual");
 
   function skinTo(tone: number, sleeve: number) {
@@ -29,74 +33,81 @@
 </script>
 
 <h3 class="label">{t.sidebar.players} · {lobby.players.length}</h3>
-<ul class="players">
-  {#each lobby.players as player (player.id)}
-    <li class:me={player.id === lobby.you} class:off={!player.online}>
-      <!-- eslint-disable-next-line svelte/no-at-html-tags -- generated pixel art, no user input -->
-      <span class="hand" aria-hidden="true">{@html handSvg("right", player.skin)}</span>
-      <span class="who">
-        {player.name}
-        {#if player.id === lobby.you}<em>{t.lobby.you}</em>{/if}
-        {#if player.id === lobby.host}<small class="tagline star">{t.lobby.host}</small>{/if}
-        {#if player.bot && !host}<small class="tagline">
-            {t.lobby.bot} · {player.bot.toUpperCase()}
-          </small>{/if}
-      </span>
-      {#if player.bot && host}
-        <select
-          class="level"
-          value={player.bot}
-          aria-label={t.lobby.botLevel(player.name)}
-          onchange={(e) =>
-            session.send({ SetBotDifficulty: [player.id, e.currentTarget.value as BotDifficulty] })}
-        >
-          {#each LEVELS as level (level)}<option value={level}>{level.toUpperCase()}</option>{/each}
-        </select>
-      {/if}
-      {#if host && player.id !== lobby.you}
-        <button
-          class="kebab"
-          title={`${t.sidebar.kick} / ${t.sidebar.makeHost}`}
-          aria-expanded={menuFor === player.id}
-          onclick={() => (menuFor = menuFor === player.id ? null : player.id)}
-        >
-          ⋯
-        </button>
-      {/if}
-      {#if menuFor === player.id && host}
-        <div class="menu">
-          {#if !player.bot}
-            <button
-              class="pbtn small"
-              onclick={() => {
-                session.send({ TransferHost: player.id });
-                menuFor = null;
-              }}
-            >
-              {t.sidebar.makeHost}
-            </button>
-          {/if}
-          <button
-            class="pbtn small danger"
-            onclick={() => {
-              session.send({ KickPlayer: player.id });
-              menuFor = null;
-            }}
-          >
-            {t.sidebar.kick}
-          </button>
-        </div>
-      {/if}
-    </li>
-  {/each}
-</ul>
+<div class="roster" class:host>
+  <!-- select someone, then use the keys beside the list (the host's) -->
+  <ul class="players" role="listbox" aria-label={t.sidebar.players}>
+    {#each lobby.players as player (player.id)}
+      <li
+        role="option"
+        aria-selected={picked === player.id}
+        tabindex="0"
+        class:me={player.id === lobby.you}
+        class:picked={picked === player.id}
+        class:off={!player.online}
+        onclick={() => (picked = picked === player.id ? null : player.id)}
+        onkeydown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            picked = picked === player.id ? null : player.id;
+          }
+        }}
+      >
+        <!-- eslint-disable-next-line svelte/no-at-html-tags -- generated pixel art, no user input -->
+        <span class="hand" aria-hidden="true">{@html handSvg("right", player.skin)}</span>
+        <span class="who">
+          {player.name}
+          {#if player.id === lobby.you}<em>{t.lobby.you}</em>{/if}
+          {#if player.id === lobby.host}<small class="tagline star">{t.lobby.host}</small>{/if}
+        </span>
+        {#if player.bot}<DifficultyLeds level={player.bot} label={t.lobby.botLevel(player.name)} />{/if}
+      </li>
+    {/each}
+  </ul>
+  {#if host}
+    <div class="keys" aria-label={t.lobby.hostKeys}>
+      <button
+        class="key"
+        disabled={!pickedPlayer?.bot}
+        title={t.lobby.levelHint}
+        onclick={() => {
+          const bot = pickedPlayer;
+          if (!bot?.bot) return;
+          const next = LEVELS[(LEVELS.indexOf(bot.bot) + 1) % LEVELS.length] ?? "Casual";
+          session.send({ SetBotDifficulty: [bot.id, next] });
+        }}
+      >
+        {t.lobby.level}
+      </button>
+      <button
+        class="key"
+        disabled={!pickedPlayer || pickedPlayer.bot !== null || pickedPlayer.id === lobby.you}
+        title={t.sidebar.makeHost}
+        onclick={() => {
+          if (pickedPlayer) session.send({ TransferHost: pickedPlayer.id });
+        }}
+      >
+        {t.lobby.hostKey}
+      </button>
+      <button
+        class="key danger"
+        disabled={!pickedPlayer || pickedPlayer.id === lobby.you}
+        title={t.sidebar.kick}
+        onclick={() => {
+          if (pickedPlayer) session.send({ KickPlayer: pickedPlayer.id });
+          picked = null;
+        }}
+      >
+        {t.sidebar.kick}
+      </button>
+    </div>
+  {/if}
+</div>
 
 {#if host}
   <div class="addbot">
-    <select class="pbtn small" bind:value={newBot} aria-label={t.lobby.newBotLevel}>
-      {#each LEVELS as level (level)}<option value={level}>{level.toUpperCase()}</option>{/each}
-    </select>
-    <button class="pbtn small" onclick={() => session.addBot(newBot)}>{t.lobby.addBot}</button>
+    <span class="engrave">{t.lobby.newBot}</span>
+    <DifficultyLeds level={newBot} pick={(l: BotDifficulty) => (newBot = l)} label={t.lobby.newBotLevel} />
+    <button class="key" onclick={() => session.addBot(newBot)}>{t.lobby.addBot}</button>
   </div>
 {/if}
 <p class="note">{t.sidebar.hostNote}</p>
@@ -145,26 +156,48 @@
   h3:first-child {
     margin-top: 0;
   }
+  /* the roster: a recessed list, and the host's keys beside it */
+  .roster {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .roster.host {
+    grid-template-columns: 1fr auto;
+  }
   .players {
     list-style: none;
-    margin: 0 0 10px;
-    padding: 0;
+    margin: 0;
+    padding: 4px;
     display: grid;
-    gap: 4px;
+    gap: 3px;
+    align-content: start;
+    background: #0d0a15;
+    border: 2px solid #07050c;
+    box-shadow:
+      inset 2px 2px 0 #000,
+      0 2px 0 #3a3150;
   }
   .players li {
-    position: relative;
     display: grid;
-    grid-template-columns: 22px 1fr auto auto;
-    gap: 8px;
+    grid-template-columns: 20px 1fr auto;
+    gap: 7px;
     align-items: center;
-    padding: 5px 8px;
+    padding: 4px 6px;
     border: 2px solid transparent;
-    border-radius: 0;
-    background: rgb(0 0 0 / 18%);
+    background: rgb(255 255 255 / 3%);
+    cursor: pointer;
+  }
+  .players li:hover {
+    background: rgb(255 255 255 / 7%);
   }
   .players li.me {
-    border-color: var(--accent-strong);
+    border-left-color: var(--accent-strong);
+  }
+  .players li.picked {
+    border-color: var(--star);
+    background: rgb(140 232 255 / 8%);
   }
   .players li.off {
     opacity: 0.5;
@@ -178,6 +211,7 @@
     display: grid;
     min-width: 0;
     overflow-wrap: anywhere;
+    font-size: 13px;
   }
   .who em {
     font-style: normal;
@@ -190,40 +224,66 @@
   .tagline.star {
     color: var(--star);
   }
-  .level {
-    font: 9px var(--font-pix);
-    padding: 3px 4px;
-    color: var(--fg);
-    background: #0f0b18;
-    border: 2px solid var(--frame);
-    border-radius: 0;
-  }
-  .kebab {
-    border: 0;
-    background: none;
-    color: var(--muted);
-    font-size: 16px;
-    padding: 0 4px;
-  }
-  .menu {
-    position: absolute;
-    right: 6px;
-    top: calc(100% - 2px);
-    z-index: 5;
+  /* chunky panel keys with engraved labels; greyed when they do not apply to the pick */
+  .keys {
     display: grid;
-    gap: 4px;
-    padding: 6px;
-    border: 2px solid var(--frame);
-    border-radius: 0;
-    background: var(--panel-2);
+    gap: 6px;
+    align-content: start;
+  }
+  .key {
+    min-width: 62px;
+    padding: 6px 6px 5px;
+    border: 2px solid #07050c;
+    background: var(--noise), #8c86a0;
+    background-blend-mode: overlay, normal;
+    color: #241d30;
+    font: 700 8px var(--font-pix);
+    letter-spacing: 0.1em;
+    text-shadow: 0 1px 0 rgb(255 255 255 / 45%);
+    box-shadow:
+      inset 0 2px 0 #c9c3d4,
+      inset 0 -2px 0 #4a4556,
+      0 3px 0 #1a1626;
+    cursor: pointer;
+  }
+  .key:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow:
+      inset 0 2px 0 #4a4556,
+      0 1px 0 #1a1626;
+  }
+  .key.danger:not(:disabled) {
+    background: var(--noise), #c4473c;
+    color: #2a0806;
+    text-shadow: 0 1px 0 rgb(255 255 255 / 35%);
+    box-shadow:
+      inset 0 2px 0 #f08a80,
+      inset 0 -2px 0 #6e140d,
+      0 3px 0 #2a0806;
+  }
+  .key:disabled {
+    filter: brightness(0.55) saturate(0.6);
+    cursor: not-allowed;
   }
   .addbot {
     display: flex;
-    gap: 6px;
-    margin-bottom: 8px;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+    padding: 6px 8px;
+    background: #15101f;
+    border: 2px solid #07050c;
+    box-shadow:
+      inset 2px 2px 0 #000,
+      0 2px 0 #3a3150;
   }
-  .addbot select {
-    appearance: none;
+  .addbot .key {
+    margin-left: auto;
+  }
+  .engrave {
+    font: 8px var(--font-pix);
+    color: #8d83a8;
+    letter-spacing: 0.08em;
   }
   .note {
     margin: 0;

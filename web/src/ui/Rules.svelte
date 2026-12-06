@@ -246,6 +246,23 @@
   <div class="machine">
     <div class="feed">
       <div class="dispenser">
+        <!-- a locked panel with a keyhole: decorative for now (it may later hold the host's tools) -->
+        <div class="lockplate" aria-hidden="true">
+          <svg class="lock" viewBox="0 0 24 24" shape-rendering="crispEdges">
+            <circle cx="12" cy="12.8" r="11.2" fill="#05040a" opacity="0.6" />
+            <circle cx="12" cy="12" r="11" fill="#07050c" />
+            <circle cx="12" cy="12" r="10" fill="#4a4556" />
+            <circle cx="11.3" cy="11.3" r="9" fill="#c9c3d4" />
+            <circle cx="12" cy="12" r="8.6" fill="#8c86a0" />
+            <circle cx="12" cy="12" r="6.4" fill="#2a2433" />
+            <circle cx="12.6" cy="12.6" r="5.8" fill="#4a4556" />
+            <circle cx="12" cy="12" r="5.6" fill="#5d5675" />
+            <!-- the keyway -->
+            <circle cx="12" cy="10" r="2" fill="#07050c" />
+            <rect x="11" y="10" width="2" height="6" fill="#07050c" />
+            <rect x="13" y="10" width="1" height="6" fill="#2a2433" />
+          </svg>
+        </div>
         <button
           class="bar"
           class:locked={!host}
@@ -404,12 +421,11 @@
     gap: 10px;
     padding: 10px;
     position: relative;
-    --rivet: linear-gradient(135deg, #d8d0ee 0 50%, #3e3558 50% 100%);
     background:
-      var(--rivet) 6px 6px / 6px 6px no-repeat,
-      var(--rivet) calc(100% - 6px) 6px / 6px 6px no-repeat,
-      var(--rivet) 6px calc(100% - 6px) / 6px 6px no-repeat,
-      var(--rivet) calc(100% - 6px) calc(100% - 6px) / 6px 6px no-repeat,
+      var(--screw-a) 6px 6px / 10px 10px no-repeat,
+      var(--screw-b) calc(100% - 6px) 6px / 10px 10px no-repeat,
+      var(--screw-c) 6px calc(100% - 6px) / 10px 10px no-repeat,
+      var(--screw-d) calc(100% - 6px) calc(100% - 6px) / 10px 10px no-repeat,
       var(--noise),
       #211a33;
     background-blend-mode: normal, normal, normal, normal, overlay, normal;
@@ -534,8 +550,36 @@
   /* the dispenser: a long, thin engraved bar above the output mail slot */
   .dispenser {
     display: grid;
+    grid-template-rows: 1fr auto auto;
     gap: 8px;
+    align-self: stretch;
     padding-bottom: 14px;
+  }
+  /* a recessed plate held by four small screws, a lock near its top (decorative for now) */
+  .lockplate {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    padding-top: 14px;
+    min-height: 60px;
+    background:
+      var(--screw-a) 4px 4px / 7px 7px no-repeat,
+      var(--screw-b) calc(100% - 4px) 4px / 7px 7px no-repeat,
+      var(--screw-c) 4px calc(100% - 4px) / 7px 7px no-repeat,
+      var(--screw-d) calc(100% - 4px) calc(100% - 4px) / 7px 7px no-repeat,
+      var(--noise),
+      #262038;
+    background-blend-mode: normal, normal, normal, normal, overlay, normal;
+    border: 2px solid #07050c;
+    box-shadow:
+      inset 2px 2px 0 #3d3454,
+      inset -2px -2px 0 #120e1b,
+      0 2px 0 #07050c;
+  }
+  .lock {
+    width: 34px;
+    height: 34px;
   }
   .mouth {
     position: relative;

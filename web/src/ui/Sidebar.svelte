@@ -1,5 +1,6 @@
 <script lang="ts">
   import PerfToggles from "$ui/PerfToggles.svelte";
+  import Knob from "$ui/Knob.svelte";
   import { untrack } from "svelte";
   import { session } from "$app/session.svelte";
   import { isHost, playerName, type LobbyModel } from "$model/model";
@@ -257,51 +258,51 @@
       </form>
     {:else}
       <h3 class="label">{t.sidebar.clientSettings}</h3>
-      <div class="settings">
-        <label>
-          {t.settings.name}<span class="unit">
-            <input value={me?.name ?? ""} disabled /><button
-              class="pbtn small"
-              onclick={() => (renaming = true)}
-            >
-              {t.settings.edit}
-            </button>
-          </span>
-        </label>
-        <label>
-          {t.settings.music}<input
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            value={session.settings.musicVolume}
-            oninput={(e) => {
-              session.saveSettings({ musicVolume: Number(e.currentTarget.value) });
-            }}
-          />
-        </label>
-        <label>
-          {t.settings.sfx}<input
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            value={session.settings.sfxVolume}
-            onchange={() => {
-              session.sfx("click");
-            }}
-            oninput={(e) => {
-              session.saveSettings({ sfxVolume: Number(e.currentTarget.value) });
-            }}
-          />
-        </label>
-        <label>
-          {t.settings.server}<input
-            value={session.settings.endpoint}
-            disabled
-            title={t.settings.serverLocked}
-          />
-        </label>
+      <div class="console">
+        <!-- your name on a little readout, with a key to change it -->
+        <span class="engrave">{t.settings.name}</span>
+        <div class="row">
+          <span class="lcd">{me?.name ?? ""}</span>
+          <button class="pbtn small" onclick={() => (renaming = true)}>{t.settings.edit}</button>
+        </div>
+        <!-- volumes: three knobs over a built-in speaker -->
+        <div class="speakerbox">
+          <div class="knobs">
+            <Knob
+              size={58}
+              label={t.settings.masterShort}
+              value={session.settings.masterVolume}
+              oninput={(v: number) => {
+                session.saveSettings({ masterVolume: v });
+              }}
+              onchange={() => {
+                session.sfx("click");
+              }}
+            />
+            <Knob
+              size={58}
+              label={t.settings.musicShort}
+              value={session.settings.musicVolume}
+              oninput={(v: number) => {
+                session.saveSettings({ musicVolume: v });
+              }}
+            />
+            <Knob
+              size={58}
+              label={t.settings.sfxShort}
+              value={session.settings.sfxVolume}
+              oninput={(v: number) => {
+                session.saveSettings({ sfxVolume: v });
+              }}
+              onchange={() => {
+                session.sfx("click");
+              }}
+            />
+          </div>
+          <div class="speaker" aria-hidden="true"></div>
+        </div>
+        <span class="engrave">{t.settings.server}</span>
+        <span class="lcd small" title={t.settings.serverLocked}>{session.settings.endpoint}</span>
       </div>
       <h3 class="label controls-title">{t.sidebar.performance}</h3>
       <PerfToggles />
@@ -560,10 +561,6 @@
     min-width: 0;
     width: 100%;
   }
-  .settings input[type="range"] {
-    padding: 0;
-    accent-color: var(--accent);
-  }
   .settings :disabled {
     opacity: 0.55;
   }
@@ -578,6 +575,82 @@
   }
   .controls-title {
     margin-top: 18px;
+  }
+  /* the client tab as a little console: readouts, knobs, levers */
+  .console {
+    display: grid;
+    gap: 6px;
+  }
+  .engrave {
+    font: 8px var(--font-pix);
+    color: #8d83a8;
+    letter-spacing: 0.08em;
+    text-shadow: 0 1px 0 rgb(0 0 0 / 70%);
+  }
+  .console .row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+    align-items: center;
+  }
+  /* a recessed green-on-black readout */
+  .lcd {
+    display: block;
+    padding: 3px 8px;
+    background: repeating-linear-gradient(transparent 0 2px, rgb(0 0 0 / 25%) 2px 3px), var(--lcd);
+    color: var(--seg);
+    font: 22px/1.1 var(--font-term);
+    border: 2px solid #07050c;
+    box-shadow:
+      inset 0 3px 0 #000,
+      0 2px 0 #3a3150;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .lcd.small {
+    font-size: 17px;
+    color: #3d9c58;
+  }
+  /* the volume knobs and a built-in speaker, on one screwed-on plate */
+  .speakerbox {
+    display: grid;
+    gap: 8px;
+    margin: 8px 0 4px;
+    padding: 12px 12px 12px;
+    background:
+      var(--screw-a) 4px 4px / 8px 8px no-repeat,
+      var(--screw-b) calc(100% - 4px) 4px / 8px 8px no-repeat,
+      var(--screw-c) 4px calc(100% - 4px) / 8px 8px no-repeat,
+      var(--screw-d) calc(100% - 4px) calc(100% - 4px) / 8px 8px no-repeat,
+      var(--noise),
+      #262038;
+    background-blend-mode: normal, normal, normal, normal, overlay, normal;
+    border: 2px solid #07050c;
+    box-shadow:
+      inset 2px 2px 0 #3d3454,
+      inset -2px -2px 0 #120e1b,
+      0 2px 0 #07050c;
+  }
+  .knobs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    justify-items: center;
+  }
+  /* a perforated steel grille in a recessed frame, the cone's shadow faintly behind it */
+  .speaker {
+    height: 70px;
+    border: 3px solid #07050c;
+    background:
+      radial-gradient(closest-side, rgb(0 0 0 / 35%), transparent),
+      url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='6' height='6' shape-rendering='crispEdges'><rect width='6' height='6' fill='%23453d5c'/><rect x='1' y='1' width='3' height='3' fill='%2305040a'/><rect x='1' y='4' width='3' height='1' fill='%236a6286'/><rect x='4' y='1' width='1' height='3' fill='%23574f70'/></svg>")
+        0 0 / 6px 6px repeat,
+      #453d5c;
+    box-shadow:
+      inset 0 3px 0 rgb(0 0 0 / 55%),
+      inset 3px 0 0 rgb(0 0 0 / 35%),
+      0 2px 0 #3a3150;
+    image-rendering: pixelated;
   }
   .keys {
     display: grid;

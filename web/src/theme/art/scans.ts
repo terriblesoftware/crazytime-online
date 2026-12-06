@@ -5,9 +5,10 @@ import { formatTime } from "$protocol/counts";
 import { TEXTURE_CANVAS } from "$theme/art/canvas";
 
 /**
- * Card art from the scans of the physical deck (tools/crop_cards.py → public/art/cards).
- * Each time card is its own image because the painting shows that card's time; the corner number
- * plates are blank in the images and drawn here, crisp at any size.
+ * Card art from the scans of the physical deck (tools/crop_cards.py → public/art/cards): whole
+ * cards, white border included, exactly straightened, with transparent rounded corners
+ * (CARD_CORNER). Each time card is its own image because the painting shows that card's time; the
+ * corner number plates are blank in the images and drawn here, crisp at any size.
  */
 
 /** the physical deck (asset list only; the server owns the actual deck) */
@@ -23,6 +24,9 @@ const DECK: Readonly<Record<ClockType, readonly Time[]>> = {
 };
 
 export type ExtraArt = "back" | "criteria-back" | "effect-back" | "criteria-front" | "effect-front" | "stop";
+
+/** the cards' corner radius as a fraction of their side (measured off the scans) */
+export const CARD_CORNER = 0.0671;
 
 /** pixel size of the drawn card canvases (the art files are 320 px) */
 export const SCAN_PX = 320;
@@ -83,15 +87,18 @@ function blank(size = SCAN_PX): [HTMLCanvasElement, CanvasRenderingContext2D] | 
   return ctx ? [c, ctx] : null;
 }
 
-/** where the four plates sit (centre as a fraction of the card, rotation), like the real cards */
+/**
+ * where the four plates sit (centre as a fraction of the whole card, white border included, and
+ * rotation), like the real cards; measured by tools/crop_cards.py
+ */
 const PLATES: readonly { x: number; y: number; turn: number }[] = [
-  { x: 0.172, y: 0.074, turn: 0 },
-  { x: 0.926, y: 0.172, turn: Math.PI / 2 },
-  { x: 0.074, y: 0.828, turn: -Math.PI / 2 },
-  { x: 0.828, y: 0.926, turn: Math.PI },
+  { x: 0.1876, y: 0.0919, turn: 0 },
+  { x: 0.907, y: 0.1849, turn: Math.PI / 2 },
+  { x: 0.0908, y: 0.8114, turn: -Math.PI / 2 },
+  { x: 0.8152, y: 0.9054, turn: Math.PI },
 ];
-const PLATE_LENGTH = 0.335;
-const PLATE_THICKNESS = 0.138;
+const PLATE_LENGTH = 0.2784;
+const PLATE_THICKNESS = 0.093;
 
 /**
  * A 5×7 pixel digit font made to stay apart when tiny: the 3 has a flat top and is open on the

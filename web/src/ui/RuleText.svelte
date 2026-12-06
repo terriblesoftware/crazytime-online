@@ -62,8 +62,9 @@
     aspect-ratio: 1;
     margin: 0.35em auto 0;
     border-radius: 50%;
-    background-size: 150%;
-    background-position: center 52%;
+    /* the painting, without the card's white border (it is 91% of the card) */
+    background-size: 165%;
+    background-position: 50% 51.4%;
     border: 0.18em solid #fff;
     box-shadow:
       0 0 0 2px #1d1826,

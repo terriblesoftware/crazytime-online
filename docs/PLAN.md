@@ -292,7 +292,11 @@ counting past the wrap (13:00, 00:30); no random wrong times; slower reports, ne
 mistake · D80 (user idea, 2026-12-05) the rules column is a machine wall with a card reader + CRT,
 dispenser and shredder (replaces the hover peek and the ADD RULE tile) · D82 (user decision,
 2026-12-05) like laying, hitting is limited to once per second per player (HittingTooFast, no
-penalty), so a double hit cannot happen by accident; switching hand type counts as a hit · D81 performance switches
+penalty), so a double hit cannot happen by accident; switching hand type counts as a hit · D83 (user request,
+2026-12-06) card art is cut as whole cards: 300 dpi renders, each card straightened on its own
+outline (lines fitted through the shadow edge; residual tilt < 0.005°), all at one common size
+(924.5 px at 300 dpi), white border included, rounded corners (6.71% radius) transparent; plates and
+the rule panel re-measured in that frame (tools/card_geometry.py, tools/crop_cards.py) · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion) · D74 hand sprites from inspiration/hand.png + upside_down_hand.png; palm side paler.
 
 ## Appendix B — Sources

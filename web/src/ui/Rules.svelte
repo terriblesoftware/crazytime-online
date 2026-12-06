@@ -452,11 +452,10 @@
     display: grid;
     place-items: center;
     padding: 6px;
-    background:
-      var(--art-criteria-front) center / cover no-repeat,
-      var(--crit);
+    /* the whole printed card (rounded corners included) in a thin rigid plastic rim */
+    background: var(--art-criteria-front) center / cover no-repeat border-box;
     border: 2px solid #1b1126;
-    border-radius: 5px;
+    border-radius: 6.71%;
     box-shadow:
       inset 1px 1px 0 rgb(255 255 255 / 55%),
       inset -1px -1px 0 rgb(0 0 0 / 40%),
@@ -473,7 +472,7 @@
     content: "";
     position: absolute;
     inset: 0;
-    border-radius: 3px;
+    border-radius: inherit;
     background: linear-gradient(135deg, rgb(255 255 255 / 16%) 0 22%, transparent 22% 100%);
     pointer-events: none;
   }
@@ -483,11 +482,11 @@
   /* the white text panel; matches the blank panel in the art (tools/crop_cards.py RULE_PANEL) */
   .text {
     position: absolute;
-    left: 12%;
-    width: 76%;
-    top: 48%;
+    left: 15.3%;
+    width: 69.2%;
+    top: 48.1%;
     transform: translateY(-50%);
-    min-height: 40%;
+    min-height: 36.5%;
     display: grid;
     place-items: center;
     background: #fff;
@@ -587,9 +586,9 @@
     top: 0;
     width: 66%;
     aspect-ratio: 1;
-    background: var(--art-criteria-back) center / cover no-repeat;
+    background: var(--art-criteria-back) center / cover no-repeat border-box;
     border: 2px solid #1b1126;
-    border-radius: 4px;
+    border-radius: 6.71%;
     box-shadow: inset 1px 1px 0 rgb(255 255 255 / 40%);
     transform: translate(-50%, -102%);
   }

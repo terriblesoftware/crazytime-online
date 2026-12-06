@@ -11,7 +11,7 @@ export const CRT_W = 384;
 export const CRT_H = 288;
 
 /** the blank white text panel on the rule card art, as fractions of the card (tools/crop_cards.py) */
-const PANEL = { left: 0.12, top: 0.28, right: 0.88, bottom: 0.68 } as const;
+const PANEL = { left: 0.153, top: 0.2988, right: 0.8453, bottom: 0.6635 } as const;
 const INK: readonly [number, number, number] = [29, 24, 38];
 
 /** the effect card, centred on a dark screen, with crisp text in its white panel */

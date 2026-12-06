@@ -7,7 +7,7 @@ import { formatCount } from "$protocol/counts";
 import type { Cue } from "$director/cues";
 import { playerName, revealedOf, type LobbyModel } from "$model/model";
 import { drawCardBack, drawCardFace } from "$theme/art/cards";
-import { drawScannedExtra, drawScannedFace, preloadCardArt } from "$theme/art/scans";
+import { CARD_CORNER, drawScannedExtra, drawScannedFace, preloadCardArt } from "$theme/art/scans";
 import {
   DEFAULT_SKIN,
   HAND_H,
@@ -487,10 +487,14 @@ export class TableScene {
     const face = top !== null;
     if (layers > 1) {
       const edges = new Graphics();
+      // the cards under the top one, each peeking out a little: rounded like the real cards
+      const corner = c * CARD_CORNER;
       for (let depth = layers - 1; depth >= 1; depth--) {
         const y = depth * EDGE_STEP;
-        edges.rect(-c / 2, -c / 2 + y, c, c).fill(face ? 0xd8d3c8 : 0xb8953e);
-        edges.rect(-c / 2, c / 2 + y - 0.12, c, 0.12).fill(face ? 0x8f887a : 0x4e3a10);
+        edges
+          .roundRect(-c / 2, -c / 2 + y, c, c, corner)
+          .fill(face ? 0xd8d3c8 : 0xb8953e)
+          .stroke({ width: 0.12, color: face ? 0x8f887a : 0x4e3a10, alignment: 1 });
       }
       pile.addChild(edges);
     }

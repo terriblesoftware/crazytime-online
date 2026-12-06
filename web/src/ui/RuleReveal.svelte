@@ -155,18 +155,15 @@
   }
   .bk,
   .fc {
-    border-radius: 6%;
+    /* the card's own corner (theme/art/scans.ts CARD_CORNER) */
+    border-radius: 6.71%;
     box-shadow: 0 6px 0 rgb(0 0 0 / 40%);
   }
   .bk.crit {
-    background:
-      var(--art-criteria-back) center / cover no-repeat,
-      var(--crit);
+    background: var(--art-criteria-back) center / cover no-repeat;
   }
   .bk.eff {
-    background:
-      var(--art-effect-back) center / cover no-repeat,
-      var(--eff);
+    background: var(--art-effect-back) center / cover no-repeat;
   }
   .fc {
     transform: rotateY(180deg);
@@ -175,23 +172,19 @@
     padding: 20px;
   }
   .fc.crit {
-    background:
-      var(--art-criteria-front) center / cover no-repeat,
-      var(--crit);
+    background: var(--art-criteria-front) center / cover no-repeat;
   }
   .fc.eff {
-    background:
-      var(--art-effect-front) center / cover no-repeat,
-      var(--eff);
+    background: var(--art-effect-front) center / cover no-repeat;
   }
   /* the white text panel; matches the blank panel in the art (tools/crop_cards.py RULE_PANEL) */
   .text {
     position: absolute;
-    left: 12%;
-    width: 76%;
-    top: 48%;
+    left: 15.3%;
+    width: 69.2%;
+    top: 48.1%;
     transform: translateY(-50%);
-    min-height: 40%;
+    min-height: 36.5%;
     display: grid;
     place-items: center;
     background: #fff;

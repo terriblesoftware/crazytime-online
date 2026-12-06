@@ -19,7 +19,7 @@ await page.evaluate(async () => {
     TimeMachine: ["One", "Three", "Four", "Five", "Six", "Seven", "Eight", "NineThirty"],
   };
   const sheet = document.createElement("div");
-  sheet.style.cssText = "position:fixed;inset:0;z-index:999;background:#fff;display:grid;grid-template-columns:repeat(8,150px);gap:6px;padding:6px";
+  sheet.style.cssText = "position:fixed;inset:0;z-index:999;background:#2a2040;display:grid;grid-template-columns:repeat(8,150px);gap:6px;padding:6px";
   for (const [clock, times] of Object.entries(deck))
     for (const time of times) {
       const c = art.drawScannedFace({ clock, time });

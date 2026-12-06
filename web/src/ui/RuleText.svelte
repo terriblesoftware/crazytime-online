@@ -21,11 +21,12 @@
 {/if}
 
 <style>
+  /* a touch heavier and darker than the print, so it stays clear at table size and from afar */
   .words {
     display: block;
     font-family: var(--font-card);
-    font-weight: 400;
-    color: #2a2a2e;
+    font-weight: 600;
+    color: #18181b;
   }
   .words strong {
     color: #c4261c;

@@ -136,12 +136,16 @@ def portal_cutout(face):
     s = 2
     mask = Image.new("L", (n * s, n * s), 0)
     d = ImageDraw.Draw(mask)
-    # fractions of the card, read off the scan: the sphere, and the stand under it
-    cx, cy, r = 0.42 * n, 0.44 * n, 0.195 * n
+    # fractions of the card, read off the scan on a fine grid: the round frame around the glass,
+    # the tab with the red light on top, and the stepped plinth under it (clear of the red
+    # lightning at its right)
+    cx, cy, r = 0.458 * n, 0.47 * n, 0.255 * n
     d.ellipse(((cx - r) * s, (cy - r) * s, (cx + r) * s, (cy + r) * s), fill=255)
-    d.rounded_rectangle((0.30 * n * s, 0.625 * n * s, 0.565 * n * s, 0.705 * n * s), radius=0.01 * n * s, fill=255)
-    mask = mask.resize((n, n), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1.2))
-    box = (int(cx - r - 30), int(cy - r - 10), int(cx + r + 30), int(0.705 * n + 40))
+    d.rounded_rectangle((0.415 * n * s, 0.19 * n * s, 0.51 * n * s, 0.26 * n * s), radius=0.03 * n * s, fill=255)
+    d.rectangle((0.35 * n * s, 0.69 * n * s, 0.588 * n * s, 0.725 * n * s), fill=255)
+    d.rounded_rectangle((0.33 * n * s, 0.72 * n * s, 0.59 * n * s, 0.755 * n * s), radius=0.004 * n * s, fill=255)
+    mask = mask.resize((n, n), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1.0))
+    box = (int(cx - r - 30), int(0.19 * n - 10), int(cx + r + 30), int(0.755 * n + 40))
     cut = face.convert("RGBA")
     cut.putalpha(mask)
     cut = cut.crop(box)

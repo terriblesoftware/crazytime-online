@@ -110,6 +110,10 @@ for (let i = 0; i < 3; i++) {
   await page.waitForTimeout(700);
 }
 const three = await ruleCount();
+// wait for the dismissed reveals' cards to fly in and land in the rack (slow on a software GPU)
+await page
+  .waitForFunction((n) => document.querySelectorAll(".rack [data-rule]").length === n, three, { timeout: 15000 })
+  .catch(() => fail("the new rules never landed in the rack"));
 for (let i = 0; i < 3; i++) {
   await dragTo(page.locator(".rack [data-rule]").last(), page.locator(".shredder"));
   await page.waitForTimeout(250);

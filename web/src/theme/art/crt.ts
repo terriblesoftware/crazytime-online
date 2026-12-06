@@ -87,15 +87,22 @@ export function paintRuleCard(
   const contentHeight = (n: number, px: number) => n * px * 1.18 + (banner ? px * 1.5 : 0);
   let fontSize = 24;
   let lines: Token[][] = [];
+  const bannerSize = (px: number) => Math.round(px * 0.92);
+  const bannerWidth = (px: number) => {
+    if (!banner) return 0;
+    ctx.font = `700 ${String(bannerSize(px))}px ${BANNER_FONT}`;
+    return ctx.measureText(banner).width + px * 0.9;
+  };
+  // the largest size at which the words fit the panel's height and the banner its width
   for (; fontSize > 9; fontSize--) {
     lines = layout(ctx, words, width - 6, fontSize);
-    if (contentHeight(lines.length, fontSize) <= height - 4) break;
+    if (contentHeight(lines.length, fontSize) <= height - 4 && bannerWidth(fontSize) <= width - 6) break;
   }
   let y = top + (height - contentHeight(lines.length, fontSize)) / 2;
   ctx.textBaseline = "top";
   if (banner) {
-    ctx.font = `700 ${String(Math.round(fontSize * 1.02))}px ${BANNER_FONT}`;
-    const bw = ctx.measureText(banner).width + fontSize * 0.9;
+    const bw = bannerWidth(fontSize);
+    ctx.font = `700 ${String(bannerSize(fontSize))}px ${BANNER_FONT}`;
     ctx.fillStyle = "#b71c1c";
     ctx.fillRect(left + width / 2 - bw / 2, y, bw, fontSize * 1.22);
     ctx.fillStyle = "#ffffff";

@@ -2,6 +2,7 @@
 
 usage (after crop_cards.py, same 300 dpi renders):
   python3 -I tools/rule_cards.py <dir with the rendered pngs> web/public/art/cards web/src/theme/art/ruleArt.ts
+  (cd web && pnpm format)   # the generated TypeScript follows the repo's formatting
 
 Text-only rules share a base: a printed card whose panel is emptied (text, banner and digit tiles
 painted out) for the client to lay the English out in: one base for criteria, one for times (the

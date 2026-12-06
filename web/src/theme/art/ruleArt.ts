@@ -4,78 +4,17 @@
  * [left, top, right, bottom] fractions of the card: shared bases (rule-criteria, rule-time,
  * rule-effect, rule-advanced) and one printed card per clock type (rule-<ClockType>).
  */
-export const RULE_ART: Readonly<Record<string, readonly [number, number, number, number]>> = 
-{
-  "rule-criteria": [
-    0.1827,
-    0.3232,
-    0.8162,
-    0.6692
-  ],
-  "rule-time": [
-    0.1816,
-    0.3384,
-    0.8162,
-    0.6584
-  ],
-  "rule-effect": [
-    0.1816,
-    0.3816,
-    0.8162,
-    0.6108
-  ],
-  "rule-advanced": [
-    0.1816,
-    0.307,
-    0.8151,
-    0.7049
-  ],
-  "rule-Atomic": [
-    0.1795,
-    0.3524,
-    0.8205,
-    0.4649
-  ],
-  "rule-Watch": [
-    0.1795,
-    0.3524,
-    0.8216,
-    0.4649
-  ],
-  "rule-Purple": [
-    0.1762,
-    0.3535,
-    0.8205,
-    0.4659
-  ],
-  "rule-Hourglass": [
-    0.1784,
-    0.3524,
-    0.8205,
-    0.4649
-  ],
-  "rule-Yellow": [
-    0.1795,
-    0.3524,
-    0.8216,
-    0.4649
-  ],
-  "rule-Sun": [
-    0.1784,
-    0.3535,
-    0.8205,
-    0.4659
-  ],
-  "rule-Chinese": [
-    0.1795,
-    0.3546,
-    0.8216,
-    0.4919
-  ],
-  "rule-TimeMachine": [
-    0.1784,
-    0.3524,
-    0.8205,
-    0.4649
-  ]
+export const RULE_ART: Readonly<Record<string, readonly [number, number, number, number]>> = {
+  "rule-criteria": [0.1827, 0.3232, 0.8162, 0.6692],
+  "rule-time": [0.1816, 0.3384, 0.8162, 0.6584],
+  "rule-effect": [0.1816, 0.3816, 0.8162, 0.6108],
+  "rule-advanced": [0.1816, 0.307, 0.8151, 0.7049],
+  "rule-Atomic": [0.1795, 0.3524, 0.8205, 0.4649],
+  "rule-Watch": [0.1795, 0.3524, 0.8216, 0.4649],
+  "rule-Purple": [0.1762, 0.3535, 0.8205, 0.4659],
+  "rule-Hourglass": [0.1784, 0.3524, 0.8205, 0.4649],
+  "rule-Yellow": [0.1795, 0.3524, 0.8216, 0.4649],
+  "rule-Sun": [0.1784, 0.3535, 0.8205, 0.4659],
+  "rule-Chinese": [0.1795, 0.3546, 0.8216, 0.4919],
+  "rule-TimeMachine": [0.1784, 0.3524, 0.8205, 0.4649],
 };

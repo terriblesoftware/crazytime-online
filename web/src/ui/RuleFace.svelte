@@ -25,7 +25,9 @@
     const fit = () => {
       let scale = 1;
       content.style.setProperty("--fit", "1");
-      while (content.scrollHeight > b.clientHeight + 1 && scale > 0.55) {
+      // too tall, or too wide (the one-line "advanced" banner)
+      const over = () => content.scrollHeight > b.clientHeight + 1 || content.scrollWidth > b.clientWidth + 1;
+      while (over() && scale > 0.55) {
         scale -= 0.05;
         content.style.setProperty("--fit", String(scale));
       }
@@ -70,6 +72,7 @@
   .inner {
     display: block;
     width: 100%;
+    max-width: 100%;
     /* as printed: the line height is about 5.4% of the card */
     font-size: calc(5.6cqw * var(--fit, 1));
     line-height: 1.16;

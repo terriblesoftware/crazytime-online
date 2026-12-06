@@ -305,7 +305,9 @@ card; the client sets Source Sans 3 text in the panel (key phrase bold red, "For
 banner in Source Serif 4, times on flip tiles), shrinking only if it would not fit;
 the wording is a client catalogue keyed by the server's English text (i18n ruleCards; a test checks
 every server rule is covered); breaks the pixel style on purpose. Stop card: the black-bordered print;
-table slots are card-shaped · D81 performance switches
+table slots are card-shaped · D85 (user request, 2026-12-06) hovering a revealed card on the table
+lifts it up to read (it spins upright and grows to the reveal's size, toward the middle) until the
+pointer leaves; display only · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion) · D74 hand sprites from inspiration/hand.png + upside_down_hand.png; palm side paler.
 
 ## Appendix B — Sources

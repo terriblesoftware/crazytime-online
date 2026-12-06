@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Sprite, Text, Texture } from "pixi.js";
+import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture } from "pixi.js";
 import type { Card } from "$protocol/generated/Card";
 import type { HitType } from "$protocol/generated/HitType";
 import type { PlayerId } from "$protocol/generated/PlayerId";
@@ -147,6 +147,8 @@ export class TableScene {
   #lobby: LobbyModel | null = null;
   /** seats whose revealed top card is in flight (hidden on the pile until it lands) */
   #inFlight = new Map<PlayerId, () => void>();
+  /** a revealed card lifted up to read while hovered (whose, the sprite, and how to put it back) */
+  #peek: { player: PlayerId; card: Card; sprite: Sprite; done: boolean } | null = null;
   /** cards gathered in the middle after a round, waiting to be handed out */
   #gathered: Sprite[] = [];
   /** each player's hand(s) on the stop card this round, and where their fingertips landed */
@@ -213,6 +215,14 @@ export class TableScene {
         started: () => app.ticker.started,
         /** preview the portal at a fixed urgency (null = follow the game again) */
         urgency: (u: number | null) => (this.#urgencyPreview = u),
+        /** where a seat's revealed pile is on screen (client px), and whether a card is lifted */
+        revealedAt: (player: PlayerId) => {
+          const p = this.#revealedPoint(this.#seatIndex(player));
+          const rect = this.#app.canvas.getBoundingClientRect();
+          const k = this.#size / 100;
+          return { x: rect.left + p.x * k, y: rect.top + p.y * k };
+        },
+        lifted: () => this.#peek?.player ?? null,
       };
     }
   }
@@ -234,6 +244,11 @@ export class TableScene {
     });
     host.appendChild(app.canvas);
     const scene = new TableScene(app, hooks);
+    // leaving the table entirely puts a lifted card back (Pixi only sees leaving a sprite)
+    app.canvas.addEventListener("pointerleave", () => {
+      const peek = scene.#peek;
+      if (peek) scene.#putBack(peek.player);
+    });
     const observer = new ResizeObserver(() => {
       scene.#layout();
     });
@@ -518,9 +533,97 @@ export class TableScene {
         const point = this.#revealedPoint(index);
         revealed.position.set(point.x, point.y);
         revealed.rotation = rotation;
+        // hovering the top card lifts it up to read, like when it was revealed
+        const top = shown[shown.length - 1];
+        if (top) {
+          const c = g.card;
+          revealed.eventMode = "static";
+          revealed.hitArea = new Rectangle(-c / 2, -c / 2, c, c);
+          revealed.on("pointerover", () => {
+            this.#lift(seat.id, top, index);
+          });
+          revealed.on("pointerout", () => {
+            this.#putBack(seat.id);
+          });
+          // the lifted card is still this one: keep it up
+          if (this.#peek?.player === seat.id && this.#peek.card !== top) this.#putBack(seat.id, true);
+        }
         this.#piles.addChild(revealed);
       }
     });
+  }
+
+  /** where a lifted card is read: toward the middle from its pile, kept on the table */
+  #readPoint(index: number): Point {
+    const to = this.#revealedPoint(index);
+    const half = 12;
+    const clamp = (v: number) => Math.min(100 - half - 2, Math.max(half + 2, v));
+    return { x: clamp(to.x + (50 - to.x) * 0.25), y: clamp(to.y + (50 - to.y) * 0.25) };
+  }
+
+  /** lift a revealed card off its pile: it turns upright and grows to the reveal's reading size */
+  #lift(player: PlayerId, card: Card, index: number): void {
+    if (this.#peek?.player === player && !this.#peek.done) return;
+    this.#putBack(this.#peek?.player ?? player, true);
+    const g = this.#geometry;
+    const from = this.#revealedPoint(index);
+    const to = this.#readPoint(index);
+    const rotation = seatRotation(index, g.seats);
+    const sprite = new Sprite(this.#cardTexture(card));
+    sprite.anchor.set(0.5);
+    const base = g.card;
+    const zoom = 24 / g.card;
+    const scaleFor = (size: number) => size / sprite.texture.width;
+    sprite.scale.set(scaleFor(base));
+    sprite.position.set(from.x, from.y);
+    sprite.rotation = rotation;
+    this.#fx.addChild(sprite);
+    const peek = { player, card, sprite, done: false };
+    this.#peek = peek;
+    // the shortest way upright, so it spins up rather than around
+    const turn = Math.atan2(Math.sin(rotation), Math.cos(rotation));
+    void this.#tweens.run({ ms: 220, ease: ease.linear, owner: sprite }, (t) => {
+      if (peek.done) return;
+      const k = ease.outCubic(t);
+      sprite.x = from.x + (to.x - from.x) * k;
+      sprite.y = from.y + (to.y - from.y) * k;
+      sprite.rotation = turn * (1 - k);
+      sprite.scale.set(scaleFor(base * (1 + (zoom - 1) * k)));
+    });
+  }
+
+  /** put a lifted card back onto its pile (at once, if the pile is being redrawn) */
+  #putBack(player: PlayerId, now = false): void {
+    const peek = this.#peek;
+    if (!peek || peek.player !== player || peek.done) return;
+    peek.done = true;
+    this.#peek = null;
+    const sprite = peek.sprite;
+    const index = this.#seatIndex(player);
+    if (now || index < 0 || sprite.destroyed) {
+      if (!sprite.destroyed) sprite.destroy();
+      return;
+    }
+    const g = this.#geometry;
+    const home = this.#revealedPoint(index);
+    const rotation = seatRotation(index, g.seats);
+    const turn = Math.atan2(Math.sin(rotation), Math.cos(rotation));
+    const fromX = sprite.x;
+    const fromY = sprite.y;
+    const fromRotation = sprite.rotation;
+    const fromScale = sprite.scale.x;
+    const homeScale = g.card / sprite.texture.width;
+    void this.#tweens
+      .run({ ms: 180, ease: ease.linear, owner: sprite }, (t) => {
+        const k = ease.inOutCubic(t);
+        sprite.x = fromX + (home.x - fromX) * k;
+        sprite.y = fromY + (home.y - fromY) * k;
+        sprite.rotation = fromRotation + (turn - fromRotation) * k;
+        sprite.scale.set(fromScale + (homeScale - fromScale) * k);
+      })
+      .then(() => {
+        if (!sprite.destroyed) sprite.destroy();
+      });
   }
 
   /** a pile seen from above: the edges of the cards underneath peek out toward the owner */

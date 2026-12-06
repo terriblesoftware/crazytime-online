@@ -6,12 +6,26 @@
     flake-utils.url = "github:numtide/flake-utils";
   };
 
-  outputs = { nixpkgs, flake-utils, ... }:
-    flake-utils.lib.eachDefaultSystem (system:
+  outputs =
+    {
+      self,
+      nixpkgs,
+      flake-utils,
+      ...
+    }:
+    flake-utils.lib.eachDefaultSystem (
+      system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
       in
       {
+        # the game server, and the web client as static files (hosted separately)
+        packages = {
+          server = pkgs.callPackage ./nix/server.nix { };
+          web = pkgs.callPackage ./nix/web.nix { };
+          default = self.packages.${system}.server;
+        };
+
         devShells.default = pkgs.mkShell {
           packages = with pkgs; [
             # server
@@ -34,5 +48,14 @@
           PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
         };
-      });
+      }
+    )
+    // {
+      # services.chaoz-time: the server as a systemd service (see nix/module.nix)
+      nixosModules.default = import ./nix/module.nix self;
+      overlays.default = final: _prev: {
+        chaoz-time-server = final.callPackage ./nix/server.nix { };
+        chaoz-time-web = final.callPackage ./nix/web.nix { };
+      };
+    };
 }

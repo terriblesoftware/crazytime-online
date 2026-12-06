@@ -59,7 +59,12 @@ async fn main() -> color_eyre::Result<()> {
         .and_then(|s| s.parse().ok())
         .unwrap_or(1212);
 
-    let addr = SocketAddr::from(([0, 0, 0, 0], port));
+    // the address to listen on: all interfaces by default, or e.g. 127.0.0.1 behind a reverse proxy
+    let ip: std::net::IpAddr = std::env::var("CRAZYTIME_ADDRESS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(std::net::IpAddr::from([0, 0, 0, 0]));
+    let addr = SocketAddr::new(ip, port);
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(%addr, "listening");
     axum::serve(listener, app)

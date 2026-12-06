@@ -1,0 +1,126 @@
+# NixOS module: the Chaoz Time game server as a hardened systemd service.
+#
+#   inputs.chaoz-time.url = "…";
+#   imports = [ inputs.chaoz-time.nixosModules.default ];
+#   services.chaoz-time = {
+#     enable = true;
+#     # behind a reverse proxy (WebSockets on "/"): keep the default 127.0.0.1
+#     # address = "0.0.0.0"; openFirewall = true;   # or serve it directly
+#   };
+self:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+
+let
+  cfg = config.services.chaoz-time;
+  inherit (lib)
+    mkEnableOption
+    mkIf
+    mkOption
+    types
+    ;
+in
+{
+  options.services.chaoz-time = {
+    enable = mkEnableOption "the Chaoz Time game server";
+
+    package = mkOption {
+      type = types.package;
+      default = self.packages.${pkgs.stdenv.hostPlatform.system}.server;
+      defaultText = lib.literalExpression "chaoz-time.packages.\${system}.server";
+      description = "The server package to run.";
+    };
+
+    address = mkOption {
+      type = types.str;
+      default = "127.0.0.1";
+      example = "0.0.0.0";
+      description = ''
+        Address to listen on. The default suits a reverse proxy on the same machine (forward
+        WebSocket upgrades on "/"); use 0.0.0.0 (or ::) to serve it directly.
+      '';
+    };
+
+    port = mkOption {
+      type = types.port;
+      default = 1212;
+      description = "Port to listen on (HTTP and WebSockets).";
+    };
+
+    openFirewall = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Open the port in the firewall (when serving directly).";
+    };
+
+    bots = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Let hosts add computer players to their lobbies (CRAZYTIME_DEV_BOTS).";
+    };
+
+    logLevel = mkOption {
+      type = types.str;
+      default = "info";
+      example = "debug";
+      description = "Log filter (RUST_LOG).";
+    };
+  };
+
+  config = mkIf cfg.enable {
+    systemd.services.chaoz-time = {
+      description = "Chaoz Time game server";
+      wantedBy = [ "multi-user.target" ];
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
+
+      environment = {
+        CRAZYTIME_ADDRESS = cfg.address;
+        CRAZYTIME_PORT = toString cfg.port;
+        RUST_LOG = cfg.logLevel;
+      }
+      // lib.optionalAttrs cfg.bots { CRAZYTIME_DEV_BOTS = "1"; };
+
+      serviceConfig = {
+        ExecStart = lib.getExe cfg.package;
+        Restart = "on-failure";
+        RestartSec = 2;
+        DynamicUser = true;
+        # all state lives in memory: nothing to write anywhere
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        PrivateTmp = true;
+        PrivateDevices = true;
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectKernelLogs = true;
+        ProtectControlGroups = true;
+        ProtectClock = true;
+        ProtectHostname = true;
+        ProtectProc = "invisible";
+        ProcSubset = "pid";
+        NoNewPrivileges = true;
+        LockPersonality = true;
+        MemoryDenyWriteExecute = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        RestrictNamespaces = true;
+        RestrictAddressFamilies = [
+          "AF_INET"
+          "AF_INET6"
+        ];
+        SystemCallArchitectures = "native";
+        SystemCallFilter = [ "@system-service" ];
+        CapabilityBoundingSet = lib.optionals (cfg.port < 1024) [ "CAP_NET_BIND_SERVICE" ];
+        AmbientCapabilities = lib.optionals (cfg.port < 1024) [ "CAP_NET_BIND_SERVICE" ];
+        UMask = "0077";
+      };
+    };
+
+    networking.firewall.allowedTCPPorts = mkIf cfg.openFirewall [ cfg.port ];
+  };
+}

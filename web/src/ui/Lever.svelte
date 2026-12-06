@@ -68,8 +68,8 @@
         stroke-opacity="0.6"
       />
       <rect x="6" y="6" width="60" height="80" rx="6" fill="#1a1626" />
-      <!-- the rocker; flipped end for end when off -->
-      <g class="tilt">
+      <!-- the rocker; flipped end for end when off (the I end raised instead), in this drawing's own coordinates -->
+      <g transform={on ? undefined : "translate(0 92) scale(1 -1)"}>
         <rect x="9" y="9" width="54" height="74" rx="4" fill="url(#{id}-face)" />
         <rect x="10" y="9.6" width="52" height="1.2" rx="0.6" fill="#b8b0d2" opacity="0.7" />
         <!-- the lip of the raised end -->
@@ -116,15 +116,6 @@
     width: 66px;
     height: 52px;
     filter: drop-shadow(0 2px 1px rgb(0 0 0 / 55%));
-  }
-  /* off: the I end is the raised one, so the rocker's shading flips end for end */
-  .tilt {
-    transform-origin: 36px 46px;
-    transform: scaleY(-1);
-    transition: transform 70ms steps(1);
-  }
-  .on .tilt {
-    transform: none;
   }
   .name {
     font: 8px var(--font-pix);

@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
-   * A rocker power switch in a recessed bezel, I at the top and O at the bottom: the pressed half
-   * sits low and in shadow, the other stands proud with a lit edge, so the rocker itself shows
-   * whether it is on. A switch for assistive tech; `locked` greys it out.
+   * A rocker power switch lying sideways in a bezel, O on the left and I on the right, shaded
+   * smoothly (not pixel art) so its curve reads from a distance: the pressed half sinks into shadow
+   * towards the pivot, the raised half catches the light along its ridge and shows its side face.
+   * A switch for assistive tech; `locked` greys it out.
    */
   let {
     on,
@@ -11,6 +12,9 @@
     locked = false,
     toggle,
   }: { on: boolean; label: string; hint: string; locked?: boolean; toggle: () => void } = $props();
+
+  // gradient ids must be unique per instance
+  const id = `rk${Math.random().toString(36).slice(2, 8)}`;
 </script>
 
 <button
@@ -25,31 +29,54 @@
     if (!locked) toggle();
   }}
 >
-  <svg viewBox="0 0 26 36" shape-rendering="crispEdges" aria-hidden="true">
-    <!-- the bezel and the recess it sits in -->
-    <rect x="0" y="0" width="26" height="36" fill="#07050c" />
-    <rect x="1" y="1" width="24" height="34" fill="#3a3150" />
-    <rect x="1" y="1" width="24" height="1" fill="#6f6592" />
-    <rect x="3" y="3" width="20" height="30" fill="#05040a" />
-    <!-- the rocker, tilted so the top half (I) is pressed; flipped below for off -->
+  <svg viewBox="0 0 60 34" aria-hidden="true">
+    <defs>
+      <linearGradient id="{id}-bezel" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#6f6592" />
+        <stop offset="0.5" stop-color="#3a3150" />
+        <stop offset="1" stop-color="#1a1626" />
+      </linearGradient>
+      <!-- the raised half, seen from the front: side face, bright ridge, then the slope down -->
+      <linearGradient id="{id}-up" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#2a2438" />
+        <stop offset="0.12" stop-color="#3d3654" />
+        <stop offset="0.22" stop-color="#d8d2ec" />
+        <stop offset="0.36" stop-color="#9d96b8" />
+        <stop offset="1" stop-color="#5e5878" />
+      </linearGradient>
+      <!-- the pressed half: in shadow, darkest at the pivot -->
+      <linearGradient id="{id}-down" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#16131f" />
+        <stop offset="0.6" stop-color="#2c2740" />
+        <stop offset="1" stop-color="#3a3452" />
+      </linearGradient>
+      <!-- the cylinder's top-to-bottom sheen, over both halves -->
+      <linearGradient id="{id}-sheen" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffffff" stop-opacity="0.28" />
+        <stop offset="0.35" stop-color="#ffffff" stop-opacity="0.04" />
+        <stop offset="1" stop-color="#000000" stop-opacity="0.35" />
+      </linearGradient>
+    </defs>
+    <!-- the bezel and its dark well -->
+    <rect x="0.5" y="0.5" width="59" height="33" rx="3" fill="url(#{id}-bezel)" stroke="#07050c" />
+    <rect x="4" y="4" width="52" height="26" rx="1.5" fill="#05040a" />
+    <!-- the rocker: drawn for off (O pressed on the left); mirrored for on -->
     <g class="tilt">
-      <!-- pressed half: low, in shadow -->
-      <rect x="4" y="4" width="18" height="13" fill="#2a2433" />
-      <rect x="4" y="4" width="18" height="2" fill="#16121d" />
-      <!-- raised half: lit top edge, face, thick front edge -->
-      <rect x="4" y="17" width="18" height="1" fill="#c9c3d4" />
-      <rect x="4" y="18" width="18" height="10" fill="#6a6386" />
-      <rect x="4" y="18" width="1" height="10" fill="#8c86a0" />
-      <rect x="21" y="18" width="1" height="10" fill="#4a4460" />
-      <rect x="4" y="28" width="18" height="4" fill="#3a3450" />
-      <rect x="4" y="31" width="18" height="1" fill="#1d1928" />
+      <rect x="5" y="5" width="25" height="24" fill="url(#{id}-down)" />
+      <rect
+        x="30"
+        y="5"
+        width="25"
+        height="24"
+        fill="url(#{id}-up)"
+        transform="translate(85 0) scale(-1 1)"
+      />
+      <rect x="29.5" y="5" width="1" height="24" fill="#07050c" opacity="0.8" />
     </g>
-    <!-- the marks: I on top, O below, always in their places -->
-    <rect x="12" y="7" width="2" height="7" fill="#e8e2f6" class="i" />
-    <rect x="11" y="20" width="4" height="1" fill="#e8e2f6" class="o" />
-    <rect x="11" y="25" width="4" height="1" fill="#e8e2f6" class="o" />
-    <rect x="10" y="21" width="1" height="4" fill="#e8e2f6" class="o" />
-    <rect x="15" y="21" width="1" height="4" fill="#e8e2f6" class="o" />
+    <rect x="5" y="5" width="50" height="24" fill="url(#{id}-sheen)" />
+    <!-- the marks stay in place: O left, I right -->
+    <circle cx="17.5" cy="17" r="4.2" fill="none" stroke="#f2eefa" stroke-width="1.8" class="o" />
+    <rect x="41.6" y="12" width="1.8" height="10" rx="0.5" fill="#f2eefa" class="i" />
   </svg>
   <span class="name">{label}</span>
 </button>
@@ -70,21 +97,22 @@
     cursor: not-allowed;
   }
   svg {
-    width: 34px;
-    height: 47px;
+    width: 66px;
+    height: 37px;
+    filter: drop-shadow(0 2px 0 rgb(0 0 0 / 60%));
   }
-  /* off: the bottom half (O) is pressed instead */
+  /* on: the I half (right) is pressed, so the shading is mirrored */
   .tilt {
-    transform-origin: 13px 18px;
-    transform: scaleY(-1);
+    transform-origin: 30px 17px;
+    transition: transform 70ms steps(1);
   }
   .on .tilt {
-    transform: none;
+    transform: scaleX(-1);
   }
-  /* the mark on the pressed half sinks into the shadow a little */
+  /* the mark on the pressed half sinks into the shadow */
   .on .i,
   .rocker:not(.on) .o {
-    opacity: 0.7;
+    opacity: 0.55;
   }
   .name {
     font: 8px var(--font-pix);

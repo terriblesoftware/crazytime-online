@@ -374,7 +374,7 @@ impl RuleManager {
                     "When the revealed card has the same time as the previously revealed card",
                 ),
                 handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(last_cards) = game_ctx.get_n_previous_cards(2)
+                    if let Some(last_cards) = game_ctx.get_cards_of_last_n_turns(2)
                         && last_cards[0].time == last_cards[1].time
                     {
                         true
@@ -402,7 +402,7 @@ impl RuleManager {
                     "When the revealed card has the same clock as the previously revealed card",
                 ),
                 handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(last_cards) = game_ctx.get_n_previous_cards(2)
+                    if let Some(last_cards) = game_ctx.get_cards_of_last_n_turns(2)
                         && last_cards[0].clock == last_cards[1].clock
                     {
                         true

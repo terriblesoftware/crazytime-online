@@ -1002,19 +1002,23 @@ impl<'a> GameContext<'a> {
             })
     }
 
-    pub fn get_n_previous_cards(&self, n: usize) -> Option<Vec<Card>> {
-        let cards: Vec<Card> = self
-            .previous_moves
+    /// the cards laid in each of the last `n` turns, latest first; None unless every one of
+    /// those turns laid a card. A turn without a card (e.g. "next player should not reveal a card")
+    /// breaks the chain, so rules comparing the last cards cannot keep re-triggering on the same
+    /// two old cards while nobody reveals anything.
+    pub fn get_cards_of_last_n_turns(&self, n: usize) -> Option<Vec<Card>> {
+        if self.previous_moves.len() < n {
+            return None;
+        }
+        self.previous_moves
             .iter()
             .rev()
-            .filter_map(|(_player, prev_move)| match prev_move {
-                PlayerMove::CountAndLayCard { card, .. } => Some(*card),
-                PlayerMove::LayCard(card) => Some(*card),
-                _ => None,
-            })
             .take(n)
-            .collect();
-        if cards.len() < n { None } else { Some(cards) }
+            .map(|(_player, prev_move)| match prev_move {
+                PlayerMove::CountAndLayCard { card, .. } | PlayerMove::LayCard(card) => Some(*card),
+                PlayerMove::Count(_) => None,
+            })
+            .collect()
     }
 }
 
@@ -1035,6 +1039,44 @@ pub struct GameInfo {
 #[derive(Debug)]
 pub enum GameMessage {
     ActionPerformed(InputPlayerAction),
+}
+
+#[cfg(test)]
+mod last_turns_tests {
+    use super::*;
+
+    #[test]
+    fn a_turn_without_a_card_breaks_the_last_cards() {
+        let players = vec![PlayerId::from(0), PlayerId::from(1)];
+        let stacks = HashMap::new();
+        let card = Card {
+            clock: ClockType::Yellow,
+            time: Time::Two,
+        };
+        let ctx = |moves: &Vec<(PlayerId, PlayerMove)>| {
+            GameContext {
+                players: &players,
+                n_cards_in_pool: 0,
+                previous_match_winner: None,
+                previous_moves: moves,
+                revealed_card_stacks: &stacks,
+            }
+            .get_cards_of_last_n_turns(2)
+        };
+        let two_cards = vec![
+            (players[0], PlayerMove::LayCard(card)),
+            (players[1], PlayerMove::LayCard(card)),
+        ];
+        assert_eq!(ctx(&two_cards), Some(vec![card, card]));
+        // the next player did not reveal: the same two cards must not match again
+        let mut skipped = two_cards.clone();
+        skipped.push((players[0], PlayerMove::Count(Count::Two)));
+        assert_eq!(ctx(&skipped), None);
+        // and a card after the skip has no card from the turn before it to match
+        skipped.push((players[1], PlayerMove::LayCard(card)));
+        assert_eq!(ctx(&skipped), None);
+        assert_eq!(ctx(&vec![(players[0], PlayerMove::LayCard(card))]), None);
+    }
 }
 
 #[cfg(test)]

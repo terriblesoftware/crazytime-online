@@ -318,7 +318,10 @@ relativity (aberration, Doppler) is built in for the time-pressure light-speed e
 Joining/hosting with it: first-person look up at a 3D saucer, beamed up into it, then the bay door
 opens slowly and linearly. Background levels (performance, slide switch): 3D space / the painted
 art moving (2D shader) / the still painting; below 3D there is no abduction, only the door. The
-animations switch is a sideways rocker drawn after a real one (smooth shading, on purpose) · D81 performance switches
+animations switch is a sideways rocker drawn after a real one (smooth shading, on purpose) · D87 (user's bug report and fix, 2026-12-06) "same time/clock as the previously revealed
+card" compare the cards of the last two turns only, and both turns must have laid a card: a turn
+without a card (e.g. after "next player should not reveal a card") breaks the pair, so those rules
+can no longer keep firing on the same two old cards for the rest of the round · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

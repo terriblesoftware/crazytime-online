@@ -37,7 +37,7 @@ const PAINT = /* glsl */ `
     vec3 col = vec3(0.012, 0.005, 0.036);
     // the violet body, in big swirling banks with dark space between
     float body = smoothstep(-0.2, 0.7, fbm(p * 0.8));
-    col += body * body * vec3(0.15, 0.05, 0.38);
+    col += body * body * vec3(0.17, 0.05, 0.4);
     // a faint violet haze everywhere, so nothing is dead black
     col += smoothstep(-0.6, 0.6, fbm(d * 0.7 + o)) * vec3(0.03, 0.012, 0.075);
     // cooler blue clouds where the violet is thin
@@ -47,11 +47,11 @@ const PAINT = /* glsl */ `
     float lanes = smoothstep(0.0, 0.5, fbm(d * 2.6 + warp * 1.4 + vec3(3.0) + o));
     // bright filaments, streaming along the warp, hottest where the body is thick
     float fil = ridged(p * 2.2 + warp * 0.8);
-    float strands = pow(fil, 4.2) * (0.15 + body * 1.9);
+    float strands = pow(fil, 5.5) * (0.2 + body * 2.2);
     float fine = pow(ridged(p * 7.0 + warp * 2.2 + vec3(7.0)), 7.0) * (0.15 + body);
     col *= mix(1.0, 0.3, lanes * (1.0 - strands));
-    col += strands * vec3(0.5, 0.2, 1.05);
-    col += fine * vec3(0.42, 0.22, 0.95);
+    col += strands * vec3(0.6, 0.24, 1.05);
+    col += fine * vec3(0.62, 0.32, 1.05) * 1.4;
     col += pow(strands, 2.6) * vec3(1.0, 0.62, 1.0) * 0.9; // pink-white cores
     // glowing knots along the brightest strands
     float knots = smoothstep(0.62, 0.95, fbm(p * 4.0 + vec3(11.0))) * strands;

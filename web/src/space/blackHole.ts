@@ -132,7 +132,7 @@ export function makeBlackHole(centre: Vector3, tilt: Vector3): BlackHole {
         // a slow pulse running down into the well
         float pulse = 0.75 + 0.25 * sin(vSpread * 0.05 + uTime * 1.4);
         float hot = 1.0 - smoothstep(20.0, 160.0, vSpread);
-        vec3 col = mix(vec3(0.36, 0.2, 0.85), vec3(0.85, 0.55, 1.0), hot);
+        vec3 col = mix(vec3(0.5, 0.24, 0.95), vec3(0.9, 0.6, 1.0), hot);
         gl_FragColor = vec4(col * f * pulse * 0.36 * uFade, 1.0);
       }
     `,

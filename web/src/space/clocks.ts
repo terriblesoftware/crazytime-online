@@ -25,24 +25,24 @@ function faceTexture(): Texture {
   if (!g) throw new Error("no 2d context");
   const c = size / 2;
   // the case
-  g.fillStyle = "#3b2a63";
+  g.fillStyle = "#241843";
   g.beginPath();
   g.arc(c, c, c - 4, 0, Math.PI * 2);
   g.fill();
-  g.strokeStyle = "#c4b5f0";
+  g.strokeStyle = "#6f5cb0";
   g.lineWidth = 10;
   g.stroke();
   // the dial
   const dial = g.createRadialGradient(c * 0.8, c * 0.75, 10, c, c, c * 0.9);
-  dial.addColorStop(0, "#d6cdf2");
-  dial.addColorStop(1, "#8574b8");
+  dial.addColorStop(0, "#3a2a6e");
+  dial.addColorStop(1, "#160e2e");
   g.fillStyle = dial;
   g.beginPath();
   g.arc(c, c, c * 0.88, 0, Math.PI * 2);
   g.fill();
   // ticks and numerals
-  g.strokeStyle = "#140c26";
-  g.fillStyle = "#140c26";
+  g.strokeStyle = "#a998e0";
+  g.fillStyle = "#a998e0";
   for (let i = 0; i < 60; i++) {
     const a = (i / 60) * Math.PI * 2;
     const long = i % 5 === 0;
@@ -152,7 +152,8 @@ export function makeClocks(
         float rim = smoothstep(0.42, 0.5, length(p));
         col = col * (0.55 + 0.45 * facing) + rim * vec3(0.12, 0.08, 0.25);
         float far = 1.0 - smoothstep(160.0, 420.0, vDist);
-        gl_FragColor = vec4(col * 0.42, (0.85 + 0.15 * rim) * far * uFade);
+        // translucent: the nebula shows through, so they melt into the sky
+        gl_FragColor = vec4(col * 0.85, (0.5 + 0.2 * rim) * far * uFade);
       }
     `,
   });

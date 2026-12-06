@@ -30,7 +30,7 @@ import { makeStars } from "$space/stars";
 export const ABDUCTION = { lookUp: 1300, beamOn: 1150, pullFrom: 1500, pullTo: 2900, OUT: 2900 } as const;
 
 /** size of one art pixel in CSS pixels */
-const PIXEL = 3;
+const PIXEL = 2;
 const smooth = (t: number) => t * t * (3 - 2 * t);
 function uniform(material: { uniforms: Record<string, { value: unknown } | undefined> }, name: string) {
   const u = material.uniforms[name];
@@ -90,6 +90,10 @@ const FINISH = {
     }
     void main() {
       vec3 col = texture2D(tDiffuse, vUv).rgb;
+      // the painting's grade: deep blacks, high contrast, an indigo-violet cast
+      col = max(col - 0.012, 0.0);
+      col = pow(col, vec3(1.25)) * 1.45;
+      col *= vec3(1.0, 0.86, 1.0);
       // soft limit so bright cores keep their colour
       col = col / (1.0 + max(0.0, max(col.r, max(col.g, col.b)) - 1.0) * 0.6);
       // a slight pixel-art palette: fewer levels, ordered dither between them
@@ -139,7 +143,7 @@ export class Space {
     });
     this.#renderer.setPixelRatio(1);
 
-    const sky = makeSky(paintSky(this.#renderer).texture);
+    const sky = makeSky(paintSky(this.#renderer, 1536).texture);
     this.#sky = sky.material;
     this.#scene.add(sky.mesh);
     const stars = makeStars();
@@ -164,7 +168,7 @@ export class Space {
     this.#composer.addPass(new RenderPass(this.#scene, this.#camera));
     this.#lens = new ShaderPass(LENS);
     this.#composer.addPass(this.#lens);
-    this.#composer.addPass(new UnrealBloomPass(new Vector2(256, 256), 0.85, 0.55, 0.32));
+    this.#composer.addPass(new UnrealBloomPass(new Vector2(256, 256), 0.6, 0.3, 0.4));
     this.#finish = new ShaderPass(FINISH);
     this.#composer.addPass(this.#finish);
 

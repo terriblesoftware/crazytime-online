@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
-   * A sideways toggle switch on a small plate: a chrome bat on a knurled mounting nut, thrown right
-   * for on (the LED in the plate's corner lights) and left for off, with OFF and ON engraved at the
-   * ends. A switch for assistive tech; `locked` greys it out.
+   * A rocker power switch in a recessed bezel, I at the top and O at the bottom: the pressed half
+   * sits low and in shadow, the other stands proud with a lit edge, so the rocker itself shows
+   * whether it is on. A switch for assistive tech; `locked` greys it out.
    */
   let {
     on,
@@ -14,7 +14,7 @@
 </script>
 
 <button
-  class="lever"
+  class="rocker"
   class:on
   class:locked
   role="switch"
@@ -25,40 +25,37 @@
     if (!locked) toggle();
   }}
 >
-  <span class="plate" aria-hidden="true">
-    <span class="led"></span>
-    <span class="mark off">OFF</span>
-    <svg viewBox="0 0 44 22" shape-rendering="crispEdges">
-      <!-- the bat's shadow on the plate -->
-      <g class="bat">
-        <polygon points="22,13 39,11 41,13 41,16 39,17 22,15" fill="#05040a" opacity="0.5" />
-      </g>
-      <!-- the knurled mounting nut -->
-      <circle cx="22" cy="11" r="8" fill="#07050c" />
-      <circle cx="22" cy="11" r="7" fill="#5d5675" />
-      <circle cx="21" cy="10" r="6" fill="#b4adc8" />
-      <circle cx="22" cy="11" r="5.5" fill="#8c86a0" />
-      {#each [0, 45, 90, 135] as a (a)}
-        <rect x="21.5" y="4.5" width="1" height="13" fill="#6f6888" transform="rotate({a} 22 11)" />
-      {/each}
-      <circle cx="22" cy="11" r="3.2" fill="#3a3450" />
-      <!-- the chrome bat, thrown right (on) or left (off) -->
-      <g class="bat">
-        <polygon points="22,9 37,8 37,14 22,13" fill="#07050c" />
-        <polygon points="22,10 37,9 37,13 22,12" fill="#9a93b0" />
-        <rect x="23" y="10" width="13" height="1" fill="#efeaf8" />
-        <circle cx="38" cy="11" r="4" fill="#07050c" />
-        <circle cx="38" cy="11" r="3" fill="#b4adc8" />
-        <rect x="36" y="9" width="2" height="2" fill="#ffffff" />
-      </g>
-    </svg>
-    <span class="mark onmark">ON</span>
-  </span>
+  <svg viewBox="0 0 26 36" shape-rendering="crispEdges" aria-hidden="true">
+    <!-- the bezel and the recess it sits in -->
+    <rect x="0" y="0" width="26" height="36" fill="#07050c" />
+    <rect x="1" y="1" width="24" height="34" fill="#3a3150" />
+    <rect x="1" y="1" width="24" height="1" fill="#6f6592" />
+    <rect x="3" y="3" width="20" height="30" fill="#05040a" />
+    <!-- the rocker, tilted so the top half (I) is pressed; flipped below for off -->
+    <g class="tilt">
+      <!-- pressed half: low, in shadow -->
+      <rect x="4" y="4" width="18" height="13" fill="#2a2433" />
+      <rect x="4" y="4" width="18" height="2" fill="#16121d" />
+      <!-- raised half: lit top edge, face, thick front edge -->
+      <rect x="4" y="17" width="18" height="1" fill="#c9c3d4" />
+      <rect x="4" y="18" width="18" height="10" fill="#6a6386" />
+      <rect x="4" y="18" width="1" height="10" fill="#8c86a0" />
+      <rect x="21" y="18" width="1" height="10" fill="#4a4460" />
+      <rect x="4" y="28" width="18" height="4" fill="#3a3450" />
+      <rect x="4" y="31" width="18" height="1" fill="#1d1928" />
+    </g>
+    <!-- the marks: I on top, O below, always in their places -->
+    <rect x="12" y="7" width="2" height="7" fill="#e8e2f6" class="i" />
+    <rect x="11" y="20" width="4" height="1" fill="#e8e2f6" class="o" />
+    <rect x="11" y="25" width="4" height="1" fill="#e8e2f6" class="o" />
+    <rect x="10" y="21" width="1" height="4" fill="#e8e2f6" class="o" />
+    <rect x="15" y="21" width="1" height="4" fill="#e8e2f6" class="o" />
+  </svg>
   <span class="name">{label}</span>
 </button>
 
 <style>
-  .lever {
+  .rocker {
     display: grid;
     justify-items: center;
     gap: 5px;
@@ -68,59 +65,26 @@
     color: inherit;
     cursor: pointer;
   }
-  .lever.locked {
+  .rocker.locked {
     opacity: 0.5;
     cursor: not-allowed;
   }
-  /* a small engraved plate in the panel */
-  .plate {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    padding: 5px 6px 4px;
-    background: var(--noise), #2e2742;
-    background-blend-mode: overlay, normal;
-    border: 2px solid #07050c;
-    box-shadow:
-      inset 2px 2px 0 #4c4268,
-      inset -2px -2px 0 #16111f,
-      0 2px 0 #07050c;
+  svg {
+    width: 34px;
+    height: 47px;
   }
-  .plate svg {
-    width: 52px;
-    height: 26px;
+  /* off: the bottom half (O) is pressed instead */
+  .tilt {
+    transform-origin: 13px 18px;
+    transform: scaleY(-1);
   }
-  /* the throw: the bat swings over the nut to the other side */
-  .bat {
-    transform-origin: 22px 11px;
-    transform: scaleX(-1);
-    transition: transform 90ms steps(2);
-  }
-  .on .bat {
+  .on .tilt {
     transform: none;
   }
-  .mark {
-    font: 6px var(--font-pix);
-    color: #5b5172;
-  }
-  .on .onmark,
-  .lever:not(.on) .off {
-    color: #cfc6e4;
-  }
-  /* an LED in the plate's corner, lit green when on */
-  .led {
-    position: absolute;
-    top: 3px;
-    right: 3px;
-    width: 6px;
-    height: 6px;
-    border: 1px solid #07050c;
-    background: #1d2a1f;
-  }
-  .on .led {
-    background: #6dff7a;
-    box-shadow: 0 0 5px 1px rgb(109 255 122 / 55%);
+  /* the mark on the pressed half sinks into the shadow a little */
+  .on .i,
+  .rocker:not(.on) .o {
+    opacity: 0.7;
   }
   .name {
     font: 8px var(--font-pix);

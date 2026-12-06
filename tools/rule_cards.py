@@ -13,7 +13,8 @@ by flat white. Where the client lays the text out is written to ruleArt.ts.
 
 The time machine has no printed rule card (it is a default rule): it gets one built like the
 others, the hourglass card's panel and bump with the hourglass taken out and the time machine's
-portal, cut out of a time card and as big as the hourglass was, in its place.
+portal in its place: cut out by hand from the straightened 600 dpi time card (assets/), as big as
+the hourglass was.
 """
 import json
 import pathlib
@@ -47,8 +48,7 @@ BASES = {
     "rule-effect": ("12-29-57", 0),
     "rule-advanced": ("12-29-57", 13),  # an advanced card: taller panel, banner taken out too
 }
-#: the time card the portal is cut from, and the card it goes onto (the hourglass rule card)
-PORTAL_FROM = ("12-24-07", 9)  # TimeMachine Five
+#: the card the time machine rule is built on (the hourglass rule card)
 PORTAL_ONTO = ("12-33-12", 1)
 
 
@@ -128,40 +128,30 @@ def erase(face, box, dark=170, grow=3):
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
 
 
-def portal_cutout(face):
-    """the time machine's portal (the glass sphere with a thin even rim, and the stand it sits on)
-    cut out of its time card, with a softened edge and a soft shadow under it, like the printed
-    pictures on the rule cards"""
-    n = face.width
-    s = 2
-    mask = Image.new("L", (n * s, n * s), 0)
-    d = ImageDraw.Draw(mask)
-    # fractions of the card, read off the scan on a fine grid: the round frame around the glass,
-    # the tab with the red light on top, and the stepped plinth under it (clear of the red
-    # lightning at its right)
-    cx, cy, r = 0.458 * n, 0.47 * n, 0.255 * n
-    d.ellipse(((cx - r) * s, (cy - r) * s, (cx + r) * s, (cy + r) * s), fill=255)
-    d.rounded_rectangle((0.415 * n * s, 0.19 * n * s, 0.51 * n * s, 0.26 * n * s), radius=0.03 * n * s, fill=255)
-    d.rectangle((0.35 * n * s, 0.69 * n * s, 0.588 * n * s, 0.725 * n * s), fill=255)
-    d.rounded_rectangle((0.33 * n * s, 0.72 * n * s, 0.59 * n * s, 0.755 * n * s), radius=0.004 * n * s, fill=255)
-    mask = mask.resize((n, n), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1.0))
-    box = (int(cx - r - 30), int(0.19 * n - 10), int(cx + r + 30), int(0.755 * n + 40))
-    cut = face.convert("RGBA")
-    cut.putalpha(mask)
-    cut = cut.crop(box)
-    # a soft shadow below, as under the printed pictures
-    shadow_mask = mask.crop(box).filter(ImageFilter.GaussianBlur(9))
-    shadow = Image.new("RGBA", cut.size, (20, 30, 10, 0))
-    shadow.putalpha(shadow_mask.point(lambda v: int(v * 0.45)))
-    out = Image.new("RGBA", cut.size, (0, 0, 0, 0))
-    out.alpha_composite(shadow, (0, 10))
-    out.alpha_composite(cut)
+#: the time machine's portal, cut out by hand from the straightened 600 dpi time card
+PORTAL_CUTOUT = pathlib.Path(__file__).parent / "assets" / "time-machine-cutout.png"
+
+
+def portal_cutout():
+    """the hand-cut portal (frame, tab, glass, plinth), with a soft shadow under it like the
+    printed pictures on the rule cards"""
+    cut = Image.open(PORTAL_CUTOUT).convert("RGBA")
+    # crop to what is really there (faint, almost transparent pixels around it do not count)
+    cut = cut.crop(cut.getchannel("A").point(lambda v: 255 if v > 128 else 0).getbbox())
+    pad = 40
+    out = Image.new("RGBA", (cut.width + 2 * pad, cut.height + 2 * pad), (0, 0, 0, 0))
+    alpha = Image.new("L", out.size, 0)
+    alpha.paste(cut.getchannel("A"), (pad, pad))
+    shadow = Image.new("RGBA", out.size, (20, 30, 10, 0))
+    shadow.putalpha(alpha.filter(ImageFilter.GaussianBlur(18)).point(lambda v: int(v * 0.45)))
+    out.alpha_composite(shadow, (0, 18))
+    out.alpha_composite(cut, (pad, pad))
     return out
 
 
 def main(src, out, ts_out):
     src, out = pathlib.Path(src), pathlib.Path(out)
-    wanted = [*CLOCK_CARDS.values(), *BASES.values(), PORTAL_FROM, PORTAL_ONTO]
+    wanted = [*CLOCK_CARDS.values(), *BASES.values(), PORTAL_ONTO]
     stamps = {w[0] for w in wanted}
     measured = {}
     for png in sorted(src.glob("scan_*.png")):
@@ -201,6 +191,14 @@ def main(src, out, ts_out):
     # the time machine: the hourglass card, hourglass out, portal in
     face = face_of(PORTAL_ONTO)
     box, (px0, py0, px1, py1) = text_box(face)
+    # where the printed hourglass stands (dark print inside the panel, below the text): the portal
+    # takes its place at the same height, centre and baseline
+    a = np.asarray(face, dtype=np.float32)
+    panel, _ = panel_of(face)
+    printed = panel & (a.min(axis=2) < 200)
+    printed[: box[3] + 2] = False
+    ys, xs = np.nonzero(printed)
+    figure = (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
     face = erase(face, box)
     panel, _ = panel_of(face)
     # the hourglass out: the bump's interior becomes a smooth estimate of the panel around it
@@ -214,16 +212,16 @@ def main(src, out, ts_out):
         est = ndimage.gaussian_filter(a[..., c] * keep, 40) / np.maximum(w, 1e-4)
         a[..., c] = np.where(hole, est, a[..., c])
     face = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert("RGBA")
-    portal = portal_cutout(face_of(PORTAL_FROM))
-    # as big as the hourglass was: inside the bump, below the text, at most ~30% of the card wide
+    portal = portal_cutout()
+    # as big as the hourglass was: its height, centred on it, standing on the same baseline
     n = face.width
-    room_top = box[3] + 10
-    room = (py1 - 14) - room_top
-    scale = min(n * 0.30 / portal.width, room / portal.height)
+    fx0, fy0, fx1, fy1 = figure
+    pad = 40  # portal_cutout's room for the shadow
+    body_h = portal.height - 2 * pad
+    scale = (fy1 - fy0) / body_h
     portal = portal.resize((int(portal.width * scale), int(portal.height * scale)), Image.LANCZOS)
-    bump_mid = (px0 + px1) / 2
     face.alpha_composite(
-        portal, (int(bump_mid - portal.width / 2), int(room_top + (room - portal.height) / 2))
+        portal, (int((fx0 + fx1) / 2 - portal.width / 2), int(fy1 - (portal.height - pad * scale)))
     )
     save(face.convert("RGB"), "rule-TimeMachine")
     art["rule-TimeMachine"] = frac(box, n)

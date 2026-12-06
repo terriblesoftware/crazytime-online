@@ -246,8 +246,10 @@
   <div class="machine">
     <div class="feed">
       <div class="dispenser">
-        <!-- a locked panel with a keyhole: decorative for now (it may later hold the host's tools) -->
+        <!-- a locked hatch with a keyhole: decorative for now (it may later hold the host's tools) -->
         <div class="lockplate" aria-hidden="true">
+          <span class="hinge top"></span>
+          <span class="hinge bottom"></span>
           <svg class="lock" viewBox="0 0 24 24" shape-rendering="crispEdges">
             <circle cx="12" cy="12.8" r="11.2" fill="#05040a" opacity="0.6" />
             <circle cx="12" cy="12" r="11" fill="#07050c" />
@@ -555,7 +557,8 @@
     align-self: stretch;
     padding-bottom: 14px;
   }
-  /* a recessed plate held by four small screws, a lock near its top (decorative for now) */
+  /* a hatch in the wall, hinged on its left and held shut by the lock near its top (no screws:
+     the key is what opens it; decorative for now) */
   .lockplate {
     position: relative;
     display: grid;
@@ -563,15 +566,11 @@
     align-content: start;
     padding-top: 14px;
     min-height: 60px;
-    background:
-      var(--screw-a) 4px 4px / 7px 7px no-repeat,
-      var(--screw-b) calc(100% - 4px) 4px / 7px 7px no-repeat,
-      var(--screw-c) 4px calc(100% - 4px) / 7px 7px no-repeat,
-      var(--screw-d) calc(100% - 4px) calc(100% - 4px) / 7px 7px no-repeat,
-      var(--noise),
-      #262038;
-    background-blend-mode: normal, normal, normal, normal, overlay, normal;
+    background: var(--noise), #262038;
+    background-blend-mode: overlay, normal;
     border: 2px solid #07050c;
+    /* the gap around the door */
+    outline: 2px solid #0d0a15;
     box-shadow:
       inset 2px 2px 0 #3d3454,
       inset -2px -2px 0 #120e1b,
@@ -580,6 +579,24 @@
   .lock {
     width: 34px;
     height: 34px;
+  }
+  .hinge {
+    position: absolute;
+    left: -6px;
+    width: 6px;
+    height: 16px;
+    border: 2px solid #07050c;
+    border-right: 0;
+    background: #8c86a0;
+    box-shadow:
+      inset 1px 0 0 #c9c3d4,
+      inset 0 -2px 0 #4a4556;
+  }
+  .hinge.top {
+    top: 10px;
+  }
+  .hinge.bottom {
+    bottom: 10px;
   }
   .mouth {
     position: relative;

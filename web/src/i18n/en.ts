@@ -153,8 +153,10 @@ export const en = {
     apply: "APPLY",
     liveBackdrop: "MOVING BACKGROUND",
     liveBackdropHint: "Off: a still picture instead of the space shader",
+    liveBackdropLocked: "Still while animations are off",
     animations: "ANIMATIONS",
-    animationsHint: "Off: cards and panels jump straight to where they end up",
+    animationsHint:
+      "Off: things jump straight to where they end up (the background is still too); what the table shows stays up just as long",
     on: "ON",
     offSwitch: "OFF",
   },

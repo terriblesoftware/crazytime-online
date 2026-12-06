@@ -226,6 +226,8 @@ export class TableScene {
         },
         lifted: () => this.#peek?.player ?? null,
         holding: (player: PlayerId) => this.#overRevealedPile(player),
+        /** speech bubbles on the table right now */
+        bubbles: () => this.#bubbles.children.length,
         revealing: () => [...this.#inFlight.keys()],
       };
     }
@@ -858,7 +860,8 @@ export class TableScene {
         const flip = Math.abs(Math.cos(t * Math.PI));
         sprite.scale.set(scaleFor(size) * Math.max(0.04, flip), scaleFor(size));
       })
-      .then(() => this.#tweens.wait(REVEAL_MS - 260 - 250))
+      // the card is up to read; without motion it stays up the whole reveal time instead
+      .then(() => this.#tweens.wait(this.#tweens.instant ? REVEAL_MS : REVEAL_MS - 260 - 250))
       .then(async () => {
         // their pile is hovered: the card stays up to read until the pointer leaves it
         while (this.#overRevealedPile(player) && !sprite.destroyed) await this.#tweens.wait(60);

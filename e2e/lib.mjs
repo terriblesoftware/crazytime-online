@@ -14,6 +14,12 @@ export async function launch(viewport = { width: 1600, height: 900 }) {
     env: { ...process.env, WAYLAND_DISPLAY: "", XDG_SESSION_TYPE: "", DISPLAY: "" },
   });
   const page = await browser.newPage({ viewport });
+  // STILL=1: the player has turned animations off (performance setting), from the first page load
+  if (process.env.STILL) {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("chaoz.settings")) localStorage.setItem("chaoz.settings", JSON.stringify({ animations: false }));
+    });
+  }
   const problems = [];
   page.on("console", (msg) => {
     if (msg.type() === "error") problems.push(`console: ${msg.text()}`);

@@ -27,6 +27,8 @@ interface Running {
   readonly update: (t: number) => void;
   readonly done: () => void;
   readonly owner: Owner | undefined;
+  /** a pause (wait), not motion: it keeps its real length even with animations off */
+  readonly hold: boolean;
 }
 
 export interface TweenOptions {
@@ -43,7 +45,8 @@ function isOwner(value: unknown): value is Owner {
 
 export class Tweens {
   #running = new Set<Running>();
-  /** with animations off every tween is over almost at once (order and awaits still hold) */
+  /** with animations off every motion is over at once (order and awaits still hold); pauses
+   *  (wait) keep their length, so what the table shows stays up as long as with animations */
   instant = false;
 
   /** animate numeric properties of `target` to `values`; resolves when finished (or skipped) */
@@ -76,17 +79,30 @@ export class Tweens {
         update,
         done: resolve,
         owner: options.owner,
+        hold: false,
       });
     });
   }
 
+  /** a pause: unlike motion it lasts its real time even with animations off (bubbles stay up
+   *  as long, a revealed card stays readable as long, the end of a round stays visible as long) */
   wait(ms: number): Promise<void> {
-    return this.run({ ms }, () => undefined);
+    return new Promise((resolve) => {
+      this.#running.add({
+        elapsed: 0,
+        delay: 0,
+        duration: Math.max(1, ms),
+        update: () => undefined,
+        done: resolve,
+        owner: undefined,
+        hold: true,
+      });
+    });
   }
 
   tick(deltaMs: number): void {
-    const step = this.instant ? 1e6 : deltaMs;
     for (const tween of this.#running) {
+      const step = this.instant && !tween.hold ? 1e6 : deltaMs;
       if (tween.owner?.destroyed) {
         this.#running.delete(tween);
         tween.done();

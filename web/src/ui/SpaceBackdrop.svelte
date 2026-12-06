@@ -15,13 +15,13 @@
 
   $effect(() => {
     if (!canvas) return;
-    if (!session.settings.liveBackdrop) {
+    // a moving background is an animation too: animations off stills it
+    if (!session.settings.liveBackdrop || !session.settings.animations) {
       live = false;
       return;
     }
-    const still = !session.settings.animations;
     // rendered small and scaled up with hard pixels, so the moving space is pixel art too
-    const stop = startSpaceShader(canvas, { imageUrl: SPACE_ART_URL, still, scale: 0.34 });
+    const stop = startSpaceShader(canvas, { imageUrl: SPACE_ART_URL, scale: 0.34 });
     live = stop !== null;
     return () => stop?.();
   });

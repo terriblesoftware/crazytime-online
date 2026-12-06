@@ -367,13 +367,13 @@
 
   {#if roundBanner}
     {#key roundBanner}
-      <div class="round-banner" aria-hidden="true">{t.game.newRound}</div>
+      <div class="round-banner timed" style:--hold="1100ms" aria-hidden="true">{t.game.newRound}</div>
     {/key}
   {/if}
 
   {#if splash}
     {#key splash.key}
-      <div class="splash">
+      <div class="splash timed" style:--hold="1100ms">
         <div><b>{t.game.errorSplash}</b><small>{t.game.reportedBy(name(splash.reporter))}</small></div>
       </div>
     {/key}

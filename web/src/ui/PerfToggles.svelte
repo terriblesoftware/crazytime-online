@@ -9,7 +9,12 @@
     { key: "animations", label: t.settings.animations, hint: t.settings.animationsHint },
   ];
 
+  /** the background only moves with animations on: off with them, its switch shows off (locked) */
+  const locked = (key: Flag) => key === "liveBackdrop" && !session.settings.animations;
+  const isOn = (key: Flag) => session.settings[key] && !locked(key);
+
   function flip(key: Flag) {
+    if (locked(key)) return;
     const patch: Partial<ClientSettings> = { [key]: !session.settings[key] };
     session.saveSettings(patch);
     session.sfx("click");
@@ -21,16 +26,18 @@
     <button
       class="toggle"
       role="switch"
-      aria-checked={session.settings[flag.key]}
-      title={flag.hint}
+      aria-checked={isOn(flag.key)}
+      aria-disabled={locked(flag.key)}
+      class:locked={locked(flag.key)}
+      title={locked(flag.key) ? t.settings.liveBackdropLocked : flag.hint}
       onclick={() => flip(flag.key)}
     >
       <span class="name">{flag.label}</span>
-      <span class="rocker" class:on={session.settings[flag.key]}>
+      <span class="rocker" class:on={isOn(flag.key)}>
         <span class="knob"></span>
         <span class="led"></span>
       </span>
-      <span class="state">{session.settings[flag.key] ? t.settings.on : t.settings.offSwitch}</span>
+      <span class="state">{isOn(flag.key) ? t.settings.on : t.settings.offSwitch}</span>
     </button>
   {/each}
 </div>
@@ -55,6 +62,10 @@
   }
   .state {
     color: var(--muted);
+  }
+  .toggle.locked {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
   /* a chunky pixel slide switch in a recessed slot, with a status LED */
   .rocker {

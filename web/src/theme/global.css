@@ -247,6 +247,22 @@ kbd {
   transition-duration: 0.01ms !important;
   transition-delay: 0s !important;
 }
+/* things that are shown for a while (the round banner, the error splash) still stay up that long
+   with animations off; they just appear and disappear without moving (--hold: their time) */
+:root.still .timed {
+  animation-name: hold-then-hide !important;
+  animation-duration: var(--hold, 1s) !important;
+  animation-timing-function: steps(1, end) !important;
+  animation-fill-mode: forwards !important;
+}
+@keyframes hold-then-hide {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
 
 /* a rule card: its face (RuleFace) sizes the printed text with the card */
 .rule-card {

@@ -61,7 +61,12 @@
             { transform: "translate(0, 0) scale(1)" },
             { transform: `translate(${String(dx)}px, ${String(dy)}px) scale(${String(scale)})` },
           ],
-          { duration: 480, easing: "cubic-bezier(.5,0,.2,1)", fill: "forwards" },
+          {
+            // animations off (the page is `still`): straight into the slot
+            duration: document.documentElement.classList.contains("still") ? 1 : 480,
+            easing: "cubic-bezier(.5,0,.2,1)",
+            fill: "forwards",
+          },
         )
         .finished.then(() => {
           land();

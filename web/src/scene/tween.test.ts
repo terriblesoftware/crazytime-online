@@ -65,4 +65,20 @@ describe("Tweens robustness", () => {
     expect(box.x).toBe(4);
     spy.mockRestore();
   });
+
+  it("with animations off, motion is over at once but pauses keep their real length", async () => {
+    const tweens = new Tweens();
+    tweens.instant = true;
+    const box = { x: 0 };
+    let paused = false;
+    void tweens.to(box, { x: 10 }, { ms: 500 });
+    void tweens.wait(300).then(() => (paused = true));
+    tweens.tick(16);
+    await Promise.resolve();
+    expect(box.x).toBe(10);
+    expect(paused).toBe(false);
+    tweens.tick(300);
+    await Promise.resolve();
+    expect(paused).toBe(true);
+  });
 });

@@ -310,7 +310,10 @@ lifts it up to read (it spins upright and grows to the reveal's size, toward the
 pointer leaves; while that player's next card is being revealed, hovering their pile instead keeps
 the new card up at its reading spot until the pointer leaves (the old one never comes up over it);
 display only · D81 performance switches
-(still background, animations off; per browser, animations default to prefers-reduced-motion) · D74 hand sprites from inspiration/hand.png + upside_down_hand.png; palm side paler.
+(still background, animations off; per browser, animations default to prefers-reduced-motion;
+animations off also stills the background, and only removes motion: pauses keep their real length,
+so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long
+as with animations; checked by e2e/stillplay.mjs and the suite with STILL=1) · D74 hand sprites from inspiration/hand.png + upside_down_hand.png; palm side paler.
 
 ## Appendix B — Sources
 

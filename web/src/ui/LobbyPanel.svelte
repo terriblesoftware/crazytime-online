@@ -6,16 +6,15 @@
   import { DEFAULT_SKIN, NATURAL_TONES, SKIN_TONES, SLEEVES, handSvg } from "$theme/art/hands";
   import { t } from "$i18n/en";
   import Invite from "$ui/Invite.svelte";
-  import DifficultyLeds from "$ui/DifficultyLeds.svelte";
+  import DifficultySwitch from "$ui/DifficultySwitch.svelte";
 
   /**
-   * The lobby, as a sidebar tab: who is here (with their hands, and a bot's difficulty on four
-   * LEDs), the host's keys beside the list (bot level, make host, kick: pick a player first) and
-   * adding bots, your own name and hand skin, and the invite at the bottom.
+   * The lobby, as a sidebar tab: who is here (with their hands, and a bot's difficulty on a 1-4
+   * slide switch the host can move), the host's keys beside the list (make host, kick: pick a
+   * player first) and adding bots, your own name and hand skin, and the invite at the bottom.
    */
   let { lobby, rename }: { lobby: LobbyModel; rename: () => void } = $props();
 
-  const LEVELS: readonly BotDifficulty[] = ["Rookie", "Casual", "Sharp", "Ace"];
   const host = $derived(isHost(lobby));
   const me = $derived(lobby.players.find((p) => p.id === lobby.you));
   const mySkin = $derived(me?.skin ?? DEFAULT_SKIN);
@@ -59,25 +58,19 @@
           {#if player.id === lobby.you}<em>{t.lobby.you}</em>{/if}
           {#if player.id === lobby.host}<small class="tagline star">{t.lobby.host}</small>{/if}
         </span>
-        {#if player.bot}<DifficultyLeds level={player.bot} label={t.lobby.botLevel(player.name)} />{/if}
+        {#if player.bot}
+          {@const bot = player.bot}
+          <DifficultySwitch
+            level={bot}
+            label={t.lobby.botLevel(player.name)}
+            pick={host ? (l: BotDifficulty) => session.send({ SetBotDifficulty: [player.id, l] }) : undefined}
+          />
+        {/if}
       </li>
     {/each}
   </ul>
   {#if host}
     <div class="keys" aria-label={t.lobby.hostKeys}>
-      <button
-        class="key"
-        disabled={!pickedPlayer?.bot}
-        title={t.lobby.levelHint}
-        onclick={() => {
-          const bot = pickedPlayer;
-          if (!bot?.bot) return;
-          const next = LEVELS[(LEVELS.indexOf(bot.bot) + 1) % LEVELS.length] ?? "Casual";
-          session.send({ SetBotDifficulty: [bot.id, next] });
-        }}
-      >
-        {t.lobby.level}
-      </button>
       <button
         class="key"
         disabled={!pickedPlayer || pickedPlayer.bot !== null || pickedPlayer.id === lobby.you}
@@ -106,7 +99,7 @@
 {#if host}
   <div class="addbot">
     <span class="engrave">{t.lobby.newBot}</span>
-    <DifficultyLeds level={newBot} pick={(l: BotDifficulty) => (newBot = l)} label={t.lobby.newBotLevel} />
+    <DifficultySwitch level={newBot} pick={(l: BotDifficulty) => (newBot = l)} label={t.lobby.newBotLevel} />
     <button class="key" onclick={() => session.addBot(newBot)}>{t.lobby.addBot}</button>
   </div>
 {/if}

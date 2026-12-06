@@ -29,8 +29,6 @@ export const en = {
     botLevel: (name: string) => `${name}'s difficulty`,
     newBotLevel: "Difficulty of the new bot",
     newBot: "NEW BOT",
-    level: "LEVEL",
-    levelHint: "Next difficulty for the picked bot",
     hostKey: "HOST",
     hostKeys: "Host keys: pick a player in the list first",
     needThree: "Needs at least 3 players",

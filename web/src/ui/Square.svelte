@@ -351,14 +351,12 @@
 
   {#if seat}
     <ErrorButton bind:root={errorButton} disabled={!canAct} press={report} {slams} />
-    {#if seat.hidden === 0 && round}
-      <button class="won" onclick={() => session.act("DeclareWin")}>{t.game.iWon}</button>
-    {/if}
     <Clock
       {clock}
       {shake}
       turnOn={() => apply({ type: "toggle-on" })}
       submit={(lay: boolean) => apply({ type: "submit", lay })}
+      won={seat.hidden === 0 && round ? () => session.act("DeclareWin") : undefined}
     />
     <HandMenu menu={hands} skin={lobby.players.find((p) => p.id === lobby.you)?.skin} />
   {:else if match}
@@ -488,27 +486,6 @@
   @keyframes pulse2 {
     from {
       box-shadow: inset 0 0 0 5cqmin rgb(226 70 59 / 45%);
-    }
-  }
-  .won {
-    position: absolute;
-    right: 3cqmin;
-    bottom: 16cqmin;
-    z-index: 8;
-    padding: 1.2cqmin 2.6cqmin;
-    border: 0.5cqmin solid #6e5414;
-    background: var(--star);
-    color: #2a1d05;
-    font: 700 2.4cqmin var(--font-pix);
-    box-shadow: inset 0 -0.6cqmin 0 #b48b2a;
-    animation: shine 1.4s steps(4) infinite;
-  }
-  @keyframes shine {
-    50% {
-      filter: brightness(1.25);
-      box-shadow:
-        inset 0 -0.6cqmin 0 #b48b2a,
-        0 0 3cqmin rgb(230 195 92 / 70%);
     }
   }
   .banner {

@@ -12,6 +12,7 @@
     turnOn,
     submit,
     disabled = false,
+    won,
   }: {
     clock: ClockState;
     shake: number;
@@ -19,6 +20,8 @@
     submit: (lay: boolean) => void;
     /** shown but inert (in the lobby, before you are dealt in) */
     disabled?: boolean;
+    /** out of cards: the two keys give way to one tall I WON key that calls this */
+    won?: (() => void) | undefined;
   } = $props();
 
   const SEGMENTS: Record<string, string> = {
@@ -128,27 +131,31 @@
     {/if}
   </button>
   <div class="buttons">
-    <button
-      class="key say"
-      title="Say only, keep your card (Shift+Enter)"
-      aria-label="Say only"
-      {disabled}
-      onclick={() => submit(false)}
-    >
-      <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
-        <path fill="currentColor" d="M1 6h2v4H1zM3 5h2v6H3zM5 4h2v8H5zM7 3h2v10H7zM9 2h2v12H9z" />
-        <path fill="currentColor" d="M3 10h2v4H3z" opacity="0.7" />
-        <path fill="currentColor" d="M12 5h1v1h-1zM13 4h1v1h-1zM12 10h1v1h-1zM13 11h1v1h-1zM13 7h2v2h-2z" />
-      </svg>
-    </button>
-    <button
-      class="key lay"
-      title="Say the typed time and lay card (Enter)"
-      aria-label="Say and lay card"
-      {disabled}
-      onclick={() => submit(true)}
-      style:background-image="url({cardBack})"
-    ></button>
+    {#if won}
+      <button class="key won" onclick={won} {disabled} title={t.game.iWon}>{t.game.iWon}</button>
+    {:else}
+      <button
+        class="key say"
+        title="Say only, keep your card (Shift+Enter)"
+        aria-label="Say only"
+        {disabled}
+        onclick={() => submit(false)}
+      >
+        <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+          <path fill="currentColor" d="M1 6h2v4H1zM3 5h2v6H3zM5 4h2v8H5zM7 3h2v10H7zM9 2h2v12H9z" />
+          <path fill="currentColor" d="M3 10h2v4H3z" opacity="0.7" />
+          <path fill="currentColor" d="M12 5h1v1h-1zM13 4h1v1h-1zM12 10h1v1h-1zM13 11h1v1h-1zM13 7h2v2h-2z" />
+        </svg>
+      </button>
+      <button
+        class="key lay"
+        title="Say the typed time and lay card (Enter)"
+        aria-label="Say and lay card"
+        {disabled}
+        onclick={() => submit(true)}
+        style:background-image="url({cardBack})"
+      ></button>
+    {/if}
   </div>
 </div>
 
@@ -284,6 +291,33 @@
     box-shadow:
       0 0.3cqmin 0 #b8a04a,
       0 0.6cqmin 0 #07050c;
+  }
+  /* out of cards: one tall gold key in the place of both */
+  .won {
+    width: 7.6cqmin;
+    height: calc(5.2cqmin * 2 + 1cqmin);
+    aspect-ratio: auto;
+    padding: 0 0.4cqmin;
+    line-height: 1.6;
+    text-align: center;
+    color: #2a1d05;
+    font: 700 1.6cqmin var(--font-pix);
+    background: #e6c35c;
+    border-color: #6e5414;
+    box-shadow:
+      inset 0 0.35cqmin 0 #fff3c4,
+      inset 0 -0.6cqmin 0 #b48b2a,
+      0 0.45cqmin 0 #07050c;
+    animation: shine 1.4s steps(4) infinite;
+  }
+  @keyframes shine {
+    50% {
+      filter: brightness(1.25);
+      box-shadow:
+        inset 0 0.35cqmin 0 #fff3c4,
+        inset 0 -0.6cqmin 0 #b48b2a,
+        0 0 2.4cqmin rgb(230 195 92 / 70%);
+    }
   }
   .key:hover {
     filter: brightness(1.08);

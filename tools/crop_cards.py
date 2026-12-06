@@ -120,7 +120,7 @@ def card_centre(card, size, offset):
     l, t, r, b = card["content"]
     e = card["edges"]
     # a full-bleed piece (no white border): its content is the card
-    if r - l > size - 30 and b - t > size - 30:
+    if full_bleed(card, size):
         return (l + r) / 2, (t + b) / 2
     centre = []
     for (lo, hi), mid, off in (
@@ -151,8 +151,18 @@ def corner_mask(px):
     return big.resize((px, px), Image.LANCZOS)
 
 
+def full_bleed(card, size):
+    """a piece printed to its edge (no white border): its content is the card"""
+    l, t, r, b = card["content"]
+    return r - l > size - 30 and b - t > size - 30
+
+
 def cut(path, card, size, centre):
-    """the whole card, straightened, size×size (rounded to whole pixels) around its centre"""
+    """the whole card, straightened, size×size (rounded to whole pixels) around its centre; a
+    full-bleed piece at its own size, a hair inside its rim, so no paper shows at its edge"""
+    if full_bleed(card, size):
+        l, t, r, b = card["content"]
+        size = min(r - l, b - t) - 2
     n = round(size)
     ox, oy = card["origin"]
     im = Image.open(path).convert("RGB")
@@ -166,6 +176,17 @@ def cut(path, card, size, centre):
         fillcolor=(255, 255, 255),
     )
     return out.crop((0, 0, n, n)), n / 2 - cx, n / 2 - cy
+
+
+def deepen_black(face):
+    """the stop card's printed rim scans dark grey: take near-grey dark pixels towards black (the
+    saturated purple art is left alone)"""
+    a = np.asarray(face, dtype=np.float32)
+    lum = a.mean(axis=2)
+    sat = a.max(axis=2) - a.min(axis=2)
+    k = np.clip((110 - lum) / 60, 0, 1) * np.clip((40 - sat) / 25, 0, 1)
+    a = a * (1 - 0.65 * k[..., None])
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
 
 
 def border_white(face, content):
@@ -238,6 +259,8 @@ def main(src, out):
                     draw.rounded_rectangle(
                         (a * k, bb * k, c2 * k, d * k), radius=PANEL_RADIUS * k, fill=(255, 255, 255)
                     )
+            if name == "stop":
+                face = deepen_black(face)
             report.append({"name": name, "angle": card["angle"], "centre": [round(v, 1) for v in centre]})
             finish(face, name)
 

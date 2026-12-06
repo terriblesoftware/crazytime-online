@@ -20,7 +20,7 @@ import pathlib
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
@@ -129,21 +129,30 @@ def erase(face, box, dark=170, grow=3):
 
 
 def portal_cutout(face):
-    """the time machine's portal (glass sphere, rim and base) cut out of its time card"""
+    """the time machine's portal (the glass sphere with a thin even rim, and the stand it sits on)
+    cut out of its time card, with a softened edge and a soft shadow under it, like the printed
+    pictures on the rule cards"""
     n = face.width
-    mask = Image.new("L", (n * 2, n * 2), 0)
-    d = ImageDraw.Draw(mask)
     s = 2
-    # the sphere with its rim, the lamp on top and the base it stands on (fractions of the card,
-    # read off the scan)
-    cx, cy, r = 0.41 * n, 0.44 * n, 0.212 * n
+    mask = Image.new("L", (n * s, n * s), 0)
+    d = ImageDraw.Draw(mask)
+    # fractions of the card, read off the scan: the sphere, and the stand under it
+    cx, cy, r = 0.42 * n, 0.44 * n, 0.195 * n
     d.ellipse(((cx - r) * s, (cy - r) * s, (cx + r) * s, (cy + r) * s), fill=255)
-    d.ellipse((0.425 * n * s, 0.18 * n * s, 0.475 * n * s, 0.235 * n * s), fill=255)
-    d.rounded_rectangle((0.29 * n * s, 0.64 * n * s, 0.585 * n * s, 0.735 * n * s), radius=0.012 * n * s, fill=255)
-    mask = mask.resize((n, n), Image.LANCZOS)
+    d.rounded_rectangle((0.30 * n * s, 0.625 * n * s, 0.565 * n * s, 0.705 * n * s), radius=0.01 * n * s, fill=255)
+    mask = mask.resize((n, n), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1.2))
+    box = (int(cx - r - 30), int(cy - r - 10), int(cx + r + 30), int(0.705 * n + 40))
     cut = face.convert("RGBA")
     cut.putalpha(mask)
-    return cut.crop((int(cx - r - 4), int(0.175 * n), int(cx + r + 4), int(0.745 * n)))
+    cut = cut.crop(box)
+    # a soft shadow below, as under the printed pictures
+    shadow_mask = mask.crop(box).filter(ImageFilter.GaussianBlur(9))
+    shadow = Image.new("RGBA", cut.size, (20, 30, 10, 0))
+    shadow.putalpha(shadow_mask.point(lambda v: int(v * 0.45)))
+    out = Image.new("RGBA", cut.size, (0, 0, 0, 0))
+    out.alpha_composite(shadow, (0, 10))
+    out.alpha_composite(cut)
+    return out
 
 
 def main(src, out, ts_out):

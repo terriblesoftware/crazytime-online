@@ -74,6 +74,25 @@ def peaks(dark, lo, hi, axis):
     return pos, contrast
 
 
+def rim_tilt(r, content):
+    """for a full-bleed piece (no white border), the tilt of its dark rim's outer edge, from lines
+    fitted through the first and last dark pixel of every row and column"""
+    l, t, rr, b = content
+    dark = r < DARK
+    ys = np.arange(int(t + (b - t) * 0.15), int(t + (b - t) * 0.85))
+    xs = np.arange(int(l + (rr - l) * 0.15), int(l + (rr - l) * 0.85))
+    fits = []
+    for axis, idx in ((1, ys), (0, xs)):
+        lines = dark[idx] if axis == 1 else dark[:, idx].T
+        has = lines.any(axis=1)
+        first = np.argmax(lines, axis=1).astype(float)
+        last = (lines.shape[1] - 1 - np.argmax(lines[:, ::-1], axis=1)).astype(float)
+        for pos in (first, last):
+            k = np.polyfit(idx[has], pos[has], 1)[0]
+            fits.append(math.degrees(math.atan(k)) * (1 if axis == 1 else -1))
+    return float(np.median(fits))
+
+
 def outline_tilt(r, content):
     """how far the card's outline is still turned in an aligned frame, in degrees: lines fitted
     through the shadow edge, row by row along the sides, column by column along the top and bottom"""
@@ -143,12 +162,13 @@ def measure(path):
             rinner = rotate(np.where(inner, 0, 255).astype(np.float32), best, centre) < 128
             cy, cx = np.nonzero((r < DARK) & rinner)
             box = (float(cx.min()), float(cy.min()), float(cx.max() + 1), float(cy.max() + 1))
-            tilt = outline_tilt(r, box)
+            full_bleed = box[2] - box[0] > 880 and box[3] - box[1] > 880
+            tilt = rim_tilt(r, box) if full_bleed else outline_tilt(r, box)
             if tilt is None or abs(tilt) < 0.005:
                 break
             # which way to turn: whichever leaves less tilt
             r2 = rotate(g, best + tilt, centre)
-            t2 = outline_tilt(r2, box)
+            t2 = rim_tilt(r2, box) if full_bleed else outline_tilt(r2, box)
             best = best + tilt if t2 is not None and abs(t2) < abs(tilt) else best - tilt
         r = rotate(g, best, centre)
         rinner = rotate(np.where(inner, 0, 255).astype(np.float32), best, centre) < 128

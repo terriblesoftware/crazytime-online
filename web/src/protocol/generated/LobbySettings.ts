@@ -27,9 +27,10 @@ cards_removed_at_correct_error_report: number,
  */
 max_cards_picked_up_when_losing: MaxCardsPickedUpWhenLosing, 
 /**
- * when a match starts, the most cards handed out to each player. The deck is always split
- * evenly (everyone gets `deck / players`, the remainder stays in the table pool); this only
- * caps each share. `None` deals the whole deck.
+ * how many cards each player is dealt when a match starts (not a limit on how many they may
+ * hold later). The deck is always split evenly (everyone gets `deck / players`, the remainder
+ * stays in the table pool); a number deals that many instead, at most the even share. `None`
+ * deals the whole deck.
  */
 n_cards_per_player: number | null, 
 /**

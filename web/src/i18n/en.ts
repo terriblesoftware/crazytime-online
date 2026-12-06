@@ -130,10 +130,10 @@ export const en = {
   },
   settings: {
     maxPlayers: "Max players",
-    cardsPerPlayer: "Max cards per player",
+    cardsPerPlayer: "Starting cards per player",
     wholeDeck: "whole deck",
     wholeDeckHint:
-      "The deck is split evenly; leftovers stay on the table. Empty = deal the whole deck, a number caps each share.",
+      "How many cards everyone is dealt when a match starts (there is no limit on how many you can hold later). Empty = the whole deck, split evenly; leftovers stay on the table.",
     maxPickup: "Max cards picked up when losing",
     unlimited: "unlimited",
     cards: "cards",

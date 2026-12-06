@@ -59,9 +59,10 @@ pub struct LobbySettings {
     /// how many of the revealed cards you will pick up if you lose the round
     pub max_cards_picked_up_when_losing: MaxCardsPickedUpWhenLosing,
 
-    /// when a match starts, the most cards handed out to each player. The deck is always split
-    /// evenly (everyone gets `deck / players`, the remainder stays in the table pool); this only
-    /// caps each share. `None` deals the whole deck.
+    /// how many cards each player is dealt when a match starts (not a limit on how many they may
+    /// hold later). The deck is always split evenly (everyone gets `deck / players`, the remainder
+    /// stays in the table pool); a number deals that many instead, at most the even share. `None`
+    /// deals the whole deck.
     pub n_cards_per_player: Option<usize>,
 
     /// how long an action should take before the player loses on timeout

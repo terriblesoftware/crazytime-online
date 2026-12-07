@@ -162,6 +162,18 @@ export function handPixels(kind: HandKind, skin: HandSkin = DEFAULT_SKIN): [numb
 }
 
 /** crisp SVG markup for DOM use */
+/**
+ * Where the arm runs across the sprite, as a fraction of its width (the middle of the forearm's
+ * bottom rows): anchoring there makes a hand point straight at its tip, with no sideways offset.
+ */
+export function handAxisX(kind: HandKind): number {
+  const pixels = handPixels(kind);
+  const rows = pixels.filter(([, y]) => y >= HAND_H - 6);
+  if (rows.length === 0) return 0.5;
+  const xs = rows.map(([x]) => x);
+  return (Math.min(...xs) + Math.max(...xs) + 1) / 2 / HAND_W;
+}
+
 export function handSvg(kind: HandKind, skin: HandSkin = DEFAULT_SKIN): string {
   const rects = handPixels(kind, skin)
     .map(([x, y, c]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${c}"/>`)

@@ -13,6 +13,7 @@ import {
   HAND_H,
   HAND_TIP_Y,
   HAND_W,
+  handAxisX,
   handCanvas,
   skinKey,
   type HandKind,
@@ -943,8 +944,9 @@ export class TableScene {
     const angle = seatAngle(index, g.seats);
     const rotation = seatRotation(index, g.seats);
     const previous = this.#hitHands.get(player);
-    const jitter = () => (Math.random() - 0.5) * g.card * 0.35;
-    const tip = previous?.tip ?? { x: 50 + jitter(), y: 50 + jitter() };
+    // every hand lands dead centre, its arm pointing straight at the middle: no offsets that
+    // would turn a pile of hands into a pinwheel
+    const tip = previous?.tip ?? { x: 50, y: 50 };
     let layer = this.#hits.children.length;
     if (previous) {
       const live = previous.sprites.filter((sprite) => !sprite.destroyed);
@@ -963,7 +965,7 @@ export class TableScene {
     for (const [kind, offset] of hands) {
       const skin = this.#lobby?.players.find((p) => p.id === player)?.skin ?? DEFAULT_SKIN;
       const sprite = new Sprite(this.#handTexture(kind, skin));
-      sprite.anchor.set(0.5, HAND_TIP_Y / HAND_H);
+      sprite.anchor.set(handAxisX(kind), HAND_TIP_Y / HAND_H);
       const width = g.card * 1.05;
       sprite.width = width;
       sprite.height = (width / HAND_W) * HAND_H;

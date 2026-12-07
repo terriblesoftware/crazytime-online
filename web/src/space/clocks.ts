@@ -15,95 +15,77 @@ import {
 } from "three";
 
 /**
- * The melted clock of the start screen: one pocket watch (silver case, winding crown and bow, a
- * pale dial with Roman numerals) hanging about the CHAOZ TIME logo. It wanders slowly round the
+ * The melted clock of the start screen: one translucent violet clock face (light Roman numerals
+ * on a dark dial, the nebula showing through) hanging about the CHAOZ TIME logo. It wanders slowly round the
  * logo and keeps melting: its lower half sags and drips, the drip slides from side to side, and the
  * whole face wobbles like soft wax. Placed relative to the camera, so it stays with the logo.
  */
 const NUMERALS = ["XII", "I", "II", "III", "IIII", "V", "VI", "VII", "VIII", "IX", "X", "XI"];
 
 /**
- * The watch, painted on a 2D canvas and handed to WebGL as plain RGBA bytes: uploading the canvas
- * itself swaps red and blue on some drivers (the clock came out pink).
+ * The clock face, painted on a 2D canvas and handed to WebGL as plain RGBA bytes: uploading the
+ * canvas itself swaps red and blue on some drivers (the clocks came out pink).
  */
-function watchTexture(): Texture {
+function faceTexture(): Texture {
   const size = 512;
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
   const g = canvas.getContext("2d", { willReadFrequently: true });
   if (!g) throw new Error("no 2d context");
-  const cx = size / 2;
-  const cy = size * 0.56;
-  const r = size * 0.4;
-  // the bow (ring) and crown on top
-  g.strokeStyle = "#b9b5d2";
-  g.lineWidth = size * 0.022;
+  const c = size / 2;
+  // the case and its rim
+  g.fillStyle = "#1c1a48";
   g.beginPath();
-  g.ellipse(cx, cy - r - size * 0.085, size * 0.05, size * 0.04, 0, 0, Math.PI * 2);
-  g.stroke();
-  const crown = g.createLinearGradient(cx - 20, 0, cx + 20, 0);
-  crown.addColorStop(0, "#6f6a8e");
-  crown.addColorStop(0.5, "#e2def2");
-  crown.addColorStop(1, "#6f6a8e");
-  g.fillStyle = crown;
-  g.fillRect(cx - size * 0.035, cy - r - size * 0.055, size * 0.07, size * 0.06);
-  // the silver case
-  const ring = g.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-  ring.addColorStop(0, "#f1eefb");
-  ring.addColorStop(0.45, "#a7a2c4");
-  ring.addColorStop(1, "#57537a");
-  g.fillStyle = ring;
-  g.beginPath();
-  g.arc(cx, cy, r, 0, Math.PI * 2);
+  g.arc(c, c, c - 4, 0, Math.PI * 2);
   g.fill();
+  g.strokeStyle = "#5c58c4";
+  g.lineWidth = 10;
+  g.stroke();
   // the dial
-  const dial = g.createRadialGradient(cx - r * 0.3, cy - r * 0.35, r * 0.1, cx, cy, r * 0.9);
-  dial.addColorStop(0, "#e6e2f4");
-  dial.addColorStop(1, "#a59ec8");
+  const dial = g.createRadialGradient(c * 0.8, c * 0.75, 10, c, c, c * 0.9);
+  dial.addColorStop(0, "#2e2a7a");
+  dial.addColorStop(1, "#110f34");
   g.fillStyle = dial;
   g.beginPath();
-  g.arc(cx, cy, r * 0.86, 0, Math.PI * 2);
+  g.arc(c, c, c * 0.88, 0, Math.PI * 2);
   g.fill();
-  g.strokeStyle = "#3b3560";
-  g.lineWidth = 3;
-  g.stroke();
   // ticks, numerals, hands
-  g.strokeStyle = "#1d1834";
-  g.fillStyle = "#1d1834";
+  g.strokeStyle = "#a4a6f0";
+  g.fillStyle = "#a4a6f0";
   for (let i = 0; i < 60; i++) {
     const a = (i / 60) * Math.PI * 2;
     const long = i % 5 === 0;
-    g.lineWidth = long ? 4 : 1.5;
+    g.lineWidth = long ? 5 : 2;
     g.beginPath();
-    g.moveTo(cx + Math.sin(a) * r * 0.82, cy - Math.cos(a) * r * 0.82);
-    g.lineTo(cx + Math.sin(a) * r * (long ? 0.74 : 0.78), cy - Math.cos(a) * r * (long ? 0.74 : 0.78));
+    g.moveTo(c + Math.sin(a) * c * 0.84, c - Math.cos(a) * c * 0.84);
+    g.lineTo(c + Math.sin(a) * c * (long ? 0.76 : 0.8), c - Math.cos(a) * c * (long ? 0.76 : 0.8));
     g.stroke();
   }
-  g.font = `bold ${String(size * 0.068)}px "Source Serif 4", Georgia, serif`;
+  g.font = `bold ${String(size * 0.085)}px "Source Serif 4", Georgia, serif`;
   g.textAlign = "center";
   g.textBaseline = "middle";
   NUMERALS.forEach((numeral, i) => {
     const a = (i / 12) * Math.PI * 2;
     g.save();
-    g.translate(cx + Math.sin(a) * r * 0.62, cy - Math.cos(a) * r * 0.62);
+    g.translate(c + Math.sin(a) * c * 0.62, c - Math.cos(a) * c * 0.62);
     g.rotate(a);
     g.fillText(numeral, 0, 0);
     g.restore();
   });
   g.lineCap = "round";
   for (const [angle, length, width] of [
-    [2.1, 0.4, 8],
-    [5.6, 0.6, 5],
+    [2.1, 0.42, 9],
+    [5.6, 0.62, 6],
   ] as const) {
     g.lineWidth = width;
     g.beginPath();
-    g.moveTo(cx, cy);
-    g.lineTo(cx + Math.sin(angle) * r * length, cy - Math.cos(angle) * r * length);
+    g.moveTo(c, c);
+    g.lineTo(c + Math.sin(angle) * c * length, c - Math.cos(angle) * c * length);
     g.stroke();
   }
   g.beginPath();
-  g.arc(cx, cy, 9, 0, Math.PI * 2);
+  g.arc(c, c, 10, 0, Math.PI * 2);
   g.fill();
 
   // rows bottom-up, as WebGL expects with flipY off
@@ -131,7 +113,10 @@ export interface LogoClock {
 export function makeLogoClock(): LogoClock {
   const material = new ShaderMaterial({
     side: DoubleSide,
-    uniforms: { uMap: { value: watchTexture() }, uTime: { value: 0 } },
+    // translucent: the nebula shows through, so it melts into the sky
+    transparent: true,
+    depthWrite: false,
+    uniforms: { uMap: { value: faceTexture() }, uTime: { value: 0 } },
     vertexShader: /* glsl */ `
       uniform float uTime;
       varying vec2 vUv;
@@ -163,13 +148,15 @@ export function makeLogoClock(): LogoClock {
       varying vec2 vUv;
       varying vec3 vView;
       void main() {
-        vec4 tex = texture2D(uMap, vUv);
-        if (tex.a < 0.5) discard;
-        // lit by the nebula from above, from the bending surface's own slope
+        vec2 p = vUv - 0.5;
+        if (length(p) > 0.5) discard;
+        vec3 col = texture2D(uMap, vUv).rgb;
+        // a cool sheen where the soft face turns to the light, a faint glow round the rim
         vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
-        float lit = 0.55 + 0.45 * abs(dot(n, normalize(vec3(-0.3, 0.8, 0.5))));
-        vec3 col = tex.rgb * vec3(0.78, 0.74, 1.0) * lit * 0.62;
-        gl_FragColor = vec4(col, 1.0);
+        float facing = abs(dot(n, normalize(-vView)));
+        float rim = smoothstep(0.42, 0.5, length(p));
+        col = col * (0.55 + 0.45 * facing) + rim * vec3(0.08, 0.08, 0.3);
+        gl_FragColor = vec4(col * 0.85, 0.55 + 0.2 * rim);
       }
     `,
   });
@@ -199,7 +186,7 @@ export function makeLogoClock(): LogoClock {
       mesh.rotateZ(Math.sin(t * 0.05) * 0.45);
       mesh.rotateX(Math.sin(t * 0.07 + 1) * 0.25);
       mesh.rotateY(Math.sin(t * 0.06 + 2) * 0.3);
-      mesh.scale.setScalar(0.4 * 2 * tanH * distance);
+      mesh.scale.setScalar(0.36 * 2 * tanH * distance);
     },
   };
 }

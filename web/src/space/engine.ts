@@ -326,6 +326,9 @@ export class Space {
     host.appendChild(this.canvas);
     this.#showClock();
     this.#resize();
+    // moving a WebGL canvas can leave it blank until it is drawn again: draw now, before the
+    // browser composites (otherwise some browsers flash an empty frame)
+    this.#step(0, performance.now());
   }
 
   /** the melted clock belongs to the start screen: shown while its backdrop is the one in front */
@@ -338,8 +341,10 @@ export class Space {
     if (i >= 0) this.#hosts.splice(i, 1);
     const top = this.#hosts.at(-1);
     this.#showClock();
-    if (top) top.el.appendChild(this.canvas);
-    else {
+    if (top) {
+      top.el.appendChild(this.canvas);
+      this.#step(0, performance.now());
+    } else {
       // nobody is looking: stop drawing
       this.canvas.remove();
       this.setLive(false);
@@ -644,6 +649,8 @@ export class Space {
     const pixel = this.#pixel ?? PIXEL;
     const w = Math.max(1, Math.ceil(innerWidth / pixel));
     const h = Math.max(1, Math.ceil(innerHeight / pixel));
+    // setting a canvas's size clears it (even to the same size): only when it really changes
+    if (this.canvas.width === w && this.canvas.height === h) return;
     this.#renderer.setSize(w, h, false);
     this.#composer.setSize(w, h);
     this.#camera.aspect = w / h;

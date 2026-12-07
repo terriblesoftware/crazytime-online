@@ -125,8 +125,10 @@ export function makeSaucer(): Saucer {
           if (mod(ring, 2.0) > 0.5 && fract(a * 4.0 / PI + 0.25) < 0.12) col = vec3(0.2, 0.22, 0.5);
           float lights = fract(a * 10.0 / PI);
           if (abs(r - 0.6) < 0.025 && lights > 0.3 && lights < 0.7) {
-            float blink = step(0.4, fract(uTime * 0.8 + floor(a * 10.0 / PI) * 0.17));
-            glow += vec3(0.6, 0.9, 1.0) * (0.5 + 0.5 * blink);
+            // a soft pulse running round the ring (not hard on/off: up close the lights are big,
+            // and blinking them would flicker the whole screen)
+            float pulse = 0.5 + 0.5 * sin(uTime * 2.2 - floor(a * 10.0 / PI) * 0.9);
+            glow += vec3(0.6, 0.9, 1.0) * (0.72 + 0.28 * pulse);
           }
           if (r < 0.19) {
             // the emitter: a lens, and while the beam is on a blinding light

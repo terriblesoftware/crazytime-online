@@ -9,6 +9,13 @@ const check = (label, ok) => {
 };
 await hostWithBots(page, "http://localhost:5173/", ["Rookie", "Rookie"]);
 await page.waitForTimeout(800);
+// a long turn timeout: on a software GPU the checks below take a while, and the round must not
+// time out (closing the hands) before they are done
+await page.evaluate(() => {
+  const settings = globalThis.__session.model.lobby.settings;
+  globalThis.__session.send({ SetSettings: { ...settings, action_timeout_rate: 120000 } });
+});
+await page.waitForTimeout(300);
 await send(page, "StartMatch");
 await page.waitForFunction(() => globalThis.__session.model.lobby?.game?.match?.round, null, { timeout: 15000 });
 await page.waitForTimeout(600);

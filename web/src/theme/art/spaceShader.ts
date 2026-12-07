@@ -126,7 +126,7 @@ export function startSpaceShader(
   canvas: HTMLCanvasElement,
   options: SpaceShaderOptions,
 ): (() => void) | null {
-  const gl = canvas.getContext("webgl", { antialias: false, premultipliedAlpha: false });
+  const gl = canvas.getContext("webgl", { antialias: false, alpha: false });
   if (!gl) return null;
   const vs = compile(gl, gl.VERTEX_SHADER, VERTEX);
   const fs = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);

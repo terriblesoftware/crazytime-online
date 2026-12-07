@@ -25,7 +25,20 @@ const ALLOWED = {
   // the 3D space the game happens in (backdrop, arrival): three.js lives only here
   space: ["theme", "lib"],
   ui: ["app", "model", "director", "input", "protocol", "theme", "space", "i18n", "audio", "lib"],
-  app: ["protocol", "net", "model", "director", "scene", "input", "ui", "audio", "theme", "i18n", "lib"],
+  app: [
+    "protocol",
+    "net",
+    "model",
+    "director",
+    "scene",
+    "space",
+    "input",
+    "ui",
+    "audio",
+    "theme",
+    "i18n",
+    "lib",
+  ],
 };
 const LAYERS = Object.keys(ALLOWED);
 

@@ -9,3 +9,7 @@ const target = document.getElementById("app");
 if (!target) throw new Error("missing #app mount point");
 
 export default mount(App, { target });
+
+// dev only: ?bench=<collector URL> runs a performance measurement and posts the results there
+const bench = import.meta.env.DEV ? new URLSearchParams(location.search).get("bench") : null;
+if (bench) void import("$app/bench").then((m) => m.runBench(bench));

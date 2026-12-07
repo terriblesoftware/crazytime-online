@@ -1,5 +1,6 @@
 import {
   AdditiveBlending,
+  Object3D,
   BufferAttribute,
   BufferGeometry,
   Matrix3,
@@ -170,6 +171,9 @@ export class Space {
   readonly #composer: EffectComposer;
   readonly #lens: ShaderPass;
   readonly #finish: ShaderPass;
+  readonly #bloom: UnrealBloomPass;
+  /** the scene's parts by name, for benchmark() */
+  readonly #parts = new Map<string, Object3D[]>();
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(62, 16 / 9, 0.5, 4000);
   readonly #sky: ShaderMaterial;
@@ -210,9 +214,11 @@ export class Space {
     const sky = makeSky(paintSky(this.#renderer, 1536).texture);
     this.#sky = sky.material;
     this.#scene.add(sky.mesh);
+    this.#parts.set("sky", [sky.mesh]);
     const stars = makeStars();
     this.#stars = stars.material;
     this.#scene.add(stars.points);
+    this.#parts.set("stars", [stars.points]);
     this.#hole = makeBlackHole(new Vector3(-170, -70, -360), new Vector3(0.25, 1, 0.55));
     this.#scene.add(this.#hole.group);
     this.#clock = makeLogoClock();
@@ -288,7 +294,8 @@ export class Space {
     this.#composer.addPass(new RenderPass(this.#scene, this.#camera));
     this.#lens = new ShaderPass(LENS);
     this.#composer.addPass(this.#lens);
-    this.#composer.addPass(new UnrealBloomPass(new Vector2(256, 256), 0.6, 0.3, 0.4));
+    this.#bloom = new UnrealBloomPass(new Vector2(256, 256), 0.6, 0.3, 0.4);
+    this.#composer.addPass(this.#bloom);
     this.#finish = new ShaderPass(FINISH);
     this.#composer.addPass(this.#finish);
 
@@ -523,9 +530,103 @@ export class Space {
     idle.saucer.group.visible = true;
   }
 
+  /** render scale override for benchmark() (null: PIXEL) */
+  #pixel: number | null = null;
+
+  /**
+   * Dev tool: GPU time per frame (ms, median of `frames`) of the whole space, then with each part
+   * of the scene or each post pass switched off in turn (the difference is that part's cost), at
+   * other render scales, plus the one-off cost of painting the sky. Needs
+   * EXT_disjoint_timer_query_webgl2 (a real GPU).
+   */
+  async benchmark(frames = 40): Promise<Record<string, number | string>> {
+    const gl = this.#renderer.getContext() as WebGL2RenderingContext;
+    const ext = gl.getExtension("EXT_disjoint_timer_query_webgl2") as { TIME_ELAPSED_EXT: number } | null;
+    if (!ext) return { error: "no GPU timer queries" };
+    const wasLive = this.#running;
+    this.setLive(false);
+    this.#parts.set("grid+nodes+disk", this.#hole.group.children.slice());
+    this.#parts.set("clock", [this.#clock.mesh]);
+    this.#parts.set(
+      "saucers",
+      this.#flyers.map((f) => f.saucer.group),
+    );
+    const after = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+    const measure = async (): Promise<number> => {
+      const queries: WebGLQuery[] = [];
+      for (let i = 0; i < frames; i++) {
+        const q = gl.createQuery();
+        gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+        this.#step(1 / 60, performance.now());
+        gl.endQuery(ext.TIME_ELAPSED_EXT);
+        queries.push(q);
+        if (i % 8 === 7) await after();
+      }
+      gl.finish();
+      for (let k = 0; k < 20; k++) await after();
+      const times = queries
+        .map((q) => {
+          const ns = gl.getQueryParameter(q, gl.QUERY_RESULT) as number;
+          gl.deleteQuery(q);
+          return ns / 1e6;
+        })
+        .sort((a, b) => a - b);
+      return Math.round((times[Math.floor(times.length / 2)] ?? 0) * 1000) / 1000;
+    };
+    const out: Record<string, number | string> = {};
+    const size = this.#renderer.getSize(new Vector2());
+    out["render size"] = `${String(size.x)}x${String(size.y)}`;
+    // make sure some saucers are in the air and the clock is shown, so they count
+    for (let i = 0; i < 8; i++)
+      this.#launch(this.#time, this.#camera.position, this.#camera.quaternion, "background");
+    const clockWas = this.#clock.mesh.visible;
+    this.#clock.mesh.visible = true;
+    const full = await measure();
+    out["full frame"] = full;
+    for (const [name, objects] of this.#parts) {
+      const was = objects.map((o) => o.visible);
+      for (const o of objects) o.visible = false;
+      out[`- ${name}`] = Math.round((full - (await measure())) * 1000) / 1000;
+      objects.forEach((o, i) => (o.visible = was[i] ?? true));
+    }
+    for (const [name, pass] of [
+      ["lens pass", this.#lens],
+      ["bloom pass", this.#bloom],
+      ["finish pass", this.#finish],
+    ] as const) {
+      pass.enabled = false;
+      out[`- ${name}`] = Math.round((full - (await measure())) * 1000) / 1000;
+      pass.enabled = true;
+    }
+    for (const scale of [3, 1.5, 1]) {
+      this.#pixel = scale;
+      this.#resize();
+      out[`full frame at 1/${String(scale)} scale`] = await measure();
+    }
+    this.#pixel = null;
+    this.#resize();
+    this.#clock.mesh.visible = clockWas;
+    // the sky's one-off painting
+    {
+      const q = gl.createQuery();
+      const cpu = performance.now();
+      gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+      const target = paintSky(this.#renderer, 1536);
+      gl.endQuery(ext.TIME_ELAPSED_EXT);
+      gl.finish();
+      out["sky paint (cpu wall ms)"] = Math.round(performance.now() - cpu);
+      for (let k = 0; k < 20; k++) await after();
+      out["sky paint (gpu ms)"] = Math.round((gl.getQueryParameter(q, gl.QUERY_RESULT) as number) / 1e6);
+      target.dispose();
+    }
+    this.setLive(wasLive);
+    return out;
+  }
+
   readonly #resize = (): void => {
-    const w = Math.max(1, Math.ceil(innerWidth / PIXEL));
-    const h = Math.max(1, Math.ceil(innerHeight / PIXEL));
+    const pixel = this.#pixel ?? PIXEL;
+    const w = Math.max(1, Math.ceil(innerWidth / pixel));
+    const h = Math.max(1, Math.ceil(innerHeight / pixel));
     this.#renderer.setSize(w, h, false);
     this.#composer.setSize(w, h);
     this.#camera.aspect = w / h;

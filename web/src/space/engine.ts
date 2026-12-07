@@ -46,7 +46,9 @@ export const ABDUCTION = {
 } as const;
 
 /** distant saucers drifting by now and then (decoration: other lobbies, symbolically) */
-const FLYERS = 2;
+const FLYERS = 3;
+/** beyond this a saucer is smaller than a pixel */
+const FLYER_FAR = 1500;
 
 /** size of one art pixel in CSS pixels */
 const PIXEL = 2;
@@ -157,8 +159,8 @@ interface Flyer {
   readonly from: Vector3;
   readonly velocity: Vector3;
   start: number;
-  /** it has come into view (so leaving the view again ends its trip) */
-  seen: boolean;
+  /** seconds until it reaches the far end of its line (out of sight again) */
+  duration: number;
   active: boolean;
 }
 
@@ -265,7 +267,7 @@ export class Space {
         from: new Vector3(),
         velocity: new Vector3(),
         start: 0,
-        seen: false,
+        duration: 0,
         active: false,
       });
     }
@@ -401,9 +403,15 @@ export class Space {
     return Math.abs(ndc.x) < 1.2 && Math.abs(ndc.y) < 1.2;
   }
 
+  /** out of sight: off the screen, or so far away it is smaller than a pixel */
+  #hidden(p: Vector3, eye: Vector3): boolean {
+    return !this.#inView(p) || p.distanceTo(eye) > FLYER_FAR;
+  }
+
   /**
-   * Distant saucers: now and then one sets off from just outside the view, crosses the sky ahead
-   * and is only put away once it has left the view again, so none pops in or out.
+   * Distant saucers: now and then one flies a straight line through some point in the view, in any
+   * direction: across, off into the far distance, out of it towards a side, down from high up...
+   * The line starts and ends out of sight (off screen or too far to see), so none pops in or out.
    */
   #fly(t: number, eye: Vector3, look: Quaternion): void {
     for (const f of this.#flyers) {
@@ -413,35 +421,41 @@ export class Space {
       g.position.copy(f.from).addScaledVector(f.velocity, age);
       g.position.y += Math.sin(t * 1.3 + f.start) * 2;
       g.rotation.set(0, t * 0.4, Math.sin(t * 0.9 + f.start) * 0.12);
-      // gone once it has been seen and left the view again (or after a long while, just in case)
-      const seen = this.#inView(g.position);
-      if (seen) f.seen = true;
-      if ((f.seen && !seen) || age > 60) {
+      if (age >= f.duration) {
         f.active = false;
         g.visible = false;
       }
     }
     if (t < this.#nextFlyer) return;
+    // irregular gaps: mostly a while, now and then two close together
+    this.#nextFlyer = t + (Math.random() < 0.2 ? 1.5 + Math.random() * 3 : 6 + Math.random() * 14);
     const idle = this.#flyers.find((f) => !f.active);
-    this.#nextFlyer = t + 6 + Math.random() * 12;
     if (!idle) return;
-    // a point far off in the view, and a sideways line through it
+    // a point somewhere in the view, near or far
     const ahead = new Vector3(0, 0, -1).applyQuaternion(look);
-    const yaw = (Math.random() - 0.5) * 1.1;
-    const dir = ahead.clone().applyAxisAngle(new Vector3(0, 1, 0), yaw);
-    dir.y += -0.12 + Math.random() * 0.4;
-    dir.normalize();
-    const centre = eye.clone().addScaledVector(dir, 260 + Math.random() * 180);
-    const across = new Vector3(-dir.z, (Math.random() - 0.5) * 0.3, dir.x).normalize();
-    if (Math.random() < 0.5) across.negate();
-    // start back along the line until it is out of sight
-    const from = centre.clone();
-    for (let i = 0; i < 80 && this.#inView(from); i++) from.addScaledVector(across, -15);
-    if (this.#inView(from)) return;
+    const through = ahead
+      .clone()
+      .applyAxisAngle(new Vector3(0, 1, 0), (Math.random() - 0.5) * 1.3)
+      .add(new Vector3(0, -0.2 + Math.random() * 0.6, 0))
+      .normalize();
+    const via = eye.clone().addScaledVector(through, 180 + Math.random() ** 1.5 * 520);
+    if (!this.#inView(via)) return;
+    // any heading, a little flatter than not
+    const heading = new Vector3(Math.random() - 0.5, (Math.random() - 0.5) * 0.7, Math.random() - 0.5);
+    if (heading.lengthSq() < 1e-3) return;
+    heading.normalize();
+    // walk out both ways until out of sight
+    const step = 20;
+    const from = via.clone();
+    for (let i = 0; i < 200 && !this.#hidden(from, eye); i++) from.addScaledVector(heading, -step);
+    const to = via.clone();
+    for (let i = 0; i < 200 && !this.#hidden(to, eye); i++) to.addScaledVector(heading, step);
+    if (!this.#hidden(from, eye) || !this.#hidden(to, eye)) return;
+    const speed = 35 + Math.random() * 45;
     idle.from.copy(from);
-    idle.velocity.copy(across).multiplyScalar(30 + Math.random() * 25);
+    idle.velocity.copy(heading).multiplyScalar(speed);
     idle.start = t;
-    idle.seen = false;
+    idle.duration = from.distanceTo(to) / speed;
     idle.active = true;
     idle.saucer.group.position.copy(from);
     idle.saucer.group.visible = true;

@@ -301,6 +301,23 @@ export class Space {
 
     this.#resize();
     addEventListener("resize", this.#resize);
+    this.#precompile();
+  }
+
+  /**
+   * Compile every material now, including those only shown later (the abduction's saucer, beam,
+   * motes and dust; the logo clock), so they do not stall the frame they first appear in.
+   */
+  #precompile(): void {
+    const hidden: Object3D[] = [];
+    this.#scene.traverse((o) => {
+      if (!o.visible) {
+        hidden.push(o);
+        o.visible = true;
+      }
+    });
+    this.#renderer.compile(this.#scene, this.#camera);
+    for (const o of hidden) o.visible = false;
   }
 
   /** show the space inside `host` (the latest host wins; detaching hands it back) */

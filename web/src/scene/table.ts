@@ -234,7 +234,10 @@ export class TableScene {
     }
   }
 
-  static async create(host: HTMLElement, hooks: TableHooks): Promise<TableScene> {
+  /** a table application set up ahead of time (warmUp), handed to the next create() */
+  static #spare: Promise<Application> | null = null;
+
+  static async #newApp(): Promise<Application> {
     await Promise.all([
       ...["30px VT323", "14px Silkscreen", "16px 'Pixelify Sans'", "700 16px 'Pixelify Sans'"].map((font) =>
         document.fonts.load(font),
@@ -243,12 +246,41 @@ export class TableScene {
     ]);
     const app = new Application();
     await app.init({
-      resizeTo: host,
+      width: 1,
+      height: 1,
       backgroundAlpha: 0,
       antialias: true,
       autoDensity: true,
       resolution: Math.min(2, window.devicePixelRatio || 1),
     });
+    // draw a shape, a text and a sprite once, so the renderer compiles its shaders and builds
+    // its pipes now rather than on the table's first frame
+    const warm = new Container();
+    warm.addChild(new Graphics().rect(0, 0, 1, 1).fill(0xffffff));
+    warm.addChild(new Text({ text: "0", style: { fontFamily: "VT323", fontSize: 8 } }));
+    warm.addChild(new Sprite(Texture.WHITE));
+    app.stage.addChild(warm);
+    app.render();
+    app.stage.removeChild(warm);
+    warm.destroy({ children: true });
+    return app;
+  }
+
+  /**
+   * Do the slow first-time work ahead of time (fonts, card art, Pixi's renderer: its modules, its
+   * WebGL context, its shaders: about a quarter of a second), so the table appears without a
+   * stall. The application is kept and used by the next table.
+   */
+  static warmUp(): Promise<void> {
+    TableScene.#spare ??= TableScene.#newApp();
+    return TableScene.#spare.then(() => undefined);
+  }
+
+  static async create(host: HTMLElement, hooks: TableHooks): Promise<TableScene> {
+    const spare = TableScene.#spare;
+    TableScene.#spare = null;
+    const app = await (spare ?? TableScene.#newApp());
+    app.resizeTo = host;
     host.appendChild(app.canvas);
     const scene = new TableScene(app, hooks);
     // the pointer, for holding a revealing card while its pile is hovered (#overRevealedPile)

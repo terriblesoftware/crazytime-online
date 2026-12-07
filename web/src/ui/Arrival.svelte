@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { DOOR_SEAM, paintBayDoor } from "$theme/art/bayDoor";
+  import { DOOR_SEAM, bayDoorUrl } from "$theme/art/bayDoor";
   import { ABDUCTION, getSpace } from "$space/engine";
   import SpaceBackdrop from "$ui/SpaceBackdrop.svelte";
 
@@ -24,21 +24,28 @@
 
   $effect(() => {
     // the door at a third of the screen's size, scaled up with hard pixels
-    door = paintBayDoor(Math.ceil(innerWidth / 3), Math.ceil(innerHeight / 3)).toDataURL();
+    door = bayDoorUrl(Math.ceil(innerWidth / 3), Math.ceil(innerHeight / 3));
     const at = (ms: number, next: () => void) => timers.push(setTimeout(next, ms));
     const space = abduct ? getSpace() : null;
     const aboard = space ? ABDUCTION.OUT : 0;
-    space?.abduct();
-    at(aboard, () => {
-      phase = "door";
-      space?.cruise(); // behind the door, the ship flies on
+    // the screen behind is built in this same moment (a heavy first frame); start the clock on
+    // the first frame drawn after that, so the cutscene plays smoothly from its very start
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        space?.abduct();
+        at(aboard, () => {
+          phase = "door";
+          space?.cruise(); // behind the door, the ship flies on
+        });
+        // after the abduction the light fades off the door first
+        const settle = space ? 700 : 0;
+        at(aboard + settle + 400, () => (phase = "unlock"));
+        at(aboard + settle + 700, () => (phase = "open"));
+        at(aboard + settle + 2400, done);
+      });
     });
-    // after the abduction the light fades off the door first
-    const settle = space ? 700 : 0;
-    at(aboard + settle + 400, () => (phase = "unlock"));
-    at(aboard + settle + 700, () => (phase = "open"));
-    at(aboard + settle + 2400, done);
     return () => {
+      cancelAnimationFrame(frame);
       timers.forEach(clearTimeout);
     };
   });

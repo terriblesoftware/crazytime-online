@@ -36,6 +36,13 @@ function rng(seed: number) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
+/** the door as an image URL for a w×h door, painted once and kept (call ahead while idle) */
+let cached: { w: number; h: number; url: string } | null = null;
+export function bayDoorUrl(w: number, h: number): string {
+  if (cached?.w !== w || cached.h !== h) cached = { w, h, url: paintBayDoor(w, h).toDataURL() };
+  return cached.url;
+}
+
 export function paintBayDoor(w: number, h: number): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = w;

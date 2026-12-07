@@ -5,8 +5,25 @@
   import Start from "$ui/Start.svelte";
   import Toasts from "$ui/Toasts.svelte";
   import Arrival from "$ui/Arrival.svelte";
+  import { warmTable } from "$app/table.svelte";
+  import { bayDoorUrl } from "$theme/art/bayDoor";
+  import { warmFonts } from "$theme/warmFonts";
 
   session.connect();
+
+  // while the start screen sits idle, do the slow first-time work of joining ahead (the table's
+  // renderer, the bay door's art), so the arrival starts without a stall
+  const idle = (work: () => void) =>
+    "requestIdleCallback" in window ? requestIdleCallback(work, { timeout: 4000 }) : setTimeout(work, 1500);
+  $effect(() => {
+    // on the start screen (again, after leaving a lobby too)
+    if (lobby) return;
+    idle(() => {
+      void warmFonts();
+      void warmTable();
+      idle(() => bayDoorUrl(Math.ceil(innerWidth / 3), Math.ceil(innerHeight / 3)));
+    });
+  });
   const lobby = $derived(session.model.lobby);
   // entering a lobby you asked to join or host plays the arrival (not when reconnecting); with
   // animations off it is skipped: it is only decoration

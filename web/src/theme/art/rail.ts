@@ -131,6 +131,13 @@ export function paintRail(inner: readonly Pt[], width: number, seed = 7): HTMLCa
     return { x: p.x + (bx / bl) * out, y: p.y + (by / bl) * out, ax: bx / bl, ay: by / bl };
   });
 
+  const unitOf = () => 100 / RAIL_PX;
+  // per edge, so each pixel only looks at its own edge's marks
+  const scratchesOf = edges.map((_, e) => scratches.filter((m) => m.edge === e));
+  const dentsOf = edges.map((_, e) => dents.filter((m) => m.edge === e));
+  // a bracket only matters within its plate's reach of the corner
+  const reach = (bracket * 0.62 + unitOf()) * Math.SQRT2;
+
   const image = ctx.createImageData(RAIL_PX, RAIL_PX);
   const data = image.data;
   const unit = 100 / RAIL_PX;
@@ -173,16 +180,14 @@ export function paintRail(inner: readonly Pt[], width: number, seed = 7): HTMLCa
         const grime = Math.max(0, 1 - toCorner / 4) * 0.14 + (v < 0.2 ? 0.06 : 0);
         const blotch = noise(along * 0.35 + e * 9, d * 0.8) > 0.68 ? 0.08 : 0;
         let k = profile * (0.78 + 0.3 * facing) + grain - grime - blotch;
-        for (const s of scratches) {
-          if (s.edge !== e) continue;
+        for (const s of scratchesOf[e] ?? []) {
           const start = s.at * edge.len;
           if (along < start || along > start + s.size) continue;
           // a thin, slightly slanted line
           const lineV = s.across + ((along - start) / s.size) * 0.08;
           if (Math.abs(v - lineV) * width < unit * 0.55) k += s.tone > 0 ? 0.28 : -0.22;
         }
-        for (const dent of dents) {
-          if (dent.edge !== e) continue;
+        for (const dent of dentsOf[e] ?? []) {
           const ox = along - dent.at * edge.len;
           const oy = d - dent.across * width;
           const r = Math.hypot(ox, oy);
@@ -211,6 +216,7 @@ export function paintRail(inner: readonly Pt[], width: number, seed = 7): HTMLCa
       for (const c of corners) {
         const ox = x - c.x;
         const oy = y - c.y;
+        if (ox * ox + oy * oy > reach * reach) continue;
         // a square plate turned along the corner bisector
         const u = ox * c.ax + oy * c.ay;
         const w = -ox * c.ay + oy * c.ax;

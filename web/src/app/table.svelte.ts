@@ -10,6 +10,11 @@ export interface TableHandle {
   destroy(): void;
 }
 
+/** the first table's slow setup, done ahead (call while idle) */
+export function warmTable(): Promise<void> {
+  return TableScene.warmUp();
+}
+
 /** Mounts the Pixi table into `host` and wires it to the session's cues. */
 export async function mountTable(
   host: HTMLElement,

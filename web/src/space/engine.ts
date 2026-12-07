@@ -17,8 +17,8 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { makeBlackHole, type BlackHole } from "$space/blackHole";
-import { makeClocks, type Clock } from "$space/clocks";
-import { EMITTER_Y, makeSaucer, type Saucer } from "$space/saucer";
+import { makeLogoClock, type LogoClock } from "$space/clocks";
+import { EMITTER_Y, FADE_TO, makeSaucer, type Saucer } from "$space/saucer";
 import { makeSky, paintSky } from "$space/sky";
 import { makeStars } from "$space/stars";
 
@@ -46,9 +46,9 @@ export const ABDUCTION = {
 } as const;
 
 /** distant saucers drifting by now and then (decoration: other lobbies, symbolically) */
-const FLYERS = 3;
-/** beyond this a saucer is smaller than a pixel */
-const FLYER_FAR = 1500;
+const FLYERS = 10;
+/** beyond this a saucer has faded away into the haze */
+const FLYER_FAR = FADE_TO;
 
 /** size of one art pixel in CSS pixels */
 const PIXEL = 2;
@@ -175,8 +175,8 @@ export class Space {
   readonly #sky: ShaderMaterial;
   readonly #stars: ShaderMaterial;
   readonly #hole: BlackHole;
-  readonly #clocks: Clock[];
-  readonly #clockMaterial: ShaderMaterial;
+  /** the melted clock round the start screen's logo (shown by that screen only) */
+  readonly #clock: LogoClock;
   readonly #saucer: Saucer;
   readonly #flyers: Flyer[] = [];
   /** fine dust lit by the beam round where you are taken: it streams down past you as you rise */
@@ -184,6 +184,8 @@ export class Space {
   readonly #dustMaterial: ShaderMaterial;
   /** engine time (s) when the next distant saucer may set off */
   #nextFlyer = 4;
+  /** and when the next far-off one may (background traffic, far more often) */
+  #nextFar = 1;
   readonly #timed: ShaderMaterial[];
   readonly #pixelled: ShaderMaterial[];
   #mode: Mode = { kind: "cruise" };
@@ -193,7 +195,7 @@ export class Space {
   #last = 0;
   #frame = 0;
   #running = false;
-  readonly #hosts: HTMLElement[] = [];
+  readonly #hosts: { el: HTMLElement; logoClock: boolean }[] = [];
 
   constructor() {
     this.canvas = document.createElement("canvas");
@@ -213,10 +215,9 @@ export class Space {
     this.#scene.add(stars.points);
     this.#hole = makeBlackHole(new Vector3(-170, -70, -360), new Vector3(0.25, 1, 0.55));
     this.#scene.add(this.#hole.group);
-    const clocks = makeClocks();
-    this.#clocks = clocks.clocks;
-    this.#clockMaterial = clocks.material;
-    this.#scene.add(clocks.group);
+    this.#clock = makeLogoClock();
+    this.#clock.mesh.visible = false;
+    this.#scene.add(this.#clock.mesh);
     this.#saucer = makeSaucer();
     this.#saucer.group.visible = false;
     this.#scene.add(this.#saucer.group);
@@ -275,7 +276,7 @@ export class Space {
     this.#timed = [
       this.#stars,
       ...this.#hole.materials,
-      this.#clockMaterial,
+      this.#clock.material,
       ...this.#saucer.materials,
       ...this.#flyers.flatMap((f) => f.saucer.materials),
     ];
@@ -296,17 +297,24 @@ export class Space {
   }
 
   /** show the space inside `host` (the latest host wins; detaching hands it back) */
-  attach(host: HTMLElement): void {
-    this.#hosts.push(host);
+  attach(host: HTMLElement, options: { logoClock?: boolean } = {}): void {
+    this.#hosts.push({ el: host, logoClock: options.logoClock ?? false });
     host.appendChild(this.canvas);
+    this.#showClock();
     this.#resize();
   }
 
+  /** the melted clock belongs to the start screen: shown while its backdrop is the one in front */
+  #showClock(): void {
+    this.#clock.mesh.visible = this.#hosts.at(-1)?.logoClock ?? false;
+  }
+
   detach(host: HTMLElement): void {
-    const i = this.#hosts.lastIndexOf(host);
+    const i = this.#hosts.findLastIndex((h) => h.el === host);
     if (i >= 0) this.#hosts.splice(i, 1);
     const top = this.#hosts.at(-1);
-    if (top) top.appendChild(this.canvas);
+    this.#showClock();
+    if (top) top.el.appendChild(this.canvas);
     else {
       // nobody is looking: stop drawing
       this.canvas.remove();
@@ -426,32 +434,52 @@ export class Space {
         g.visible = false;
       }
     }
-    if (t < this.#nextFlyer) return;
-    // irregular gaps: mostly a while, now and then two close together
-    this.#nextFlyer = t + (Math.random() < 0.2 ? 1.5 + Math.random() * 3 : 6 + Math.random() * 14);
+    // the odd nearer one, as before: irregular gaps, now and then two close together
+    if (t >= this.#nextFlyer) {
+      this.#nextFlyer = t + (Math.random() < 0.2 ? 1.5 + Math.random() * 3 : 6 + Math.random() * 14);
+      this.#launch(t, eye, look, false);
+    }
+    // and background traffic: far off, at any height, never coming close
+    if (t >= this.#nextFar) {
+      this.#nextFar = t + 1.5 + Math.random() * 5;
+      this.#launch(t, eye, look, true);
+    }
+  }
+
+  /** send an idle saucer along a line through a point in the view; both ends out of sight */
+  #launch(t: number, eye: Vector3, look: Quaternion, far: boolean): void {
     const idle = this.#flyers.find((f) => !f.active);
     if (!idle) return;
-    // a point somewhere in the view, near or far
     const ahead = new Vector3(0, 0, -1).applyQuaternion(look);
     const through = ahead
       .clone()
       .applyAxisAngle(new Vector3(0, 1, 0), (Math.random() - 0.5) * 1.3)
-      .add(new Vector3(0, -0.2 + Math.random() * 0.6, 0))
+      .add(new Vector3(0, far ? -0.25 + Math.random() * 0.95 : -0.2 + Math.random() * 0.6, 0))
       .normalize();
-    const via = eye.clone().addScaledVector(through, 180 + Math.random() ** 1.5 * 520);
+    const distance = far ? 650 + Math.random() * 900 : 180 + Math.random() ** 1.5 * 520;
+    const via = eye.clone().addScaledVector(through, distance);
     if (!this.#inView(via)) return;
-    // any heading, a little flatter than not
-    const heading = new Vector3(Math.random() - 0.5, (Math.random() - 0.5) * 0.7, Math.random() - 0.5);
+    // any heading (far ones climb and dive as much as they cross)
+    const heading = new Vector3(
+      Math.random() - 0.5,
+      (Math.random() - 0.5) * (far ? 1.1 : 0.7),
+      Math.random() - 0.5,
+    );
+    if (far) {
+      // far traffic never heads in towards you
+      const toward = heading.dot(through);
+      if (toward < 0) heading.addScaledVector(through, -toward * 1.2);
+    }
     if (heading.lengthSq() < 1e-3) return;
     heading.normalize();
     // walk out both ways until out of sight
-    const step = 20;
+    const step = far ? 40 : 20;
     const from = via.clone();
-    for (let i = 0; i < 200 && !this.#hidden(from, eye); i++) from.addScaledVector(heading, -step);
+    for (let i = 0; i < 300 && !this.#hidden(from, eye); i++) from.addScaledVector(heading, -step);
     const to = via.clone();
-    for (let i = 0; i < 200 && !this.#hidden(to, eye); i++) to.addScaledVector(heading, step);
+    for (let i = 0; i < 300 && !this.#hidden(to, eye); i++) to.addScaledVector(heading, step);
     if (!this.#hidden(from, eye) || !this.#hidden(to, eye)) return;
-    const speed = 35 + Math.random() * 45;
+    const speed = far ? 45 + Math.random() * 70 : 35 + Math.random() * 45;
     idle.from.copy(from);
     idle.velocity.copy(heading).multiplyScalar(speed);
     idle.start = t;
@@ -548,13 +576,8 @@ export class Space {
 
     this.#fly(t, camera.position, cruiseLook);
 
-    // drifting clocks: they keep their faces turned to you, swaying and slowly turning round
-    for (const clock of this.#clocks) {
-      clock.mesh.lookAt(camera.position);
-      clock.mesh.rotateZ(clock.roll + t * clock.spin.z);
-      clock.mesh.rotateX(Math.sin(t * clock.spin.x + clock.roll) * 0.4);
-      clock.mesh.rotateY(Math.sin(t * clock.spin.y + clock.roll * 2) * 0.4);
-    }
+    if (this.#clock.mesh.visible) this.#clock.update(t, camera);
+    uniform(this.#clock.material, "uTime").value = t;
     for (const m of this.#timed) {
       const u = m.uniforms.uTime;
       if (u) u.value = t;

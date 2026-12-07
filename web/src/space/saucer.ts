@@ -23,6 +23,9 @@ export const SAUCER_RADIUS = 16;
 /** the emitter, in the saucer's local units (y down from the disc's middle) */
 export const EMITTER_Y = -0.28 * SAUCER_RADIUS;
 const BEAM_LENGTH = 70;
+/** how far off a saucer starts to fade into the haze, and is gone */
+export const FADE_FROM = 1300;
+export const FADE_TO = 2300;
 
 const PROFILE: [number, number][] = [
   [0.0, -0.28],
@@ -54,22 +57,27 @@ export interface Saucer {
 export function makeSaucer(): Saucer {
   const group = new Group();
   const hullMaterial = new ShaderMaterial({
+    // far off, a saucer fades into the haze instead of popping out of existence
+    transparent: true,
     uniforms: { uTime: { value: 0 }, uBeam: { value: 0 } },
     vertexShader: /* glsl */ `
       varying vec3 vLocal;
       varying vec3 vNormal;
       varying vec3 vView;
+      varying float vFar;
       void main() {
         vLocal = position;
         vNormal = normalize(mat3(modelMatrix) * normal);
         vec4 world = modelMatrix * vec4(position, 1.0);
         vView = normalize(cameraPosition - world.xyz);
+        vFar = smoothstep(${FADE_FROM.toFixed(1)}, ${FADE_TO.toFixed(1)}, length(cameraPosition - world.xyz));
         gl_Position = projectionMatrix * viewMatrix * world;
       }
     `,
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform float uBeam;
+      varying float vFar;
       varying vec3 vLocal;
       varying vec3 vNormal;
       varying vec3 vView;
@@ -130,7 +138,7 @@ export function makeSaucer(): Saucer {
           col += vec3(0.15, 0.25, 0.45) * uBeam * (1.0 - smoothstep(0.15, 0.4, r));
         }
         col = col * light + rim * vec3(0.4, 0.35, 0.9) * 0.6 + glow;
-        gl_FragColor = vec4(col, 1.0);
+        gl_FragColor = vec4(col, 1.0 - vFar);
       }
     `,
   });

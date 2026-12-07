@@ -28,7 +28,7 @@
 </script>
 
 <section class="start">
-  <SpaceBackdrop />
+  <SpaceBackdrop logoClock />
   <div class="perf pix" aria-label={t.sidebar.performance}><PerfToggles /></div>
   <div class="column">
     <h1 class="logo"><img src={LOGO_URL} alt={t.title} /></h1>

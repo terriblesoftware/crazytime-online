@@ -25,24 +25,24 @@ function faceTexture(): Texture {
   if (!g) throw new Error("no 2d context");
   const c = size / 2;
   // the case
-  g.fillStyle = "#241843";
+  g.fillStyle = "#1c1a48";
   g.beginPath();
   g.arc(c, c, c - 4, 0, Math.PI * 2);
   g.fill();
-  g.strokeStyle = "#6f5cb0";
+  g.strokeStyle = "#5c58c4";
   g.lineWidth = 10;
   g.stroke();
   // the dial
   const dial = g.createRadialGradient(c * 0.8, c * 0.75, 10, c, c, c * 0.9);
-  dial.addColorStop(0, "#3a2a6e");
-  dial.addColorStop(1, "#160e2e");
+  dial.addColorStop(0, "#2e2a7a");
+  dial.addColorStop(1, "#110f34");
   g.fillStyle = dial;
   g.beginPath();
   g.arc(c, c, c * 0.88, 0, Math.PI * 2);
   g.fill();
   // ticks and numerals
-  g.strokeStyle = "#a998e0";
-  g.fillStyle = "#a998e0";
+  g.strokeStyle = "#a4a6f0";
+  g.fillStyle = "#a4a6f0";
   for (let i = 0; i < 60; i++) {
     const a = (i / 60) * Math.PI * 2;
     const long = i % 5 === 0;
@@ -112,7 +112,7 @@ export interface Clock {
 }
 
 export function makeClocks(
-  count = 6,
+  count = 5,
   seed = 11,
 ): { group: Group; clocks: Clock[]; material: ShaderMaterial } {
   let s = seed;
@@ -150,7 +150,7 @@ export function makeClocks(
         // lit from the nebula: a cool sheen where the wax faces the light, rim glow at the edge
         float facing = abs(dot(normalize(vNormal), vView));
         float rim = smoothstep(0.42, 0.5, length(p));
-        col = col * (0.55 + 0.45 * facing) + rim * vec3(0.12, 0.08, 0.25);
+        col = col * (0.55 + 0.45 * facing) + rim * vec3(0.08, 0.08, 0.3);
         float far = 1.0 - smoothstep(160.0, 420.0, vDist);
         // translucent: the nebula shows through, so they melt into the sky
         gl_FragColor = vec4(col * 0.85, (0.5 + 0.2 * rim) * far * uFade);
@@ -162,11 +162,22 @@ export function makeClocks(
   for (let i = 0; i < count; i++) {
     const mesh = new Mesh(meltedGeometry(random() - 0.5, 0.22 + random() * 0.3), material);
     // spread around the sky, well clear of the camera
-    const a = (i / count) * Math.PI * 2 + random() * 0.6;
-    const up = (random() - 0.4) * 1.1;
-    const dist = 90 + random() * 90;
-    mesh.position.set(Math.cos(a) * dist, up * dist * 0.6, Math.sin(a) * dist);
-    mesh.scale.setScalar(18 + random() * 16);
+    // spread across the view ahead (the ship looks down -z), at different depths; the nearest
+    // first, then further and further off; kept clear of the black hole (lower left)
+    let a = 0;
+    let up = 0;
+    for (let tries = 0; tries < 20; tries++) {
+      a = -0.8 + (1.6 * (i + 0.2 + random() * 0.6)) / count;
+      up = -0.22 + random() * 0.5;
+      const nearHole = Math.hypot(a - 0.44, up + 0.18) < 0.3;
+      if (!nearHole) break;
+    }
+    const dist = i === 0 ? 110 + random() * 40 : 170 + random() ** 1.2 * 380;
+    const dir = { x: -Math.sin(a), y: up, z: -Math.cos(a) };
+    const len = Math.hypot(dir.x, dir.y, dir.z);
+    mesh.position.set((dir.x / len) * dist, (dir.y / len) * dist, (dir.z / len) * dist);
+    // further ones are made a little bigger, but still look smaller
+    mesh.scale.setScalar(20 + random() * 10 + dist * 0.04);
     mesh.rotation.set(random() * 0.8 - 0.4, random() * Math.PI * 2, random() * 0.9 - 0.45);
     group.add(mesh);
     clocks.push({

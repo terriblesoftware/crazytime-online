@@ -321,7 +321,11 @@ art moving (2D shader) / the still painting; below 3D there is no abduction, onl
 animations switch is a sideways rocker drawn after a real one (smooth shading, on purpose) · D87 (user's bug report and fix, 2026-12-06) "same time/clock as the previously revealed
 card" compare the cards of the last two turns only, and both turns must have laid a card: a turn
 without a card (e.g. after "next player should not reveal a card") breaks the pair, so those rules
-can no longer keep firing on the same two old cards for the rest of the round · D81 performance switches
+can no longer keep firing on the same two old cards for the rest of the round · D88 (user idea, 2026-12-07; trial) in the 3D space, distant saucers cross the sky now and then
+(decoration, standing for other lobbies; not tied to real ones). The arrival starts with a saucer
+swishing in from the side through the upper corner and up out of sight; its beam catches you and you
+rise while still looking ahead (beam light from above, dust streaming down past you), then a beat
+later you look up and are pulled in · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

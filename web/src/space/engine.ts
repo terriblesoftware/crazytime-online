@@ -1,6 +1,10 @@
 import {
+  AdditiveBlending,
+  BufferAttribute,
+  BufferGeometry,
   Matrix3,
   PerspectiveCamera,
+  Points,
   Quaternion,
   Scene,
   ShaderMaterial,
@@ -27,7 +31,22 @@ import { makeStars } from "$space/stars";
  */
 
 /** the arrival timeline, ms */
-export const ABDUCTION = { lookUp: 1300, beamOn: 1150, pullFrom: 1500, pullTo: 2900, OUT: 2900 } as const;
+export const ABDUCTION = {
+  /** a saucer swishes in from the side, through the upper corner, up out of sight */
+  swoop: 850,
+  /** its beam catches you, and you start to rise while still looking ahead */
+  beamOn: 780,
+  pullFrom: 880,
+  /** a beat later you look up at it */
+  lookFrom: 1450,
+  lookUp: 950,
+  /** pulled all the way in */
+  pullTo: 3400,
+  OUT: 3400,
+} as const;
+
+/** distant saucers drifting by now and then (decoration: other lobbies, symbolically) */
+const FLYERS = 2;
 
 /** size of one art pixel in CSS pixels */
 const PIXEL = 2;
@@ -75,11 +94,17 @@ const LENS = {
 };
 
 const FINISH = {
-  uniforms: { tDiffuse: { value: null }, uWhite: { value: 0 }, uSize: { value: new Vector2(1, 1) } },
+  uniforms: {
+    tDiffuse: { value: null },
+    uWhite: { value: 0 },
+    uBeam: { value: 0 },
+    uSize: { value: new Vector2(1, 1) },
+  },
   vertexShader: LENS.vertexShader,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
     uniform float uWhite;
+    uniform float uBeam;
     uniform vec2 uSize;
     varying vec2 vUv;
     float bayer(vec2 p) {
@@ -99,6 +124,12 @@ const FINISH = {
       // a slight pixel-art palette: fewer levels, ordered dither between them
       float levels = 40.0;
       col = floor(col * levels + 0.5 + bayer(vUv * uSize) * 0.9) / levels;
+      // the tractor beam from above: cool light falling from the top of the view, with soft rays
+      if (uBeam > 0.0) {
+        float fall = pow(vUv.y, 2.2);
+        float rays = 0.8 + 0.2 * sin(vUv.x * 40.0 + vUv.y * 6.0);
+        col += vec3(0.45, 0.72, 1.0) * fall * rays * uBeam * 0.55;
+      }
       col = mix(col, vec3(0.95, 0.98, 1.0), uWhite);
       gl_FragColor = vec4(col, 1.0);
     }
@@ -106,7 +137,28 @@ const FINISH = {
 };
 
 type Mode =
-  { kind: "cruise" } | { kind: "abduct"; start: number; from: Vector3; look: Quaternion; ufo: Vector3 };
+  | { kind: "cruise" }
+  | {
+      kind: "abduct";
+      start: number;
+      from: Vector3;
+      look: Quaternion;
+      ufo: Vector3;
+      /** where the swoop starts (off to the side) and bends through (the upper corner) */
+      swoopFrom: Vector3;
+      swoopVia: Vector3;
+      /** which way it comes from: -1 left, 1 right */
+      side: number;
+    };
+
+interface Flyer {
+  readonly saucer: Saucer;
+  from: Vector3;
+  to: Vector3;
+  start: number;
+  duration: number;
+  active: boolean;
+}
 
 export class Space {
   readonly canvas: HTMLCanvasElement;
@@ -122,6 +174,12 @@ export class Space {
   readonly #clocks: Clock[];
   readonly #clockMaterial: ShaderMaterial;
   readonly #saucer: Saucer;
+  readonly #flyers: Flyer[] = [];
+  /** fine dust lit by the beam round where you are taken: it streams down past you as you rise */
+  readonly #dust: Points;
+  readonly #dustMaterial: ShaderMaterial;
+  /** engine time (s) when the next distant saucer may set off */
+  #nextFlyer = 4;
   readonly #timed: ShaderMaterial[];
   readonly #pixelled: ShaderMaterial[];
   #mode: Mode = { kind: "cruise" };
@@ -159,7 +217,64 @@ export class Space {
     this.#saucer.group.visible = false;
     this.#scene.add(this.#saucer.group);
 
-    this.#timed = [this.#stars, ...this.#hole.materials, this.#clockMaterial, ...this.#saucer.materials];
+    {
+      const n = 900;
+      const at = new Float32Array(n * 3);
+      for (let i = 0; i < n * 3; i += 3) {
+        at[i] = (Math.random() - 0.5) * 70;
+        at[i + 1] = Math.random() * 80 - 15;
+        at[i + 2] = (Math.random() - 0.5) * 70;
+      }
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new BufferAttribute(at, 3));
+      this.#dustMaterial = new ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: AdditiveBlending,
+        uniforms: { uBeam: { value: 0 } },
+        vertexShader: /* glsl */ `
+          varying float vNear;
+          void main() {
+            vec4 view = modelViewMatrix * vec4(position, 1.0);
+            vNear = 1.0 - smoothstep(8.0, 45.0, length(view.xyz));
+            gl_Position = projectionMatrix * view;
+            gl_PointSize = length(view.xyz) < 14.0 ? 2.0 : 1.0;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uBeam;
+          varying float vNear;
+          void main() { gl_FragColor = vec4(vec3(0.6, 0.85, 1.0) * vNear * uBeam, 1.0); }
+        `,
+      });
+      this.#dust = new Points(geometry, this.#dustMaterial);
+      this.#dust.frustumCulled = false;
+      this.#dust.visible = false;
+      this.#scene.add(this.#dust);
+    }
+    for (let i = 0; i < FLYERS; i++) {
+      const saucer = makeSaucer();
+      saucer.group.visible = false;
+      saucer.group.scale.setScalar(0.9);
+      saucer.setBeam(0);
+      this.#scene.add(saucer.group);
+      this.#flyers.push({
+        saucer,
+        from: new Vector3(),
+        to: new Vector3(),
+        start: 0,
+        duration: 1,
+        active: false,
+      });
+    }
+
+    this.#timed = [
+      this.#stars,
+      ...this.#hole.materials,
+      this.#clockMaterial,
+      ...this.#saucer.materials,
+      ...this.#flyers.flatMap((f) => f.saucer.materials),
+    ];
     this.#pixelled = [this.#stars, ...this.#hole.materials, ...this.#saucer.materials].filter(
       (m) => "uPixel" in m.uniforms,
     );
@@ -231,9 +346,25 @@ export class Space {
       .clone()
       .add(new Vector3(0, 52, 0))
       .addScaledVector(forward, 9);
-    this.#mode = { kind: "abduct", start: performance.now(), from, look, ufo };
+    // it comes in from one side, low in the distance ahead, bends through the upper corner of the
+    // view and climbs out of sight to hang right above you
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const right = new Vector3(-forward.z, 0, forward.x);
+    const swoopFrom = from
+      .clone()
+      .addScaledVector(forward, 55)
+      .addScaledVector(right, side * 95)
+      .add(new Vector3(0, 6, 0));
+    const swoopVia = from
+      .clone()
+      .addScaledVector(forward, 40)
+      .addScaledVector(right, side * 10)
+      .add(new Vector3(0, 4, 0));
+    this.#mode = { kind: "abduct", start: performance.now(), from, look, ufo, swoopFrom, swoopVia, side };
     this.#saucer.group.position.copy(ufo);
     this.#saucer.group.visible = true;
+    this.#dust.position.copy(from);
+    this.#dust.visible = true;
     this.#saucer.setBeam(0);
   }
 
@@ -241,7 +372,9 @@ export class Space {
   cruise(): void {
     this.#mode = { kind: "cruise" };
     this.#saucer.group.visible = false;
+    this.#dust.visible = false;
     uniform(this.#finish, "uWhite").value = 0;
+    uniform(this.#finish, "uBeam").value = 0;
     if (!this.#running) this.#step(0, performance.now());
   }
 
@@ -256,6 +389,43 @@ export class Space {
     this.setLive(false);
     removeEventListener("resize", this.#resize);
     this.#renderer.dispose();
+  }
+
+  /** distant saucers: now and then one sets off across the sky ahead, and is hidden after */
+  #fly(t: number, eye: Vector3, look: Quaternion): void {
+    for (const f of this.#flyers) {
+      if (!f.active) continue;
+      const k = (t - f.start) / f.duration;
+      if (k >= 1 || k < 0) {
+        f.active = false;
+        f.saucer.group.visible = false;
+        continue;
+      }
+      const g = f.saucer.group;
+      g.position.lerpVectors(f.from, f.to, k);
+      g.position.y += Math.sin(t * 1.3 + f.start) * 2;
+      g.rotation.set(0, t * 0.4, Math.sin(t * 0.9 + f.start) * 0.12);
+    }
+    if (t < this.#nextFlyer) return;
+    const idle = this.#flyers.find((f) => !f.active);
+    this.#nextFlyer = t + 6 + Math.random() * 12;
+    if (!idle) return;
+    // somewhere ahead (within the view, roughly), far off, crossing sideways
+    const ahead = new Vector3(0, 0, -1).applyQuaternion(look);
+    const yaw = (Math.random() - 0.5) * 1.4;
+    const dir = ahead.clone().applyAxisAngle(new Vector3(0, 1, 0), yaw);
+    dir.y += -0.15 + Math.random() * 0.5;
+    dir.normalize();
+    const centre = eye.clone().addScaledVector(dir, 260 + Math.random() * 180);
+    const across = new Vector3(-dir.z, (Math.random() - 0.5) * 0.3, dir.x).normalize();
+    if (Math.random() < 0.5) across.negate();
+    const length = 260 + Math.random() * 160;
+    idle.from.copy(centre).addScaledVector(across, -length / 2);
+    idle.to.copy(centre).addScaledVector(across, length / 2);
+    idle.start = t;
+    idle.duration = 7 + Math.random() * 6;
+    idle.active = true;
+    idle.saucer.group.visible = true;
   }
 
   readonly #resize = (): void => {
@@ -292,6 +462,7 @@ export class Space {
     this.#travel.addScaledVector(new Vector3(0, 0, -1).applyQuaternion(cruiseLook), speed * dt);
 
     let white = 0;
+    let beamGlow = 0;
     if (this.#mode.kind === "abduct") {
       const m = this.#mode;
       const ms = now - m.start;
@@ -308,21 +479,39 @@ export class Space {
       const up = new Quaternion()
         .setFromAxisAngle(new Vector3(0, 1, 0), heading)
         .multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), pitch));
-      const turn = smooth(clamp01(ms / ABDUCTION.lookUp));
+      // you only look up a beat after you start to rise
+      const turn = smooth(clamp01((ms - ABDUCTION.lookFrom) / ABDUCTION.lookUp));
       camera.quaternion.copy(m.look).slerp(up, turn);
       const pull = clamp01((ms - ABDUCTION.pullFrom) / (ABDUCTION.pullTo - ABDUCTION.pullFrom));
-      camera.position.copy(m.from).lerp(emitter, pull ** 2.3 * 0.97);
+      // the rise is felt at once (the world slides down while you still look ahead), then speeds up
+      const early = smooth(clamp01(pull / 0.45));
+      camera.position.copy(m.from).lerp(emitter, (0.3 * early + 0.7 * pull ** 2.8) * 0.97);
       // a little sway, as if hanging in the beam
       camera.position.x += Math.sin(ms / 260) * 0.5 * (1 - pull);
-      this.#saucer.setBeam(smooth(clamp01((ms - ABDUCTION.beamOn) / 350)));
-      this.#saucer.group.rotation.y = ms / 3000;
-      this.#saucer.group.position.y = m.ufo.y + Math.sin(ms / 500) * 0.6;
+      this.#saucer.setBeam(smooth(clamp01((ms - ABDUCTION.beamOn) / 300)));
+      // the swoop: a quick curve (fast through the middle), banking into the turn
+      const k = clamp01(ms / ABDUCTION.swoop);
+      const e = smooth(k);
+      const q = 1 - e;
+      const at = m.swoopFrom
+        .clone()
+        .multiplyScalar(q * q)
+        .addScaledVector(m.swoopVia, 2 * q * e)
+        .addScaledVector(m.ufo, e * e);
+      at.y += Math.sin(ms / 500) * 0.6 * k;
+      this.#saucer.group.position.copy(at);
+      this.#saucer.group.rotation.set(0, ms / 3000, -m.side * 0.55 * (1 - k));
       white = clamp01((ms - (ABDUCTION.pullTo - 380)) / 380);
+      // the beam's light pouring down from above, while you are still looking ahead
+      beamGlow = smooth(clamp01((ms - ABDUCTION.beamOn) / 250)) * (1 - turn * 0.85);
+      uniform(this.#dustMaterial, "uBeam").value = smooth(clamp01((ms - ABDUCTION.beamOn) / 250));
     } else {
       camera.position.copy(cruisePos);
       camera.quaternion.copy(cruiseLook);
     }
     camera.updateMatrixWorld();
+
+    this.#fly(t, camera.position, cruiseLook);
 
     // drifting clocks: they keep their faces turned to you, swaying and slowly turning round
     for (const clock of this.#clocks) {
@@ -356,6 +545,7 @@ export class Space {
     uniform(this.#lens, "uRadius").value = radius;
     uniform(this.#lens, "uAspect").value = camera.aspect;
     uniform(this.#finish, "uWhite").value = white;
+    uniform(this.#finish, "uBeam").value = beamGlow;
 
     this.#composer.render(dt);
   }

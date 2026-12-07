@@ -34,15 +34,15 @@ import { makeStars } from "$space/stars";
 export const ABDUCTION = {
   /** a saucer swishes in from the side, through the upper corner, up out of sight */
   swoop: 850,
-  /** its beam catches you, and you start to rise while still looking ahead */
-  beamOn: 780,
-  pullFrom: 880,
-  /** a beat later you look up at it */
-  lookFrom: 1450,
-  lookUp: 950,
+  /** a moment later its beam catches you, and you start to rise while still looking ahead */
+  beamOn: 1350,
+  pullFrom: 1450,
+  /** then you slowly look up at it */
+  lookFrom: 1950,
+  lookUp: 1500,
   /** pulled all the way in */
-  pullTo: 3400,
-  OUT: 3400,
+  pullTo: 4100,
+  OUT: 4100,
 } as const;
 
 /** distant saucers drifting by now and then (decoration: other lobbies, symbolically) */
@@ -153,10 +153,12 @@ type Mode =
 
 interface Flyer {
   readonly saucer: Saucer;
-  from: Vector3;
-  to: Vector3;
+  /** where it set off (out of sight), and its speed and heading (units per second) */
+  readonly from: Vector3;
+  readonly velocity: Vector3;
   start: number;
-  duration: number;
+  /** it has come into view (so leaving the view again ends its trip) */
+  seen: boolean;
   active: boolean;
 }
 
@@ -261,9 +263,9 @@ export class Space {
       this.#flyers.push({
         saucer,
         from: new Vector3(),
-        to: new Vector3(),
+        velocity: new Vector3(),
         start: 0,
-        duration: 1,
+        seen: false,
         active: false,
       });
     }
@@ -391,40 +393,57 @@ export class Space {
     this.#renderer.dispose();
   }
 
-  /** distant saucers: now and then one sets off across the sky ahead, and is hidden after */
+  /** is this point on screen (with a margin for the saucer's size), in front of the camera? */
+  #inView(p: Vector3): boolean {
+    const camera = this.#camera;
+    if (p.clone().applyMatrix4(camera.matrixWorldInverse).z > -1) return false;
+    const ndc = p.clone().project(camera);
+    return Math.abs(ndc.x) < 1.2 && Math.abs(ndc.y) < 1.2;
+  }
+
+  /**
+   * Distant saucers: now and then one sets off from just outside the view, crosses the sky ahead
+   * and is only put away once it has left the view again, so none pops in or out.
+   */
   #fly(t: number, eye: Vector3, look: Quaternion): void {
     for (const f of this.#flyers) {
       if (!f.active) continue;
-      const k = (t - f.start) / f.duration;
-      if (k >= 1 || k < 0) {
-        f.active = false;
-        f.saucer.group.visible = false;
-        continue;
-      }
+      const age = t - f.start;
       const g = f.saucer.group;
-      g.position.lerpVectors(f.from, f.to, k);
+      g.position.copy(f.from).addScaledVector(f.velocity, age);
       g.position.y += Math.sin(t * 1.3 + f.start) * 2;
       g.rotation.set(0, t * 0.4, Math.sin(t * 0.9 + f.start) * 0.12);
+      // gone once it has been seen and left the view again (or after a long while, just in case)
+      const seen = this.#inView(g.position);
+      if (seen) f.seen = true;
+      if ((f.seen && !seen) || age > 60) {
+        f.active = false;
+        g.visible = false;
+      }
     }
     if (t < this.#nextFlyer) return;
     const idle = this.#flyers.find((f) => !f.active);
     this.#nextFlyer = t + 6 + Math.random() * 12;
     if (!idle) return;
-    // somewhere ahead (within the view, roughly), far off, crossing sideways
+    // a point far off in the view, and a sideways line through it
     const ahead = new Vector3(0, 0, -1).applyQuaternion(look);
-    const yaw = (Math.random() - 0.5) * 1.4;
+    const yaw = (Math.random() - 0.5) * 1.1;
     const dir = ahead.clone().applyAxisAngle(new Vector3(0, 1, 0), yaw);
-    dir.y += -0.15 + Math.random() * 0.5;
+    dir.y += -0.12 + Math.random() * 0.4;
     dir.normalize();
     const centre = eye.clone().addScaledVector(dir, 260 + Math.random() * 180);
     const across = new Vector3(-dir.z, (Math.random() - 0.5) * 0.3, dir.x).normalize();
     if (Math.random() < 0.5) across.negate();
-    const length = 260 + Math.random() * 160;
-    idle.from.copy(centre).addScaledVector(across, -length / 2);
-    idle.to.copy(centre).addScaledVector(across, length / 2);
+    // start back along the line until it is out of sight
+    const from = centre.clone();
+    for (let i = 0; i < 80 && this.#inView(from); i++) from.addScaledVector(across, -15);
+    if (this.#inView(from)) return;
+    idle.from.copy(from);
+    idle.velocity.copy(across).multiplyScalar(30 + Math.random() * 25);
     idle.start = t;
-    idle.duration = 7 + Math.random() * 6;
+    idle.seen = false;
     idle.active = true;
+    idle.saucer.group.position.copy(from);
     idle.saucer.group.visible = true;
   }
 
@@ -480,7 +499,9 @@ export class Space {
         .setFromAxisAngle(new Vector3(0, 1, 0), heading)
         .multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), pitch));
       // you only look up a beat after you start to rise
-      const turn = smooth(clamp01((ms - ABDUCTION.lookFrom) / ABDUCTION.lookUp));
+      const lookK = clamp01((ms - ABDUCTION.lookFrom) / ABDUCTION.lookUp);
+      // smootherstep: eases in and out gently, no start of surprise
+      const turn = lookK * lookK * lookK * (lookK * (lookK * 6 - 15) + 10);
       camera.quaternion.copy(m.look).slerp(up, turn);
       const pull = clamp01((ms - ABDUCTION.pullFrom) / (ABDUCTION.pullTo - ABDUCTION.pullFrom));
       // the rise is felt at once (the world slides down while you still look ahead), then speeds up

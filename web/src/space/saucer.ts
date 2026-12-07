@@ -24,8 +24,8 @@ export const SAUCER_RADIUS = 16;
 export const EMITTER_Y = -0.28 * SAUCER_RADIUS;
 const BEAM_LENGTH = 70;
 /** how far off a saucer starts to fade into the haze, and is gone */
-export const FADE_FROM = 1300;
-export const FADE_TO = 2300;
+export const FADE_FROM = 1700;
+export const FADE_TO = 2600;
 
 const PROFILE: [number, number][] = [
   [0.0, -0.28],

@@ -46,7 +46,7 @@ export const ABDUCTION = {
 } as const;
 
 /** distant saucers drifting by now and then (decoration: other lobbies, symbolically) */
-const FLYERS = 10;
+const FLYERS = 14;
 /** beyond this a saucer has faded away into the haze */
 const FLYER_FAR = FADE_TO;
 
@@ -341,6 +341,17 @@ export class Space {
     }
   }
 
+  /** for tests: the saucers in flight, where they are on screen and how far off */
+  traffic(): { x: number; y: number; distance: number }[] {
+    return this.#flyers
+      .filter((f) => f.active)
+      .map((f) => {
+        const p = f.saucer.group.position;
+        const ndc = p.clone().project(this.#camera);
+        return { x: ndc.x, y: ndc.y, distance: Math.round(p.distanceTo(this.#camera.position)) };
+      });
+  }
+
   /** how close to the speed of light the ship is going, 0..~0.99 */
   setBeta(beta: number): void {
     this.#beta = Math.max(0, Math.min(0.995, beta));
@@ -434,52 +445,75 @@ export class Space {
         g.visible = false;
       }
     }
-    // the odd nearer one, as before: irregular gaps, now and then two close together
+    // now and then a nearer one (rare: most traffic keeps its distance)
     if (t >= this.#nextFlyer) {
-      this.#nextFlyer = t + (Math.random() < 0.2 ? 1.5 + Math.random() * 3 : 6 + Math.random() * 14);
-      this.#launch(t, eye, look, false);
+      this.#nextFlyer = t + (Math.random() < 0.1 ? 3 + Math.random() * 4 : 18 + Math.random() * 22);
+      this.#launch(t, eye, look, "near");
     }
-    // and background traffic: far off, at any height, never coming close
+    // and the everyday traffic far off: tiny saucers drifting across the upper sky, now and then
+    // one heading off into the horizon or out of it
     if (t >= this.#nextFar) {
-      this.#nextFar = t + 1.5 + Math.random() * 5;
-      this.#launch(t, eye, look, true);
+      this.#nextFar = t + 1.5 + Math.random() * 3.5;
+      this.#launch(t, eye, look, Math.random() < 0.8 ? "background" : "horizon");
     }
   }
 
   /** send an idle saucer along a line through a point in the view; both ends out of sight */
-  #launch(t: number, eye: Vector3, look: Quaternion, far: boolean): void {
+  #launch(t: number, eye: Vector3, look: Quaternion, kind: "near" | "background" | "horizon"): void {
     const idle = this.#flyers.find((f) => !f.active);
     if (!idle) return;
     const ahead = new Vector3(0, 0, -1).applyQuaternion(look);
+    const lift =
+      kind === "near"
+        ? -0.2 + Math.random() * 0.6
+        : kind === "background"
+          ? 0.04 + Math.random() * 0.5
+          : -0.1 + Math.random() * 0.6;
     const through = ahead
       .clone()
       .applyAxisAngle(new Vector3(0, 1, 0), (Math.random() - 0.5) * 1.3)
-      .add(new Vector3(0, far ? -0.25 + Math.random() * 0.95 : -0.2 + Math.random() * 0.6, 0))
+      .add(new Vector3(0, lift, 0))
       .normalize();
-    const distance = far ? 650 + Math.random() * 900 : 180 + Math.random() ** 1.5 * 520;
+    const distance =
+      kind === "near"
+        ? 220 + Math.random() ** 1.5 * 480
+        : kind === "background"
+          ? 650 + Math.random() * 550
+          : 700 + Math.random() * 600;
     const via = eye.clone().addScaledVector(through, distance);
     if (!this.#inView(via)) return;
-    // any heading (far ones climb and dive as much as they cross)
-    const heading = new Vector3(
-      Math.random() - 0.5,
-      (Math.random() - 0.5) * (far ? 1.1 : 0.7),
-      Math.random() - 0.5,
-    );
-    if (far) {
-      // far traffic never heads in towards you
-      const toward = heading.dot(through);
-      if (toward < 0) heading.addScaledVector(through, -toward * 1.2);
-    }
+    // across the view (either way) for the background; off into the distance or out of it on
+    // the horizon; any way at all for the near ones
+    const side = new Vector3(-through.z, 0, through.x).normalize();
+    const heading =
+      kind === "background"
+        ? side
+            .clone()
+            .multiplyScalar(Math.random() < 0.5 ? -1 : 1)
+            .add(new Vector3(0, (Math.random() - 0.5) * 0.25, 0))
+            .addScaledVector(through, (Math.random() - 0.5) * 0.5)
+        : kind === "horizon"
+          ? through
+              .clone()
+              .multiplyScalar(Math.random() < 0.6 ? 1 : -1)
+              .addScaledVector(side, (Math.random() - 0.5) * 1.2)
+              .add(new Vector3(0, (Math.random() - 0.5) * 0.4, 0))
+          : new Vector3(Math.random() - 0.5, (Math.random() - 0.5) * 0.7, Math.random() - 0.5);
     if (heading.lengthSq() < 1e-3) return;
     heading.normalize();
     // walk out both ways until out of sight
-    const step = far ? 40 : 20;
+    const step = kind === "near" ? 20 : 40;
     const from = via.clone();
     for (let i = 0; i < 300 && !this.#hidden(from, eye); i++) from.addScaledVector(heading, -step);
     const to = via.clone();
     for (let i = 0; i < 300 && !this.#hidden(to, eye); i++) to.addScaledVector(heading, step);
     if (!this.#hidden(from, eye) || !this.#hidden(to, eye)) return;
-    const speed = far ? 45 + Math.random() * 70 : 35 + Math.random() * 45;
+    const speed =
+      kind === "near"
+        ? 35 + Math.random() * 45
+        : kind === "background"
+          ? 40 + Math.random() * 50
+          : 50 + Math.random() * 60;
     idle.from.copy(from);
     idle.velocity.copy(heading).multiplyScalar(speed);
     idle.start = t;

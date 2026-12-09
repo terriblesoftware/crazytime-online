@@ -4,7 +4,15 @@
   // on the page, so the same rule elsewhere (rack, reader, reveal) does not measure again.
   // Measuring forces layout. A plain cache, not reactive state.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
-  const FITS = new Map<string, number>();
+  const FITS = new Map<string, { scale: number; grow: number }>();
+  /** how far past the printed size the text may grow (a short rule would otherwise be huge) */
+  const MAX_FIT = 1.8;
+  /** below this size a panel grows rather than the text shrinking (1 = as printed) */
+  const MIN_FIT = 1.2;
+  /** how tall (of the card) a panel may grow for a long text */
+  const MAX_PANEL = 0.6;
+  /** how high a clock card's panel may reach (above it, only the card's border art) */
+  const CLOCK_PANEL_TOP = 0.2;
 </script>
 
 <script lang="ts">
@@ -15,8 +23,9 @@
   /**
    * One face of a rule card, as printed: the real card's art (its German text taken out, see
    * tools/rule_cards.py) with the English set in its panel. Text-only rules share a base card;
-   * clock-type rules show their clock's own card. The text is as big as on the print, and shrinks
-   * only if it would not fit the panel. Covers its (positioned) parent.
+   * clock-type rules show their clock's own card. The text is set as large as the panel holds
+   * (wrapping onto as many lines as that takes), so it stays readable on small cards. Covers its
+   * (positioned) parent.
    */
   let { text, side }: { text: string; side: RuleSide } = $props();
 
@@ -24,7 +33,7 @@
   let box: HTMLElement | undefined = $state();
   let inner: HTMLElement | undefined = $state();
 
-  // shrink to fit: a few steps down from the printed size until the words fit the panel
+  // fill the panel: the largest size, from a bit under the print to well over it, that still fits
   $effect(() => {
     // re-fit whenever the words change
     const words = wording.words.length;
@@ -32,6 +41,17 @@
     const content = inner;
     if (!b || !content || words === 0) return;
     let measuredAt = 0;
+    /**
+     * stretches the panel to `g` times the printed one's height: about its middle, or only
+     * upwards on a clock card (its clock painting sits right below the panel)
+     */
+    const grow = (g: number) => {
+      const [, top, , bottom] = wording.box;
+      const h = (bottom - top) * g;
+      b.style.top = `${String((wording.clock ? bottom - h : (top + bottom) / 2 - h / 2) * 100)}%`;
+      b.style.height = `${String(h * 100)}%`;
+      b.classList.toggle("grown", g > 1);
+    };
     // sizes come from the ResizeObserver (reported after layout, for all cards at once), so no
     // card forces a layout of the whole page just to learn its own size
     const fit = (width: number) => {
@@ -41,28 +61,45 @@
       const key = `${side}|${text}|${String(width < 60 ? 0 : width < 140 ? 1 : 2)}`;
       const known = FITS.get(key);
       if (known !== undefined) {
-        content.style.setProperty("--fit", String(known));
+        grow(known.grow);
+        content.style.setProperty("--fit", String(known.scale));
         return;
       }
       // too tall, or too wide (the one-line "advanced" banner)
       const over = (scale: number) => {
         content.style.setProperty("--fit", String(scale));
-        return content.scrollHeight > b.clientHeight + 1 || content.scrollWidth > b.clientWidth + 1;
+        // a little air above and below, so the words don't touch the panel's edge
+        return (
+          content.scrollHeight > b.clientHeight * 0.95 + 1 || content.scrollWidth > content.clientWidth + 1
+        );
       };
-      // the largest step of 0.05 between 0.55 and 1 that fits, by halving
-      let scale = 1;
-      if (over(1)) {
+      // the largest step of 0.05 between 0.55 and MAX_FIT that fits, by halving
+      const largest = () => {
         let lo = 11; // 0.55
-        let hi = 19; // 0.95
+        let hi = Math.round(MAX_FIT / 0.05);
         while (lo < hi) {
           const mid = Math.ceil((lo + hi) / 2);
           if (over(mid * 0.05)) hi = mid - 1;
           else lo = mid;
         }
-        scale = lo * 0.05;
+        return lo * 0.05;
+      };
+      grow(1);
+      let scale = largest();
+      let g = 1;
+      // a long text on a short panel: the panel grows instead, so the words stay readable (MIN_FIT)
+      if (scale < MIN_FIT && !wording.digits) {
+        content.style.setProperty("--fit", String(MIN_FIT));
+        const [, top, , bottom] = wording.box;
+        const most = wording.clock
+          ? bottom - CLOCK_PANEL_TOP
+          : Math.min(MAX_PANEL, 1 - 2 * Math.max(0, 0.5 - Math.min(top, 1 - bottom)));
+        g = Math.min(most / (bottom - top), content.scrollHeight / (b.clientHeight * 0.95) + 0.02);
+        grow(g);
+        scale = largest();
       }
       content.style.setProperty("--fit", String(scale));
-      FITS.set(key, scale);
+      FITS.set(key, { scale, grow: g });
     };
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) fit(entry.contentRect.width);
@@ -101,14 +138,26 @@
     position: absolute;
     display: grid;
     place-items: center;
+    isolation: isolate;
+  }
+  /* grown past the printed panel: a panel of the same paper over it, a touch wider than the text */
+  .box:global(.grown)::before {
+    content: "";
+    position: absolute;
+    inset: 0 -2.2%;
+    z-index: -1;
+    border-radius: 2.2cqw;
+    background: #f3efe9;
+    box-shadow: 0 0.4cqw 1.2cqw rgb(0 0 0 / 35%);
   }
   .inner {
     display: block;
-    width: 100%;
-    max-width: 100%;
+    /* a little air at the sides too */
+    width: 94%;
+    max-width: 94%;
     /* as printed: the line height is about 5.4% of the card */
     font-size: calc(5.6cqw * var(--fit, 1));
-    line-height: 1.16;
+    line-height: 1.1;
     text-align: center;
     overflow-wrap: break-word;
   }

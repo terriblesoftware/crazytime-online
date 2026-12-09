@@ -40,7 +40,8 @@
     padding: 0.02em 0.45em 0.06em;
     background: #b71c1c;
     color: #fff;
-    font: 700 0.92em/1.15 var(--font-card-banner);
+    /* one line: grows with the words only as far as the panel is wide (cqw: of the card) */
+    font: 700 min(0.92em, 4.8cqw) / 1.15 var(--font-card-banner);
     letter-spacing: 0.01em;
     white-space: nowrap;
   }

@@ -6,6 +6,7 @@
   import ErrorTrace from "$ui/ErrorTrace.svelte";
   import { panel } from "$ui/panel.svelte";
   import { play } from "$ui/play.svelte";
+  import { zoom } from "$ui/zoom.svelte";
   import { verdictView } from "$ui/verdictView";
   import Icon from "$ui/minimal/Icon.svelte";
   import MinControls from "$ui/minimal/MinControls.svelte";
@@ -27,15 +28,16 @@
    */
   let { lobby }: { lobby: LobbyModel } = $props();
 
-  let width = $state(innerWidth);
-  let height = $state(innerHeight);
+  // the screen in the UI's own pixels (the page may be scaled to fit, see ui/zoom)
+  const width = $derived(zoom.width);
+  const height = $derived(zoom.height);
   const wide = $derived(width > height);
   // the menu's tabs get their own column only with room to spare
   const roomy = $derived(wide && width >= 1100);
   // short landscape phones put the keypad beside the table, not under it
   const short = $derived(wide && height < 560);
-  // the keypad and error button grow with the screen as the table does (up to 1.6× on big screens)
-  const keyScale = $derived(Math.max(0.62, Math.min(1.6, (height - 140) / 640)));
+  // shorter screens get a smaller keypad and error button (bigger ones are scaled as a whole)
+  const keyScale = $derived(Math.max(0.62, Math.min(1, (height - 140) / 640)));
 
   let menu = $state(false);
   /** the invite is open over the table (before a match) */
@@ -68,7 +70,7 @@
   );
 </script>
 
-<svelte:window onkeydown={keydown} bind:innerWidth={width} bind:innerHeight={height} />
+<svelte:window onkeydown={keydown} />
 
 {#snippet roundControls()}
   {@const r = play.roundState(lobby)}

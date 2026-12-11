@@ -1,4 +1,6 @@
 <script lang="ts">
+  // pointer positions are screen px; the page may be zoomed to fit the screen (ui/zoom)
+  import { zoom } from "$ui/zoom.svelte";
   import { isBuiltInRule, panel } from "$ui/panel.svelte";
   import { session } from "$app/session.svelte";
   import type { RuleInfo } from "$protocol/generated/RuleInfo";
@@ -404,10 +406,10 @@
 {#if dragged && drag.kind === "dragging"}
   <div
     class="card rule-card lifted"
-    style:left="{drag.x - drag.grabX}px"
-    style:top="{drag.y - drag.grabY}px"
-    style:width="{dragWidth}px"
-    style:--size="{dragWidth}px"
+    style:left="{(drag.x - drag.grabX) / zoom.value}px"
+    style:top="{(drag.y - drag.grabY) / zoom.value}px"
+    style:width="{dragWidth / zoom.value}px"
+    style:--size="{dragWidth / zoom.value}px"
     aria-hidden="true"
   >
     <RuleFace text={dragged.criteria.english} side="criteria" />

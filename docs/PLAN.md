@@ -350,7 +350,12 @@ revealed card or speech bubble stays in director/presentation.ts (both tables); 
 next-match wording and buttons in play.roundState/matchState; the invite (ui/invite.ts), the rule
 reveal's timing (ui/ruleReveal.ts) and the start screen's code check (ui/startCode.ts) likewise. Both
 looks read them, so switching looks lands on the same tab with the same things picked and typed
-(e2e/looks.mjs) · D81 performance switches
+(e2e/looks.mjs) · D90 (user, 2026-12-11) the UI looks the same on every screen: it is laid out
+for one reference screen (1600×1000) and scaled to fit (CSS zoom on the app, ui/zoom.svelte.ts), so
+only the aspect ratio changes the layout. Classic always scales (up and down); minimal scales up on
+big screens but never down, and phones held upright are not scaled (their layout is made for the
+phone). The classic table renders at the scaled resolution and maps pointers through the zoom. The
+theme chooser's previews are taken at the reference size (e2e/previews.mjs) · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

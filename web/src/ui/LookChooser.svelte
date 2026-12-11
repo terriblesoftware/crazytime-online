@@ -254,8 +254,8 @@
     z-index: 1;
     flex: none;
     width: min(42%, 180px);
-    /* a big desktop screen's proportions (e2e/previews.mjs) */
-    aspect-ratio: 2489 / 1484;
+    /* the UI's reference screen (ui/zoom) */
+    aspect-ratio: 16 / 10;
     display: block;
   }
   .classic .shot {

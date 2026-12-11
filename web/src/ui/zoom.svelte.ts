@@ -1,0 +1,41 @@
+import { session } from "$app/session.svelte";
+
+/**
+ * The whole UI is laid out for one reference screen and scaled to fit the real one, so it looks
+ * the same on every screen: only the aspect ratio changes the layout, never the pixel count.
+ * - Classic: always scaled to the reference (up on big screens, down on small laptops).
+ * - Minimal, wide layouts: scaled up on big screens, never down (a landscape phone keeps its own
+ *   compact layout).
+ * - Minimal on a phone held upright: not scaled; that layout is made for the phone's own size.
+ * Applied as CSS zoom on the app (App.svelte); the classic table's renderer reads it to stay sharp.
+ */
+export const REFERENCE = { width: 1600, height: 1000 } as const;
+
+class Zoom {
+  #width = $state(innerWidth);
+  #height = $state(innerHeight);
+
+  constructor() {
+    addEventListener("resize", () => {
+      this.#width = innerWidth;
+      this.#height = innerHeight;
+    });
+  }
+
+  /** how much the UI is scaled */
+  get value(): number {
+    const fit = Math.min(this.#width / REFERENCE.width, this.#height / REFERENCE.height);
+    if (session.settings.look === "classic") return fit;
+    if (this.#height > this.#width) return 1;
+    return Math.max(1, fit);
+  }
+  /** the screen in the UI's own (unscaled) pixels */
+  get width(): number {
+    return this.#width / this.value;
+  }
+  get height(): number {
+    return this.#height / this.value;
+  }
+}
+
+export const zoom = new Zoom();

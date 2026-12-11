@@ -208,7 +208,8 @@ export class TableScene {
         revealedAt: (player: PlayerId) => {
           const p = this.#revealedPoint(this.#seatIndex(player));
           const rect = this.#app.canvas.getBoundingClientRect();
-          const k = this.#size / 100;
+          // table units to client px (the page may be zoomed: the canvas shows bigger than its size)
+          const k = rect.width / 100;
           return { x: rect.left + p.x * k, y: rect.top + p.y * k };
         },
         lifted: () => this.#peek?.player ?? null,
@@ -279,13 +280,26 @@ export class TableScene {
       const peek = scene.#peek;
       if (peek) scene.#putBack(peek.player);
     });
+    // the page may be scaled (the UI is laid out for one reference screen and zoomed to fit, see
+    // ui/zoom): render at the scaled size, so the table stays as sharp as the rest
+    const sharpen = () => {
+      // (older browsers have no currentCSSZoom: no zoom there)
+      const zoom = host.currentCSSZoom || 1;
+      const resolution = Math.min(2, window.devicePixelRatio || 1) * zoom;
+      if (Math.abs(app.renderer.resolution - resolution) > 0.01) {
+        app.renderer.resolution = resolution;
+        app.resize();
+      }
+    };
     const observer = new ResizeObserver(() => {
+      sharpen();
       scene.#layout();
     });
     observer.observe(host);
     scene.#onDestroy = () => {
       observer.disconnect();
     };
+    sharpen();
     scene.#layout();
     return scene;
   }
@@ -309,13 +323,21 @@ export class TableScene {
     this.#urgency = urgency;
   }
 
+  /**
+   * a client point (pointer events) in the canvas's own pixels: the page may be zoomed to fit the
+   * screen (ui/zoom), so the canvas can show bigger or smaller than its size
+   */
+  #local(clientX: number, clientY: number): { x: number; y: number } {
+    const rect = this.#app.canvas.getBoundingClientRect();
+    const scale = rect.width > 0 && this.#size > 0 ? this.#size / rect.width : 1;
+    return { x: (clientX - rect.left) * scale, y: (clientY - rect.top) * scale };
+  }
+
   /** whether a client point (e.g. a click) is on your own hidden pile */
   isOverOwnPile(clientX: number, clientY: number): boolean {
     const b = this.#ownPileBounds;
     if (!b) return false;
-    const rect = this.#app.canvas.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
+    const { x, y } = this.#local(clientX, clientY);
     return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
   }
 
@@ -547,11 +569,11 @@ export class TableScene {
     const pointer = this.#pointer;
     const index = this.#seatIndex(player);
     if (!pointer || index < 0 || this.#size <= 0) return false;
-    const rect = this.#app.canvas.getBoundingClientRect();
     const k = this.#size / 100;
     const pile = this.#revealedPoint(index);
-    const dx = (pointer.x - rect.left) / k - pile.x;
-    const dy = (pointer.y - rect.top) / k - pile.y;
+    const local = this.#local(pointer.x, pointer.y);
+    const dx = local.x / k - pile.x;
+    const dy = local.y / k - pile.y;
     const r = -seatRotation(index, this.#geometry.seats);
     const x = dx * Math.cos(r) - dy * Math.sin(r);
     const y = dx * Math.sin(r) + dy * Math.cos(r);

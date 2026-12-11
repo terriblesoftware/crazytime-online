@@ -9,6 +9,7 @@
   import MinGame from "$ui/minimal/MinGame.svelte";
   import LookChooser from "$ui/LookChooser.svelte";
   import { lookChooser } from "$ui/lookChooser.svelte";
+  import { zoom } from "$ui/zoom.svelte";
   import { warmTable } from "$app/table.svelte";
   import { bayDoorUrl } from "$theme/art/bayDoor";
   import { warmFonts } from "$theme/warmFonts";
@@ -49,7 +50,13 @@
 
 <svelte:window onpointerdown={() => session.audio.unlock()} onkeydown={() => session.audio.unlock()} />
 
-<div class="app">
+<!-- scaled to fit the screen (ui/zoom): sized in its own pixels, so it fills the screen exactly -->
+<div
+  class="app"
+  style:zoom={zoom.value}
+  style:width="{100 / zoom.value}vw"
+  style:height="{100 / zoom.value}vh"
+>
   {#if minimal}
     {#if !lobby}
       <MinStart />

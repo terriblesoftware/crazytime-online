@@ -1,12 +1,11 @@
 // Screenshots of each look in the middle of a match, for the look chooser's previews
-// (web/public/art/looks; scaled down to 400×240, the screen's proportions). usage: node previews.mjs <out-dir>
+// (web/public/art/looks; scaled down to 400×250, the reference screen's proportions). usage: node previews.mjs <out-dir>
 import { launch, send, outDir } from "./lib.mjs";
 
 const out = outDir(process.argv[2] ?? "previews");
 for (const look of ["classic", "minimal"]) {
-  // a typical large desktop screen, so the table is as big as players see it (the side panels
-  // keep their width; the table takes the rest)
-  const { browser, page } = await launch({ width: 2489, height: 1484 });
+  // the UI's reference screen (web/src/ui/zoom): every screen of this shape looks like this
+  const { browser, page } = await launch({ width: 1600, height: 1000 });
   await page.addInitScript((l) => {
     localStorage.setItem("chaoz.settings", JSON.stringify({ look: l, lookChosen: true, name: "You" }));
   }, look);

@@ -25,8 +25,14 @@
   });
 
   let logBody: HTMLElement | undefined = $state();
+  // each tab opens at its top; the log at its newest line (and follows it)
   $effect(() => {
-    if (session.log.length > 0 && tab === "log" && logBody) logBody.scrollTop = logBody.scrollHeight;
+    const el = logBody;
+    if (!el) return;
+    if (tab === "log") {
+      // reading the length makes a new line scroll it down again
+      if (session.log.length > 0) el.scrollTop = el.scrollHeight;
+    } else el.scrollTop = 0;
   });
 </script>
 

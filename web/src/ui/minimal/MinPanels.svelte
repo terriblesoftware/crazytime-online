@@ -56,8 +56,14 @@
   const pick = (id: number) => (panel.picked = panel.picked === id ? null : id);
 
   let body: HTMLElement | undefined = $state();
+  // each tab opens at its top; the log at its newest line (and follows it)
   $effect(() => {
-    if (session.log.length > 0 && tab === "log" && body) body.scrollTop = body.scrollHeight;
+    const el = body;
+    if (!el) return;
+    if (tab === "log") {
+      // reading the length makes a new line scroll it down again
+      if (session.log.length > 0) el.scrollTop = el.scrollHeight;
+    } else el.scrollTop = 0;
   });
 </script>
 
@@ -511,20 +517,6 @@
     width: 42px;
     font: 12px var(--m-mono);
     color: var(--m-muted);
-  }
-  .trace :global(pre) {
-    font: 12.5px/1.4 var(--m-mono);
-    white-space: pre-wrap;
-    border-radius: 8px;
-    background: var(--m-bg);
-    color: var(--m-text);
-  }
-  .trace :global(.trace) {
-    margin: 4px 0;
-    border: 0;
-    border-radius: 14px;
-    background: var(--m-raised);
-    font-family: var(--m-font);
   }
   .settings fieldset {
     display: flex;

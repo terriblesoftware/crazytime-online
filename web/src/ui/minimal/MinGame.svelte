@@ -396,12 +396,13 @@
     z-index: 6;
     /* inside the table's inner ring, clear of the seats on the rim (sized with the table) */
     transform: translate(-50%, -50%);
-    width: clamp(140px, 40cqmin, 240px);
+    /* fits inside the seats' names on the rim (about ±23cqmin round the middle) */
+    width: clamp(140px, 44cqmin, 240px);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: clamp(5px, 1.6cqmin, 10px);
-    padding: clamp(9px, 2.4cqmin, 14px) clamp(8px, 2cqmin, 12px);
+    gap: clamp(4px, 1.4cqmin, 10px);
+    padding: clamp(8px, 2.2cqmin, 14px) clamp(8px, 2cqmin, 12px);
     border-radius: 24px;
     background: var(--m-surface);
     box-shadow:
@@ -410,14 +411,15 @@
     text-align: center;
   }
   .center-box :global(.m-btn) {
-    min-height: clamp(32px, 9cqmin, 44px);
+    min-height: clamp(30px, 8.4cqmin, 44px);
     font-size: clamp(11px, 3.2cqmin, 14px);
   }
   .center-box :global(.m-label) {
     font-size: clamp(10px, 2.8cqmin, 12px);
   }
   .center-box .sub {
-    font-size: clamp(11px, 3cqmin, 13px);
+    font-size: clamp(10px, 2.8cqmin, 13px);
+    line-height: 1.25;
   }
   .invite-btn {
     min-height: clamp(28px, 7cqmin, 36px) !important;
@@ -445,9 +447,6 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-  }
-  .center-box h2 {
-    font-size: clamp(14px, 4.4cqmin, 20px);
   }
   .center-box h2,
   .verdict h2 {
@@ -610,19 +609,6 @@
     font-size: 15px;
     font-weight: 600;
   }
-  .trace :global(pre) {
-    font: 12.5px/1.4 var(--m-mono);
-    white-space: pre-wrap;
-    border-radius: 8px;
-    background: var(--m-bg);
-    color: var(--m-text);
-  }
-  .trace :global(.trace) {
-    border: 0;
-    border-radius: 14px;
-    background: var(--m-raised);
-    font-family: var(--m-font);
-  }
   .dismiss {
     border: 0;
     background: none;
@@ -678,5 +664,10 @@
       padding-top: 8px;
       padding-right: 72px;
     }
+  }
+  /* after the shared heading rule: the winner's line, sized with the table */
+  .center-box h2 {
+    font-size: clamp(12px, 3.6cqmin, 18px);
+    line-height: 1.15;
   }
 </style>

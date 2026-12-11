@@ -34,6 +34,11 @@ html.min {
   --fg: var(--m-text);
   --muted: var(--m-muted);
   --danger: var(--m-danger);
+  /* the error traceback's labels (ErrorTrace): readable on light and dark */
+  --ok: light-dark(#1d7a3c, #8fe69e);
+  --star: light-dark(#1c6a8c, #8ce8ff);
+  --accent: var(--m-accent);
+  --faint: var(--m-muted);
 }
 html.min[data-theme="light"] {
   color-scheme: light;
@@ -180,4 +185,20 @@ html.min .m-card {
 }
 html.min .m-card.raised {
   filter: drop-shadow(0 10px 18px var(--m-shade));
+}
+
+/* the error traceback (ErrorTrace, shared with the classic look), flattened: in the verdict and the log */
+html.min article.trace {
+  margin: 4px 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--m-raised);
+  font-family: var(--m-font);
+}
+html.min article.trace pre {
+  font: 12.5px/1.4 var(--m-mono);
+  white-space: pre-wrap;
+  border-radius: 8px;
+  background: var(--m-bg);
+  color: var(--m-text);
 }

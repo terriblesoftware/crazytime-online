@@ -58,6 +58,17 @@
     return { x: Math.cos(a) * RIM * reach, y: Math.sin(a) * RIM * reach };
   };
 
+  /**
+   * where a seat's speech bubble goes: beside its pile on the owner's left (as the classic table
+   * puts it), so it never covers a card
+   */
+  const beside = (angle: number) => {
+    const a = (angle * Math.PI) / 180;
+    const seat = at(angle);
+    const side = 15;
+    return { x: seat.x - Math.sin(a) * side, y: seat.y + Math.cos(a) * side };
+  };
+
   // ---- what the cues add: speech bubbles, cards popping up (each for a while, per player)
   let bubbles: Record<PlayerId, Bubble & { key: number }> = $state({});
   let pops: Record<PlayerId, { key: number; card: Card }> = $state({});
@@ -107,7 +118,9 @@
   <div class="inner"></div>
   {#if match}
     <img class="stop m-card" src={stop} alt="" draggable="false" />
-    {#if match.pool > 0}<span class="pool">{t.min.pool(match.pool)}</span>{/if}
+    {#if match.pool > 0}<span class="pool" title={t.min.pool(match.pool)} aria-label={t.min.pool(match.pool)}>
+        {match.pool}
+      </span>{/if}
   {/if}
 
   {#each play.hits as h (h.key)}
@@ -133,6 +146,7 @@
       class:you={seat.isYou}
       class:off={seat.offline}
       class:ghost={seat.ghost}
+      class:above={Math.sin((seat.angle * Math.PI) / 180) < -0.2}
       style:left="calc(50% + {p.x}cqmin)"
       style:top="calc(50% + {p.y}cqmin)"
     >
@@ -188,7 +202,7 @@
   {#each seats as seat (seat.id)}
     {#if bubbles[seat.id]}
       {@const b = bubbles[seat.id]}
-      {@const q = at(seat.angle, 0.64)}
+      {@const q = beside(seat.angle)}
       {#key b?.key}
         <span
           class="bubble timed"
@@ -211,6 +225,8 @@
     height: 100%;
     container-type: size;
     --card: clamp(40px, 13cqmin, 112px);
+    /* a name's plate: its line and padding */
+    --name-h: calc(max(12px, var(--card) * 0.22) * 1.2 + 2px);
   }
   .cloth,
   .inner {
@@ -254,17 +270,23 @@
     transform: translate(-50%, -50%);
     user-select: none;
   }
+  /* the pool's count: a badge on the stop card's corner, like the seats' counts */
   .pool {
     position: absolute;
-    left: 50%;
-    top: calc(50% + var(--card) / 2 + 6px);
-    transform: translateX(-50%);
-    padding: 2px 8px;
-    border-radius: 10px;
+    left: calc(50% + var(--card) / 2);
+    top: calc(50% - var(--card) / 2);
+    z-index: 4;
+    transform: translate(-60%, -40%);
+    min-width: max(22px, calc(var(--card) * 0.4));
+    height: max(22px, calc(var(--card) * 0.4));
+    padding: 0 5px;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
     background: var(--m-raised);
-    font: 600 max(10px, 1.6cqmin) var(--m-font);
+    box-shadow: inset 0 0 0 1.5px var(--m-line);
     color: var(--m-muted);
-    white-space: nowrap;
+    font: 700 max(12px, calc(var(--card) * 0.22)) var(--m-font);
   }
   /* layers, bottom to top: table, hands on the stop card, seats, a card up to read, speech */
   .hand {
@@ -272,8 +294,9 @@
     left: 50%;
     top: 50%;
     z-index: 3;
-    width: calc(18cqmin * 60 / 110);
-    height: 18cqmin;
+    /* sized with the cards (the stop card is one) */
+    width: calc(var(--card) * 1.2 * 60 / 110);
+    height: calc(var(--card) * 1.2);
     pointer-events: none;
     animation: slap 160ms ease-out;
   }
@@ -292,6 +315,18 @@
     flex-direction: column;
     align-items: center;
     gap: 4px;
+  }
+  /* seats on the far side of the table: the name outside, above the pile, keeping the middle clear */
+  .seat.above {
+    flex-direction: column-reverse;
+    /* the card's middle stays on the rim: lift it by the name (its plate's height) and the gap */
+    transform: translate(-50%, calc(var(--card) / -2 - 4px - var(--name-h)));
+  }
+  /* their name is above the pile: the starter's tag goes under it */
+  .seat.above .tag {
+    top: auto;
+    bottom: 0;
+    transform: translate(-50%, 60%);
   }
   .seat.off {
     opacity: 0.5;
@@ -372,7 +407,9 @@
     padding: 1px 6px;
     border-radius: 8px;
     background: var(--m-bg);
-    font: 600 max(12px, calc(var(--card) * 0.22)) var(--m-font);
+    height: var(--name-h);
+    box-sizing: border-box;
+    font: 600 max(12px, calc(var(--card) * 0.22)) / 1.2 var(--m-font);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

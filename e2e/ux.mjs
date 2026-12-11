@@ -17,8 +17,10 @@ const shot = async (name) => {
 };
 const wait = (ms) => page.waitForTimeout(ms);
 const menu = async (tab) => {
+  // a phone's menu opens as a sheet (once); wide screens show the tabs beside the table
   const button = page.getByRole("button", { name: "Menu" });
-  if (await button.count()) await button.first().click();
+  if ((await page.locator(".sheet").count()) === 0 && (await page.locator(".side").count()) === 0 && (await button.count()))
+    await button.first().click();
   await page.locator("[role=tab]", { hasText: tab }).first().click();
   await wait(250);
 };

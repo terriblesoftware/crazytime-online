@@ -327,8 +327,9 @@ swishing in from the side through the upper corner and up out of sight; its beam
 rise while still looking ahead (beam light from above, dust streaming down past you), then a beat
 later you look up and are pulled in · D89 (user request, 2026-12-11) a second look, "minimal", beside
 the classic pixel-art one, and the base for phones (src/ui/minimal, theme/minimal.css under html.min).
-Same card scans and backs; everything else flat, soft and rounded, one violet accent, following the
-system's light/dark theme, flat background (no 3D space, no arrival cutscene). Phones (coarse pointer,
+Same card scans and backs; everything else flat, soft and rounded, one violet accent, dark by
+default with a System / Dark / Light switch (user, 2026-12-11), flat background (no 3D space, no
+arrival cutscene). Phones (coarse pointer,
 small screen) start in it; a setting switches looks in place (both read the same session, so the
 game carries on). Layout by aspect, not device: tall = rules bar on top (only the green "when" cards,
 as in the classic rack; opening one shows both cards and a plain sentence), round table with the seats
@@ -339,7 +340,12 @@ menu is a full sheet with the classic sidebar's five tabs. Wide = rules column l
 (when roomy), the error button under the table's left and the keypad under its right; short
 landscape phones stack them beside the table. Hits are flat hand silhouettes (skin tone, rectangular
 sleeve) reaching in from the hitter's seat, tips on the stop card, the latest on top; bots' difficulty
-is levels 1–4. Mistakes pop up as in classic; tracebacks stay in Menu › Log · D81 performance switches
+is levels 1–4. Mistakes pop up as in classic; tracebacks stay in Menu › Log. One implementation underneath, two
+drawings (user, 2026-12-11): the table's state and input (typed time, verdict, splash, banner, rule
+reveals, hits, timers, game keys) live in ui/play.svelte.ts, and the sidebar's (tab, picked player,
+rule being read, settings draft, what each tab lists and in which order) in ui/panel.svelte.ts; both
+looks read them, so switching looks lands on the same tab with the same things picked and typed
+(e2e/looks.mjs) · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

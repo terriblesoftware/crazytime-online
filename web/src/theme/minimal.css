@@ -1,27 +1,28 @@
 @import "@fontsource-variable/inter/index.css";
 
 /*
- * The minimal look (docs/PLAN.md D89): flat shapes, soft and rounded, one violet accent, following
- * the system's light or dark theme. Everything hangs off `html.min` (set by the session when the
- * look is "minimal"), so the classic look is untouched. The card scans are the only pictures.
+ * The minimal look (docs/PLAN.md D89): flat shapes, soft and rounded, one violet accent. Everything hangs off `html.min` (set by the session when the
+ * look is "minimal"), so the classic look is untouched. Dark by default; data-theme picks light or
+ * the system's choice. The card scans are the only pictures.
  */
 html.min {
+  /* dark unless the player picks light, or the system's choice (data-theme, set by the session) */
   color-scheme: dark;
-  --m-bg: #111016;
-  --m-surface: #1b1922;
-  --m-raised: #26232f;
-  --m-line: #363145;
-  --m-text: #eeebf5;
-  --m-muted: #a8a2b8;
-  --m-accent: #8f80f7;
-  --m-on-accent: #120f1c;
-  --m-danger: #f0605d;
-  --m-danger-soft: rgb(240 96 93 / 16%);
-  --m-gold: #e6b94a;
-  --m-table: #18161f;
-  --m-table-line: #2e2a3a;
-  --m-shade: rgb(0 0 0 / 35%);
-  --m-scrim: rgb(8 6 14 / 62%);
+  --m-bg: light-dark(#f3f1f7, #111016);
+  --m-surface: light-dark(#ffffff, #1b1922);
+  --m-raised: light-dark(#e8e5ef, #26232f);
+  --m-line: light-dark(#d6d1e0, #363145);
+  --m-text: light-dark(#1c1924, #eeebf5);
+  --m-muted: light-dark(#5e586c, #a8a2b8);
+  --m-accent: light-dark(#5b46d6, #8f80f7);
+  --m-on-accent: light-dark(#ffffff, #120f1c);
+  --m-danger: light-dark(#c62f2c, #f0605d);
+  --m-danger-soft: light-dark(rgb(207 55 52 / 12%), rgb(240 96 93 / 16%));
+  --m-gold: light-dark(#9a6f0c, #e6b94a);
+  --m-table: light-dark(#e9e6f1, #18161f);
+  --m-table-line: light-dark(#d0cadd, #2e2a3a);
+  --m-shade: light-dark(rgb(40 30 70 / 18%), rgb(0 0 0 / 35%));
+  --m-scrim: light-dark(rgb(30 24 48 / 45%), rgb(8 6 14 / 62%));
   --m-font: "Inter Variable", "Inter", system-ui, sans-serif;
   --m-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 
@@ -34,26 +35,11 @@ html.min {
   --muted: var(--m-muted);
   --danger: var(--m-danger);
 }
-
-@media (prefers-color-scheme: light) {
-  html.min {
-    color-scheme: light;
-    --m-bg: #f3f1f7;
-    --m-surface: #ffffff;
-    --m-raised: #e8e5ef;
-    --m-line: #d6d1e0;
-    --m-text: #1c1924;
-    --m-muted: #5e586c;
-    --m-accent: #5b46d6;
-    --m-on-accent: #ffffff;
-    --m-danger: #c62f2c;
-    --m-danger-soft: rgb(207 55 52 / 12%);
-    --m-gold: #9a6f0c;
-    --m-table: #e9e6f1;
-    --m-table-line: #d0cadd;
-    --m-shade: rgb(40 30 70 / 18%);
-    --m-scrim: rgb(30 24 48 / 45%);
-  }
+html.min[data-theme="light"] {
+  color-scheme: light;
+}
+html.min[data-theme="system"] {
+  color-scheme: light dark;
 }
 
 html.min body {

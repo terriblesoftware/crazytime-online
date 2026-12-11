@@ -1,23 +1,19 @@
 <script lang="ts">
-  import { untrack } from "svelte";
   import { session } from "$app/session.svelte";
   import { mountTable, type TableHandle } from "$app/table.svelte";
   import { isHost, mySeat, playerName, type LobbyModel } from "$model/model";
-  import { CLOCK_OFF, clockStep, type ClockEvent, type ClockState } from "$input/clock";
+  import { CLOCK_OFF, type ClockEvent } from "$input/clock";
   import { HANDS_CLOSED, handsOnClick, handsOnMove, type HandMenu as HandMenuState } from "$input/hands";
-  import { commandForKey } from "$input/keymap";
   import type { HitType } from "$protocol/generated/HitType";
-  import type { RuleInfo } from "$protocol/generated/RuleInfo";
-  import { tag } from "$protocol/tagged";
   import { t } from "$i18n/en";
   import Clock from "$ui/Clock.svelte";
   import ErrorButton from "$ui/ErrorButton.svelte";
   import HandMenu from "$ui/HandMenu.svelte";
-  import { arriving } from "$ui/arrivals.svelte";
   import RuleReveal from "$ui/RuleReveal.svelte";
   import SpaceBackdrop from "$ui/SpaceBackdrop.svelte";
   import Invite from "$ui/Invite.svelte";
   import Verdict from "$ui/Verdict.svelte";
+  import { play } from "$ui/play.svelte";
 
   let { lobby }: { lobby: LobbyModel } = $props();
 
@@ -25,28 +21,12 @@
   let stage: HTMLElement | undefined = $state();
   let errorButton: HTMLElement | undefined = $state();
   let slams = $state(0);
-  // plain on purpose: only remembers which server error was already handled
-  let errorSeen = untrack(() => session.model.lastError?.seq ?? 0);
-  // a lay the server refused for being too fast shakes the clock like a refused input
-  $effect(() => {
-    const last = session.model.lastError;
-    if (!last || last.seq === errorSeen) return;
-    errorSeen = last.seq;
-    if (tag(last.error).type === "LayingTooFast") shake++;
-  });
   let table: TableHandle | null = $state.raw(null);
-
-  let clock: ClockState = $state(CLOCK_OFF);
-  let shake = $state(0);
   let hands: HandMenuState = $state(HANDS_CLOSED);
   let viaTarget = $state(false);
-  let splash: { reporter: number; key: number } | null = $state(null);
-  let roundBanner = $state(0);
-  let showVerdict = $state(false);
-  let reveals: RuleInfo[] = $state([]);
-  let now = $state(Date.now());
-  let pulse = $state(0);
 
+  // what the table shows and how input works is shared with the minimal look (ui/play.svelte.ts)
+  $effect(() => play.attach());
   const game = $derived(lobby.game);
   const match = $derived(game?.match ?? null);
   const round = $derived(match?.round ?? null);
@@ -54,6 +34,9 @@
   const host = $derived(isHost(lobby));
   const canAct = $derived(round !== null && seat !== null);
   const name = (id: number) => playerName(lobby, id);
+  const splash = $derived(play.splash);
+  const nextRound = $derived(play.secondsUntil(match?.nextRoundAt ?? null));
+  const nextMatch = $derived(play.secondsUntil(game?.nextMatchAt ?? null));
 
   // ---- table
   $effect(() => {
@@ -92,133 +75,31 @@
     const current = lobby;
     table?.setModel(current);
   });
+  $effect(() => {
+    const urgency = play.urgency;
+    table?.setUrgency(urgency);
+  });
 
-  // ---- cues that drive the overlays
+  // the hand menu closes when a round ends
   $effect(() =>
     session.onCue((cue) => {
-      switch (cue.kind) {
-        case "report":
-          splash = { reporter: cue.player, key: Date.now() };
-          showVerdict = false;
-          setTimeout(() => {
-            splash = null;
-          }, 1100);
-          break;
-        case "round-end": {
-          const reported =
-            typeof cue.end === "object" && ("ErrorReported" in cue.end || "FaultyErrorReport" in cue.end);
-          clock = CLOCK_OFF;
-          hands = HANDS_CLOSED;
-          setTimeout(
-            () => {
-              showVerdict = true;
-            },
-            reported ? 1000 : 0,
-          );
-          break;
-        }
-        case "round-start":
-          showVerdict = false;
-          splash = null;
-          roundBanner = Date.now();
-          session.sfx("chime");
-          break;
-        case "match-start":
-        case "snapshot":
-          showVerdict = false;
-          splash = null;
-          break;
-        case "rule-added":
-          reveals = [...reveals, cue.rule];
-          arriving.add(cue.rule.id);
-          break;
-        case "reveal":
-        case "say":
-        case "hit":
-        case "declare-win":
-        case "pickup":
-        case "to-pool":
-        case "match-end":
-        case "player-left":
-          break;
-      }
+      if (cue.kind === "round-end") hands = HANDS_CLOSED;
     }),
   );
 
-  // the verdict hides itself after a while (unless the next round is held)
-  $effect(() => {
-    if (!showVerdict) return;
-    const timer = setTimeout(() => (showVerdict = false), 6000);
-    return () => {
-      clearTimeout(timer);
-    };
-  });
-
-  // ---- frame loop: countdowns and the tick-tack (presentation only, never decides anything)
-  let lastTick = -1;
-  $effect(() => {
-    let frame = 0;
-    const loop = () => {
-      now = session.serverNow();
-      const timeout = game?.settings.action_timeout_rate ?? 0;
-      const since = session.activityAt;
-      let urgency = 0;
-      if (round && since !== null && timeout > 0) {
-        const remaining = timeout - (now - since);
-        if (remaining > 0 && remaining <= 4000) {
-          urgency = 1 - remaining / 4000;
-          const second = Math.ceil(remaining / 1000);
-          if (second !== lastTick) {
-            lastTick = second;
-            session.sfx(second % 2 === 0 ? "tick" : "tack");
-            pulse++;
-          }
-        } else {
-          lastTick = -1;
-        }
-      }
-      table?.setUrgency(urgency);
-      frame = requestAnimationFrame(loop);
-    };
-    frame = requestAnimationFrame(loop);
-    return () => {
-      cancelAnimationFrame(frame);
-    };
-  });
-
-  const secondsUntil = (iso: string | null) =>
-    iso === null ? null : Math.max(0, Math.ceil((Date.parse(iso) - now) / 1000));
-  const nextRound = $derived(secondsUntil(match?.nextRoundAt ?? null));
-  const nextMatch = $derived(secondsUntil(game?.nextMatchAt ?? null));
-
   // ---- input
-  function apply(event: ClockEvent) {
-    if (!canAct && event.type !== "off") return;
-    const step = clockStep(clock, event);
-    if (step.rejected) {
-      shake++;
-      session.sfx("deny");
-    } else if (
-      event.type === "digit" ||
-      event.type === "phrase" ||
-      event.type === "toggle-on" ||
-      event.type === "backspace"
-    ) {
-      if (step.state !== clock) session.sfx("beep");
-    }
-    clock = step.state;
-    if (step.action) session.act(step.action);
-  }
+  const apply = (event: ClockEvent) => {
+    play.apply(event);
+  };
 
   function hit(type: HitType) {
-    if (!canAct) return;
-    session.act({ Hit: type });
+    play.hit(type);
   }
 
   function report() {
     if (!canAct) return;
     slams++;
-    session.act("ReportError");
+    play.report();
   }
 
   function pointer(event: PointerEvent) {
@@ -263,51 +144,12 @@
   }
 
   function keydown(event: KeyboardEvent) {
-    const target = event.target as HTMLElement | null;
-    if (
-      target?.closest("input, select, textarea") ||
-      reveals.length > 0 ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.altKey
-    )
-      return;
-    // the clock takes digits, N and its editing keys at any time; it switches on by itself
-    let handled = true;
-    if (/^[0-9]$/.test(event.key)) apply({ type: "digit", digit: event.key });
-    else if (event.key.toLowerCase() === "n") apply({ type: "phrase" });
-    else if (event.key === "Enter") apply({ type: "submit", lay: !event.shiftKey });
-    else if (clock.on && event.key === "Backspace") apply({ type: "backspace" });
-    else if (clock.on && event.key === "Escape") apply({ type: "off" });
-    else handled = false;
-    if (handled) {
-      event.preventDefault();
-      return;
-    }
-    // other keys are game keys (hit, report, win), also mid-typing
-    const command = commandForKey(event.key);
-    if (!command || !canAct) return;
-    event.preventDefault();
-    // acting instead of saying abandons the half-typed time
-    if (clock.on) apply({ type: "off" });
-    switch (command.type) {
-      case "hit":
-        hit(command.hit);
-        break;
-      case "report":
-        report();
-        break;
-      case "declare-win":
-        if (seat?.hidden === 0) session.act("DeclareWin");
-        break;
-    }
+    const did = play.key(event);
+    if (did === "report") slams++;
   }
 
   $effect(() => {
-    if (!canAct) {
-      clock = CLOCK_OFF;
-      hands = HANDS_CLOSED;
-    }
+    if (!canAct) hands = HANDS_CLOSED;
   });
 </script>
 
@@ -337,8 +179,8 @@
 
 <div
   class="square"
-  class:pulse={pulse % 2 === 1}
-  class:pulse2={pulse > 0 && pulse % 2 === 0}
+  class:pulse={play.pulse % 2 === 1}
+  class:pulse2={play.pulse > 0 && play.pulse % 2 === 0}
   bind:this={square}
   onpointermove={pointer}
   onpointerleave={() => (hands = viaTarget ? hands : HANDS_CLOSED)}
@@ -352,11 +194,11 @@
   {#if seat}
     <ErrorButton bind:root={errorButton} disabled={!canAct} press={report} {slams} />
     <Clock
-      {clock}
-      {shake}
+      clock={play.clock}
+      shake={play.shake}
       turnOn={() => apply({ type: "toggle-on" })}
       submit={(lay: boolean) => apply({ type: "submit", lay })}
-      won={seat.hidden === 0 && round ? () => session.act("DeclareWin") : undefined}
+      won={play.canWin ? () => play.declareWin() : undefined}
     />
     <HandMenu menu={hands} skin={lobby.players.find((p) => p.id === lobby.you)?.skin} />
   {:else if match}
@@ -367,8 +209,8 @@
     <Clock clock={CLOCK_OFF} shake={0} disabled turnOn={() => {}} submit={() => {}} />
   {/if}
 
-  {#if roundBanner}
-    {#key roundBanner}
+  {#if play.bannerUp}
+    {#key play.roundBanner}
       <div class="round-banner timed" style:--hold="1100ms" aria-hidden="true">{t.game.newRound}</div>
     {/key}
   {/if}
@@ -381,7 +223,7 @@
     {/key}
   {/if}
 
-  {#if showVerdict && match?.lastRoundEnd}
+  {#if play.showVerdict && match?.lastRoundEnd}
     <Verdict end={match.lastRoundEnd} {name}>
       {#if !round}{@render nextRoundControls()}{/if}
     </Verdict>
@@ -428,14 +270,14 @@
         </div>
       </div>
     </div>
-  {:else if !round && !splash && !(showVerdict && match.lastRoundEnd)}
+  {:else if !round && !splash && !(play.showVerdict && match.lastRoundEnd)}
     <div class="between">{@render nextRoundControls()}</div>
   {/if}
 </div>
 
-{#if reveals[0]}
-  {#key reveals[0].id}
-    <RuleReveal rule={reveals[0]} done={() => (reveals = reveals.slice(1))} />
+{#if play.reveals[0]}
+  {#key play.reveals[0].id}
+    <RuleReveal rule={play.reveals[0]} done={() => play.revealed()} />
   {/key}
 {/if}
 

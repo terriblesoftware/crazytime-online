@@ -5,6 +5,7 @@
   import { t } from "$i18n/en";
   import RuleFace from "$ui/RuleFace.svelte";
   import { arriving } from "$ui/arrivals.svelte";
+  import { panel } from "$ui/panel.svelte";
   import Icon from "$ui/minimal/Icon.svelte";
 
   /**
@@ -17,7 +18,8 @@
   let { rules, host, mode }: { rules: readonly RuleInfo[]; host: boolean; mode: "bar" | "column" } = $props();
 
   let expanded = $state(false);
-  let openId: number | null = $state(null);
+  // the opened rule is the classic reader's rule (ui/panel.svelte.ts)
+  const openId = $derived(panel.rule);
 
   // a rule still flying in with its reveal is not here yet
   const shown = $derived(rules.filter((rule) => !arriving.has(rule.id)));
@@ -32,7 +34,7 @@
   const removable = (rule: RuleInfo) => host && rule.id > 1;
 
   function pick(rule: RuleInfo) {
-    openId = openId === rule.id ? null : rule.id;
+    panel.rule = openId === rule.id ? null : rule.id;
     session.sfx("click");
   }
 </script>
@@ -79,7 +81,7 @@
             class="m-btn danger small"
             onclick={() => {
               session.send({ RemoveRule: open.id });
-              openId = null;
+              panel.rule = null;
             }}
           >
             {t.min.removeRule}

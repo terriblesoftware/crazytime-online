@@ -7,6 +7,7 @@
   import { t } from "$i18n/en";
   import Invite from "$ui/Invite.svelte";
   import DifficultySwitch from "$ui/DifficultySwitch.svelte";
+  import { panel } from "$ui/panel.svelte";
 
   /**
    * The lobby, as a sidebar tab: who is here (with their hands, and a bot's difficulty on a 1-4
@@ -20,8 +21,8 @@
   const mySkin = $derived(me?.skin ?? DEFAULT_SKIN);
   const human = $derived(mySkin === "Robot" ? { tone: 1, sleeve: 0 } : mySkin.Human);
 
-  /** the player picked in the list, for the host's keys beside it */
-  let picked: number | null = $state(null);
+  /** the player picked in the list, for the host's keys beside it (shared with the minimal look) */
+  const picked = $derived(panel.picked);
   const pickedPlayer = $derived(lobby.players.find((p) => p.id === picked) ?? null);
   let newBot: BotDifficulty = $state("Casual");
 
@@ -43,11 +44,11 @@
         class:me={player.id === lobby.you}
         class:picked={picked === player.id}
         class:off={!player.online}
-        onclick={() => (picked = picked === player.id ? null : player.id)}
+        onclick={() => (panel.picked = picked === player.id ? null : player.id)}
         onkeydown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            picked = picked === player.id ? null : player.id;
+            panel.picked = picked === player.id ? null : player.id;
           }
         }}
       >
@@ -87,7 +88,7 @@
         title={t.sidebar.kick}
         onclick={() => {
           if (pickedPlayer) session.send({ KickPlayer: pickedPlayer.id });
-          picked = null;
+          panel.picked = null;
         }}
       >
         {t.sidebar.kick}

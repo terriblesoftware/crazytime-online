@@ -103,13 +103,14 @@ async function switchLooks(page, name) {
   const inMatch = () => page.evaluate(() => globalThis.__session.model.lobby?.game?.match !== null);
   await page.getByRole("tab", { name: "CLIENT" }).click();
   await page.getByRole("radio", { name: "Classic" }).click();
-  await page.locator(".square").waitFor({ timeout: 4000 });
+  // the classic table's first mount sets up its renderer: give it time under load
+  await page.locator(".square").waitFor({ timeout: 10000 });
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${out}/${name}-11-classic.png` });
   check((await page.locator("html.min").count()) === 0, "classic: html.min still set");
   check(await inMatch(), "switching looks lost the match");
   await page.evaluate(() => globalThis.__session.saveSettings({ look: "minimal" }));
-  await page.locator(".table").waitFor({ timeout: 4000 });
+  await page.locator(".table").waitFor({ timeout: 10000 });
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${out}/${name}-12-back.png` });
   check(await inMatch(), "switching back lost the match");

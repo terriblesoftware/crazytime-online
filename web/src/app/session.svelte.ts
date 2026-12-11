@@ -21,6 +21,10 @@ export type Backdrop = (typeof BACKDROPS)[number];
 export const LOOKS = ["classic", "minimal"] as const;
 export type Look = (typeof LOOKS)[number];
 
+/** the minimal look's colours: the system's choice, or always dark (the default) or light */
+export const THEMES = ["system", "dark", "light"] as const;
+export type Theme = (typeof THEMES)[number];
+
 /** phones (a coarse pointer on a small screen) start in the minimal look */
 function defaultLook(): Look {
   const small = Math.min(screen.width, screen.height) < 600;
@@ -41,6 +45,8 @@ export interface ClientSettings {
   animations: boolean;
   /** which UI: switched in place, the game carries on (session and connection live outside it) */
   look: Look;
+  /** the minimal look's colours (the classic look is always dark) */
+  theme: Theme;
 }
 
 export interface LogEntry {
@@ -70,6 +76,7 @@ function loadSettings(): ClientSettings {
     backdrop: "space",
     animations: !matchMedia("(prefers-reduced-motion: reduce)").matches,
     look: defaultLook(),
+    theme: "dark",
   };
   try {
     const stored = localStorage.getItem(SETTINGS_KEY);
@@ -80,6 +87,7 @@ function loadSettings(): ClientSettings {
     delete saved.liveBackdrop;
     if (saved.backdrop !== undefined && !BACKDROPS.includes(saved.backdrop)) delete saved.backdrop;
     if (saved.look !== undefined && !LOOKS.includes(saved.look)) delete saved.look;
+    if (saved.theme !== undefined && !THEMES.includes(saved.theme)) delete saved.theme;
     return { ...defaults, ...saved };
   } catch {
     return defaults;
@@ -173,6 +181,7 @@ export class Session {
   /** the minimal look's page-wide styles (theme/minimal.css) hang off this class */
   #applyLook(): void {
     document.documentElement.classList.toggle("min", this.settings.look === "minimal");
+    document.documentElement.dataset["theme"] = this.settings.theme;
   }
 
   onCue(listener: (cue: Cue) => void): () => void {

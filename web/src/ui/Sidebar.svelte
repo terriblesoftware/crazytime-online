@@ -1,89 +1,33 @@
 <script lang="ts">
   import PerfToggles from "$ui/PerfToggles.svelte";
   import Knob from "$ui/Knob.svelte";
-  import { untrack } from "svelte";
   import { session } from "$app/session.svelte";
   import { isHost, playerName, type LobbyModel } from "$model/model";
-  import type { LobbySettings } from "$protocol/generated/LobbySettings";
   import { t } from "$i18n/en";
   import ErrorTrace from "$ui/ErrorTrace.svelte";
   import LobbyPanel from "$ui/LobbyPanel.svelte";
   import NameDialog from "$ui/NameDialog.svelte";
+  import { SETTINGS_FIELDS, TABS, lobbySettings, panel, seatRows } from "$ui/panel.svelte";
 
-  type Tab = "match" | "log" | "lobby" | "settings" | "client";
+  // which tab, what each tab lists and the settings form are shared with the minimal look (ui/panel.svelte.ts)
   let { lobby }: { lobby: LobbyModel } = $props();
 
-  let collapsed = $state(false);
-  let chosen: Tab | null = $state(null);
-  let renaming = $state(false);
   let confirmLeave = $state(false);
 
-  const tabs: Tab[] = ["match", "log", "lobby", "settings", "client"];
-  // without a match running, the lobby is the interesting tab
-  const tab = $derived<Tab>(chosen ?? (lobby.game?.match ? "match" : "lobby"));
+  const tab = $derived(panel.tab(lobby));
+  const collapsed = $derived(panel.collapsed);
   const host = $derived(isHost(lobby));
   const me = $derived(lobby.players.find((p) => p.id === lobby.you));
-  const seats = $derived(lobby.game?.match?.seats ?? []);
-
-  // ---- settings draft (seconds in the form, milliseconds on the wire)
-  interface Draft {
-    maxPlayers: number;
-    /** empty = split the whole deck evenly */
-    cards: string;
-    pickupUnlimited: boolean;
-    pickup: number;
-    reward: number;
-    reaction: number;
-    timeout: number;
-    autoRound: string;
-    autoMatch: string;
-  }
-  function toDraft(s: LobbySettings): Draft {
-    const pickup = s.max_cards_picked_up_when_losing;
-    return {
-      maxPlayers: s.max_players,
-      cards: s.n_cards_per_player === null ? "" : String(s.n_cards_per_player),
-      pickupUnlimited: pickup === "Unlimited",
-      pickup: pickup === "Unlimited" ? 5 : pickup.Finite,
-      reward: s.cards_removed_at_correct_error_report,
-      reaction: s.expected_error_reaction_time / 1000,
-      timeout: s.action_timeout_rate / 1000,
-      autoRound: s.auto_start_round === null ? "" : String(s.auto_start_round / 1000),
-      autoMatch: s.auto_start_match === null ? "" : String(s.auto_start_match / 1000),
-    };
-  }
-  let draft: Draft = $state(toDraft(untrack(() => lobby.settings)));
-  // plain (non-reactive) on purpose: it only remembers which settings object the draft came from
-  let draftFrom = untrack(() => lobby.settings);
+  const seats = $derived(seatRows(lobby));
+  const draft = $derived(lobbySettings.draft);
   $effect(() => {
-    if (lobby.settings !== draftFrom) {
-      draftFrom = lobby.settings;
-      draft = toDraft(lobby.settings);
-    }
+    lobbySettings.follow(lobby.settings);
   });
-  const ms = (seconds: number) => Math.round(seconds * 1000);
-  const optionalMs = (text: string) => (text.trim() === "" ? null : ms(Number(text)));
-  function applySettings() {
-    session.send({
-      SetSettings: {
-        max_players: draft.maxPlayers,
-        n_cards_per_player: draft.cards.trim() === "" ? null : Math.max(1, Math.round(Number(draft.cards))),
-        max_cards_picked_up_when_losing: draft.pickupUnlimited ? "Unlimited" : { Finite: draft.pickup },
-        cards_removed_at_correct_error_report: draft.reward,
-        expected_error_reaction_time: ms(draft.reaction),
-        action_timeout_rate: ms(draft.timeout),
-        auto_start_round: optionalMs(draft.autoRound),
-        auto_start_match: optionalMs(draft.autoMatch),
-      },
-    });
-  }
 
   let logBody: HTMLElement | undefined = $state();
   $effect(() => {
     if (session.log.length > 0 && tab === "log" && logBody) logBody.scrollTop = logBody.scrollHeight;
   });
-
-  const name = (id: number) => lobby.players.find((p) => p.id === id)?.name ?? `Player #${id + 1}`;
 </script>
 
 <aside class="side pix" class:collapsed>
@@ -91,7 +35,7 @@
     <button
       class="tab collapse"
       title={collapsed ? t.sidebar.expand : t.sidebar.collapse}
-      onclick={() => (collapsed = !collapsed)}
+      onclick={() => (panel.collapsed = !panel.collapsed)}
     >
       <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
         <path
@@ -102,16 +46,13 @@
         />
       </svg>
     </button>
-    {#each tabs as id (id)}
+    {#each TABS as id (id)}
       <button
         class="tab"
         role="tab"
         aria-selected={tab === id}
         title={t.sidebar[id]}
-        onclick={() => {
-          chosen = id;
-          collapsed = false;
-        }}
+        onclick={() => panel.pick(id)}
       >
         <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
           {#if id === "match"}<path
@@ -148,17 +89,16 @@
         <p class="note">{t.game.waitingTitle}</p>
       {:else}
         <ol class="players">
-          {#each seats as seat, i (seat.id)}
-            {@const player = lobby.players.find((p) => p.id === seat.id)}
-            <li class:me={seat.id === lobby.you} class:off={player?.online === false}>
-              <span class="n">{i + 1}</span>
+          {#each seats as seat (seat.id)}
+            <li class:me={seat.you} class:off={seat.offline}>
+              <span class="n">{seat.n}</span>
               <span class="who">
-                {name(seat.id)}
-                {#if seat.id === lobby.you}<em>{t.lobby.you}</em>{/if}
-                {#if player?.bot}<small class="tagline">
-                    {t.lobby.bot} · {player.bot.toUpperCase()}
+                {seat.name}
+                {#if seat.you}<em>{t.lobby.you}</em>{/if}
+                {#if seat.bot}<small class="tagline">
+                    {t.lobby.bot} · {seat.bot.toUpperCase()}
                   </small>{/if}
-                {#if player?.online === false}<small class="tagline">{t.lobby.offline}</small>{/if}
+                {#if seat.offline}<small class="tagline">{t.lobby.offline}</small>{/if}
               </span>
             </li>
           {/each}
@@ -186,7 +126,7 @@
         {/each}
       </ol>
     {:else if tab === "lobby"}
-      <LobbyPanel {lobby} rename={() => (renaming = true)} />
+      <LobbyPanel {lobby} rename={() => (panel.renaming = true)} />
     {:else if tab === "settings"}
       <h3 class="label">{t.sidebar.lobbySettings}</h3>
       {#if host && (lobby.game?.rules.length ?? 0) > 2}
@@ -199,60 +139,43 @@
         class="settings"
         onsubmit={(event) => {
           event.preventDefault();
-          applySettings();
+          lobbySettings.apply();
         }}
       >
         <fieldset disabled={!host}>
-          <label>
-            {t.settings.maxPlayers}<input type="number" min="3" max="12" bind:value={draft.maxPlayers} />
-          </label>
-          <label>
-            {t.settings.cardsPerPlayer}<input
-              inputmode="numeric"
-              placeholder={t.settings.wholeDeck}
-              title={t.settings.wholeDeckHint}
-              bind:value={draft.cards}
-            />
-          </label>
-          <label>
-            {t.settings.maxPickup}
-            <span class="unit">
-              <input type="number" min="0" bind:value={draft.pickup} disabled={draft.pickupUnlimited} />
-              <select bind:value={draft.pickupUnlimited}>
-                <option value={false}>{t.settings.cards}</option>
-                <option value={true}>{t.settings.unlimited}</option>
-              </select>
-            </span>
-          </label>
-          <label>{t.settings.reward}<input type="number" min="0" bind:value={draft.reward} /></label>
-          <label>
-            {t.settings.reaction}<span class="unit">
-              <input type="number" min="0" max="10" step="0.1" bind:value={draft.reaction} /><span>
-                {t.settings.seconds}
-              </span>
-            </span>
-          </label>
-          <label>
-            {t.settings.timeout}<span class="unit">
-              <input type="number" min="1" max="600" step="0.5" bind:value={draft.timeout} /><span>
-                {t.settings.seconds}
-              </span>
-            </span>
-          </label>
-          <label>
-            {t.settings.autoRound}<span class="unit">
-              <input inputmode="decimal" bind:value={draft.autoRound} /><span>
-                {t.settings.seconds}, {t.settings.off}
-              </span>
-            </span>
-          </label>
-          <label>
-            {t.settings.autoMatch}<span class="unit">
-              <input inputmode="decimal" bind:value={draft.autoMatch} /><span>
-                {t.settings.seconds}, {t.settings.off}
-              </span>
-            </span>
-          </label>
+          {#each SETTINGS_FIELDS as field (field.key)}
+            <label>
+              {field.label}
+              {#if field.kind === "pickup"}
+                <span class="unit">
+                  <input type="number" min="0" bind:value={draft.pickup} disabled={draft.pickupUnlimited} />
+                  <select bind:value={draft.pickupUnlimited}>
+                    <option value={false}>{t.settings.cards}</option>
+                    <option value={true}>{t.settings.unlimited}</option>
+                  </select>
+                </span>
+              {:else if field.kind === "number"}
+                <span class="unit">
+                  <input
+                    type="number"
+                    min={field.min}
+                    max={field.max}
+                    step={field.step}
+                    bind:value={draft[field.key]}
+                  />{#if field.unit}<span>{field.unit}</span>{/if}
+                </span>
+              {:else}
+                <span class="unit">
+                  <input
+                    inputmode={field.inputmode}
+                    placeholder={field.placeholder}
+                    title={field.title}
+                    bind:value={draft[field.key]}
+                  />{#if field.unit}<span>{field.unit}</span>{/if}
+                </span>
+              {/if}
+            </label>
+          {/each}
           {#if host}<button class="pbtn primary small apply" type="submit">{t.settings.apply}</button>{/if}
         </fieldset>
       </form>
@@ -263,7 +186,7 @@
         <span class="engrave">{t.settings.name}</span>
         <div class="row">
           <span class="lcd">{me?.name ?? ""}</span>
-          <button class="pbtn small" onclick={() => (renaming = true)}>{t.settings.edit}</button>
+          <button class="pbtn small" onclick={() => (panel.renaming = true)}>{t.settings.edit}</button>
         </div>
         <!-- volumes: three knobs over a built-in speaker -->
         <div class="speakerbox">
@@ -330,8 +253,8 @@
   </footer>
 </aside>
 
-{#if renaming && me}
-  <NameDialog current={me.name} close={() => (renaming = false)} />
+{#if panel.renaming && me}
+  <NameDialog current={me.name} close={() => (panel.renaming = false)} />
 {/if}
 
 <style>

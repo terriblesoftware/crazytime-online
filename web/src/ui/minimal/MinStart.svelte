@@ -30,7 +30,7 @@
 </script>
 
 <section class="start">
-  <button class="corner" aria-label={t.min.deviceSettings} onclick={() => (settings = true)}>
+  <button class="corner" aria-label={t.sidebar.clientSettings} onclick={() => (settings = true)}>
     <Icon name="sliders" size={22} />
   </button>
 
@@ -76,14 +76,14 @@
   </form>
 
   {#if settings}
-    <div class="sheet" role="dialog" aria-label={t.min.deviceSettings}>
+    <div class="sheet" role="dialog" aria-label={t.sidebar.clientSettings}>
       <header>
-        <h2>{t.min.deviceSettings}</h2>
+        <h2>{t.sidebar.client}</h2>
         <button class="close" aria-label={t.min.close} onclick={() => (settings = false)}>
           <Icon name="close" size={20} />
         </button>
       </header>
-      <div class="body"><MinClientSettings inLobby={false} /></div>
+      <div class="body"><MinClientSettings lobby={null} /></div>
     </div>
   {/if}
 </section>
@@ -181,6 +181,18 @@
     text-align: center;
     font-size: 13px;
     color: var(--m-danger);
+  }
+  /* short landscape screens: the mark beside the form */
+  @media (orientation: landscape) and (max-height: 560px) {
+    .start {
+      flex-direction: row;
+      justify-content: center;
+      gap: 6vw;
+      padding: 20px 72px 20px 24px;
+    }
+    .top {
+      flex: none;
+    }
   }
   .sheet {
     position: fixed;

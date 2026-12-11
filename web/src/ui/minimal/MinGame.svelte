@@ -1,22 +1,16 @@
 <script lang="ts">
-  import { untrack } from "svelte";
   import { session } from "$app/session.svelte";
   import { isHost, mySeat, playerName, type LobbyModel } from "$model/model";
-  import { CLOCK_OFF, clockStep, type ClockEvent, type ClockState } from "$input/clock";
-  import { commandForKey } from "$input/keymap";
   import type { HitType } from "$protocol/generated/HitType";
-  import type { RuleInfo } from "$protocol/generated/RuleInfo";
-  import { formatCount } from "$protocol/counts";
-  import { tag } from "$protocol/tagged";
   import { t } from "$i18n/en";
   import ErrorTrace from "$ui/ErrorTrace.svelte";
-  import { arriving } from "$ui/arrivals.svelte";
+  import { panel } from "$ui/panel.svelte";
+  import { play } from "$ui/play.svelte";
   import { verdictView } from "$ui/verdictView";
   import Icon from "$ui/minimal/Icon.svelte";
   import MinControls from "$ui/minimal/MinControls.svelte";
   import MinInvite from "$ui/minimal/MinInvite.svelte";
   import MinPanels from "$ui/minimal/MinPanels.svelte";
-  import type { MinTab } from "$ui/minimal/plain";
   import MinRuleReveal from "$ui/minimal/MinRuleReveal.svelte";
   import MinRules from "$ui/minimal/MinRules.svelte";
   import MinTable from "$ui/minimal/MinTable.svelte";
@@ -28,8 +22,8 @@
    * - wide (desktops, phones on their side): rules on the left, the menu's tabs on the right (when
    *   there is room, else behind the menu button), the table in the middle with the error button
    *   under its left and the keypad under its right, where the classic look has them.
-   * Input works as in the classic look (same clock state machine, same keys); everything shown is
-   * the model or the director's cues. Nothing here decides turns, moves or verdicts.
+   * What it shows and how input works is the classic look's own (ui/play.svelte.ts, the sidebar's
+   * ui/panel.svelte.ts), so switching looks keeps everything; only the drawing differs.
    */
   let { lobby }: { lobby: LobbyModel } = $props();
 
@@ -43,211 +37,32 @@
   const keyScale = $derived(Math.max(0.62, Math.min(1, (height - 140) / 640)));
 
   let menu = $state(false);
-  let tab: MinTab = $state(untrack(() => (lobby.game?.match ? "match" : "lobby")));
 
-  let clock: ClockState = $state(CLOCK_OFF);
-  let shake = $state(0);
-  let splash: { reporter: number; key: number } | null = $state(null);
-  let roundBanner = $state(0);
-  let showVerdict = $state(false);
-  let reveals: RuleInfo[] = $state([]);
-  let now = $state(Date.now());
-  let urgency = $state(0);
-  let pulse = $state(0);
-  let lastCall = $state<{ name: string; said: string } | null>(null);
-
+  $effect(() => play.attach());
   const game = $derived(lobby.game);
   const match = $derived(game?.match ?? null);
   const round = $derived(match?.round ?? null);
   const seat = $derived(mySeat(lobby));
   const host = $derived(isHost(lobby));
-  const canAct = $derived(round !== null && seat !== null);
+  const canAct = $derived(play.canAct);
   const name = (id: number) => playerName(lobby, id);
-
-  // a lay the server refused for being too fast shakes the display, as a refused input does
-  let errorSeen = untrack(() => session.model.lastError?.seq ?? 0);
-  $effect(() => {
-    const last = session.model.lastError;
-    if (!last || last.seq === errorSeen) return;
-    errorSeen = last.seq;
-    if (tag(last.error).type === "LayingTooFast") shake++;
-  });
-
-  // ---- cues that drive the overlays
-  $effect(() =>
-    session.onCue((cue) => {
-      switch (cue.kind) {
-        case "report":
-          splash = { reporter: cue.player, key: Date.now() };
-          showVerdict = false;
-          setTimeout(() => (splash = null), 1100);
-          break;
-        case "round-end": {
-          const reported =
-            typeof cue.end === "object" && ("ErrorReported" in cue.end || "FaultyErrorReport" in cue.end);
-          clock = CLOCK_OFF;
-          setTimeout(() => (showVerdict = true), reported ? 1000 : 0);
-          break;
-        }
-        case "round-start":
-          showVerdict = false;
-          splash = null;
-          lastCall = null;
-          roundBanner = Date.now();
-          session.sfx("chime");
-          break;
-        case "match-start":
-        case "snapshot":
-          showVerdict = false;
-          splash = null;
-          lastCall = null;
-          break;
-        case "rule-added":
-          reveals = [...reveals, cue.rule];
-          arriving.add(cue.rule.id);
-          break;
-        case "reveal":
-          if (cue.said) lastCall = { name: name(cue.player), said: formatCount(cue.said) };
-          break;
-        case "say":
-          lastCall = { name: name(cue.player), said: formatCount(cue.said) };
-          break;
-        case "hit":
-        case "declare-win":
-        case "pickup":
-        case "to-pool":
-        case "match-end":
-        case "player-left":
-          break;
-      }
-    }),
-  );
-
-  // the verdict hides itself after a while
-  $effect(() => {
-    if (!showVerdict) return;
-    const timer = setTimeout(() => (showVerdict = false), 8000);
-    return () => {
-      clearTimeout(timer);
-    };
-  });
-
-  // ---- frame loop: countdowns and the tick-tack (presentation only, never decides anything)
-  let lastTick = -1;
-  $effect(() => {
-    let frame = 0;
-    const loop = () => {
-      now = session.serverNow();
-      const timeout = game?.settings.action_timeout_rate ?? 0;
-      const since = session.activityAt;
-      let next = 0;
-      if (round && since !== null && timeout > 0) {
-        const remaining = timeout - (now - since);
-        if (remaining > 0 && remaining <= 4000) {
-          next = 1 - remaining / 4000;
-          const second = Math.ceil(remaining / 1000);
-          if (second !== lastTick) {
-            lastTick = second;
-            session.sfx(second % 2 === 0 ? "tick" : "tack");
-            pulse++;
-          }
-        } else lastTick = -1;
-      }
-      if (Math.abs(next - urgency) > 0.01 || (next === 0 && urgency !== 0)) urgency = next;
-      frame = requestAnimationFrame(loop);
-    };
-    frame = requestAnimationFrame(loop);
-    return () => {
-      cancelAnimationFrame(frame);
-    };
-  });
-
-  const secondsUntil = (iso: string | null) =>
-    iso === null ? null : Math.max(0, Math.ceil((Date.parse(iso) - now) / 1000));
-  const nextRound = $derived(secondsUntil(match?.nextRoundAt ?? null));
-  const nextMatch = $derived(secondsUntil(game?.nextMatchAt ?? null));
+  const nextRound = $derived(play.secondsUntil(match?.nextRoundAt ?? null));
+  const nextMatch = $derived(play.secondsUntil(game?.nextMatchAt ?? null));
   const verdict = $derived(match?.lastRoundEnd ? verdictView(match.lastRoundEnd, name) : null);
-
-  // ---- input (the same clock state machine as the classic look)
-  function apply(event: ClockEvent) {
-    if (!canAct && event.type !== "off") return;
-    const step = clockStep(clock, event);
-    if (step.rejected) {
-      shake++;
-      session.sfx("deny");
-    } else if (event.type === "digit" || event.type === "phrase" || event.type === "backspace") {
-      if (step.state !== clock) session.sfx("beep");
-    }
-    clock = step.state;
-    if (step.action) session.act(step.action);
-  }
-  /** LAY: only the card, whatever is typed (typing is for saying) */
-  function layOnly() {
-    if (!canAct) return;
-    clock = CLOCK_OFF;
-    session.act({ Move: "LayCard" });
-  }
-  function hit(type: HitType) {
-    if (!canAct) return;
-    if (clock.on) apply({ type: "off" });
-    session.act({ Hit: type });
-  }
-  function report() {
-    if (!canAct) return;
-    if (clock.on) apply({ type: "off" });
-    session.act("ReportError");
-  }
-  const won = $derived(seat?.hidden === 0 && round ? () => session.act("DeclareWin") : undefined);
+  const won = $derived(play.canWin ? () => play.declareWin() : undefined);
 
   function keydown(event: KeyboardEvent) {
-    const target = event.target as HTMLElement | null;
-    if (
-      target?.closest("input, select, textarea") ||
-      reveals.length > 0 ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.altKey
-    )
-      return;
-    let handled = true;
-    if (/^[0-9]$/.test(event.key)) apply({ type: "digit", digit: event.key });
-    else if (event.key.toLowerCase() === "n") apply({ type: "phrase" });
-    else if (event.key === "Enter") apply({ type: "submit", lay: !event.shiftKey });
-    else if (clock.on && event.key === "Backspace") apply({ type: "backspace" });
-    else if (clock.on && event.key === "Escape") apply({ type: "off" });
-    else if (event.key === "Escape" && menu) menu = false;
-    else handled = false;
-    if (handled) {
-      event.preventDefault();
-      return;
-    }
-    const command = commandForKey(event.key);
-    if (!command || !canAct) return;
-    event.preventDefault();
-    switch (command.type) {
-      case "hit":
-        hit(command.hit);
-        break;
-      case "report":
-        report();
-        break;
-      case "declare-win":
-        won?.();
-        break;
-    }
+    if (play.key(event)) return;
+    if (event.key === "Escape" && menu) menu = false;
   }
-
-  $effect(() => {
-    if (!canAct) clock = CLOCK_OFF;
-  });
 
   const status = $derived(
     !seat
       ? match
         ? t.game.spectating
         : t.min.idle
-      : lastCall
-        ? `${t.min.lastCall(lastCall.name)} ${lastCall.said}`
+      : play.lastCall
+        ? `${t.min.lastCall(play.lastCall.name)} ${play.lastCall.said}`
         : "",
   );
 </script>
@@ -281,18 +96,18 @@
 {#snippet controls(layout: "phone" | "panel")}
   <MinControls
     {layout}
-    {clock}
-    {shake}
+    clock={play.clock}
+    shake={play.shake}
     disabled={!canAct}
     {status}
-    digit={(d: string) => apply({ type: "digit", digit: d })}
-    backspace={() => apply({ type: "backspace" })}
-    phrase={() => apply(clock.on && clock.phrase ? { type: "off" } : { type: "phrase" })}
-    say={() => apply({ type: "submit", lay: false })}
-    lay={layOnly}
-    sayLay={() => apply({ type: "submit", lay: true })}
-    {hit}
-    {report}
+    digit={(d: string) => play.apply({ type: "digit", digit: d })}
+    backspace={() => play.apply({ type: "backspace" })}
+    phrase={() => play.apply(play.clock.on && play.clock.phrase ? { type: "off" } : { type: "phrase" })}
+    say={() => play.apply({ type: "submit", lay: false })}
+    lay={() => play.layOnly()}
+    sayLay={() => play.apply({ type: "submit", lay: true })}
+    hit={(type: HitType) => play.hit(type)}
+    report={() => play.report()}
     {won}
     keyHints={!short}
   />
@@ -300,7 +115,12 @@
 
 {#snippet table()}
   <div class="table-area">
-    <MinTable {lobby} {urgency} {pulse} ownPile={() => apply({ type: "pile" })} />
+    <MinTable
+      {lobby}
+      urgency={play.urgency}
+      pulse={play.pulse}
+      ownPile={() => play.apply({ type: "pile" })}
+    />
 
     {#if !match}
       <div class="center-box">
@@ -337,12 +157,12 @@
         </div>
         <MinInvite code={lobby.code} compact />
       </div>
-    {:else if !round && !splash && !showVerdict}
+    {:else if !round && !play.splash && !play.showVerdict}
       <div class="between">{@render roundControls()}</div>
     {/if}
 
-    {#if roundBanner}
-      {#key roundBanner}
+    {#if play.bannerUp}
+      {#key play.roundBanner}
         <div class="banner" aria-hidden="true">{t.game.newRound}</div>
       {/key}
     {/if}
@@ -360,7 +180,7 @@
       {/if}
       {@render table()}
       <div class="under">
-        <button class="error-btn" disabled={!canAct} aria-label={t.game.error} onclick={report}>
+        <button class="error-btn" disabled={!canAct} aria-label={t.game.error} onclick={() => play.report()}>
           <Icon name="alert" size={34} stroke={2.4} />
           <span>{t.game.error}</span>
           <kbd>E</kbd>
@@ -369,7 +189,7 @@
       </div>
     </main>
     {#if roomy}
-      <aside class="side"><MinPanels {lobby} bind:tab /></aside>
+      <aside class="side"><MinPanels {lobby} /></aside>
     {/if}
   {:else}
     <header class="top">
@@ -382,7 +202,8 @@
     <footer class="bottom">{@render controls("phone")}</footer>
   {/if}
 
-  {#if splash}
+  {#if play.splash}
+    {@const splash = play.splash}
     {#key splash.key}
       <div class="splash" aria-live="assertive">
         <b>{t.game.errorSplash}</b>
@@ -391,8 +212,8 @@
     {/key}
   {/if}
 
-  {#if showVerdict && verdict}
-    <button class="scrim" aria-label={t.min.close} onclick={() => (showVerdict = false)}></button>
+  {#if play.showVerdict && verdict}
+    <button class="scrim" aria-label={t.min.close} onclick={() => (play.showVerdict = false)}></button>
     <div class="verdict" role="status">
       <h2 class:bad={verdict.errors.length > 0}>{verdict.title}</h2>
       <p>{verdict.text}</p>
@@ -400,7 +221,7 @@
         <div class="trace"><ErrorTrace error={item.error} {name} loser={item.loser} /></div>
       {/each}
       {#if !round && match}<div class="row center">{@render roundControls()}</div>{/if}
-      <button class="dismiss" onclick={() => (showVerdict = false)}>
+      <button class="dismiss" onclick={() => (play.showVerdict = false)}>
         {t.min.tapToContinue} · {t.min.traceLater}
       </button>
     </div>
@@ -409,19 +230,19 @@
   {#if menu}
     <div class="sheet" role="dialog" aria-label={t.min.menu}>
       <header>
-        <h2>{t.min.tabTitles[tab]}</h2>
+        <h2>{t.sidebar[panel.tab(lobby)]}</h2>
         <button class="menu-btn" aria-label={t.min.close} onclick={() => (menu = false)}>
           <Icon name="close" size={20} />
         </button>
       </header>
-      <div class="sheet-body"><MinPanels {lobby} bind:tab /></div>
+      <div class="sheet-body"><MinPanels {lobby} /></div>
     </div>
   {/if}
 </div>
 
-{#if reveals[0]}
-  {#key reveals[0].id}
-    <MinRuleReveal rule={reveals[0]} done={() => (reveals = reveals.slice(1))} />
+{#if play.reveals[0]}
+  {#key play.reveals[0].id}
+    <MinRuleReveal rule={play.reveals[0]} done={() => play.revealed()} />
   {/key}
 {/if}
 
@@ -585,7 +406,9 @@
     padding: 14px 12px;
     border-radius: 24px;
     background: var(--m-surface);
-    box-shadow: 0 10px 30px var(--m-shade);
+    box-shadow:
+      inset 0 0 0 1.5px var(--m-line),
+      0 10px 30px var(--m-shade);
     text-align: center;
   }
   .center-box h2,

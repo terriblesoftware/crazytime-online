@@ -3,13 +3,13 @@
   import { playerName, revealedOf, type LobbyModel } from "$model/model";
   import type { Card } from "$protocol/generated/Card";
   import type { HandSkin } from "$protocol/generated/HandSkin";
-  import type { HitType } from "$protocol/generated/HitType";
   import type { PlayerId } from "$protocol/generated/PlayerId";
   import { formatCount } from "$protocol/counts";
   import { extraArtUrl, preloadCardArt, scannedFaceUrl } from "$theme/art/scans";
   import { FLAT_HAND_H, FLAT_HAND_W, FLAT_TIP } from "$theme/art/flatHand";
   import { t } from "$i18n/en";
   import FlatHand from "$ui/minimal/FlatHand.svelte";
+  import { play } from "$ui/play.svelte";
 
   /**
    * The minimal look's table (D89): an abstract round table, the stop card in the middle and the
@@ -121,17 +121,11 @@
   };
 
   // ---- what the cues add on top: hands on the stop card, and speech bubbles
-  interface Hit {
-    readonly key: number;
-    readonly player: PlayerId;
-    readonly hit: HitType;
-  }
   interface Bubble {
     readonly key: number;
     readonly text: string;
     readonly phrase: boolean;
   }
-  let hits: Hit[] = $state([]);
   let bubbles: Record<PlayerId, Bubble> = $state({});
   let keys = 0;
 
@@ -154,9 +148,6 @@
         case "say":
           bubble(cue.player, formatCount(cue.said), cue.said === "NameOfThisRule");
           break;
-        case "hit":
-          hits = [...hits, { key: ++keys, player: cue.player, hit: cue.hit }];
-          break;
         case "declare-win":
           bubble(cue.player, t.game.iWon, true);
           break;
@@ -164,9 +155,9 @@
         case "match-start":
         case "match-end":
         case "snapshot":
-          hits = [];
           bubbles = {};
           break;
+        case "hit":
         case "round-end":
         case "pickup":
         case "to-pool":
@@ -247,7 +238,7 @@
     {/if}
   {/each}
 
-  {#each hits as h (h.key)}
+  {#each play.hits as h (h.key)}
     {@const angle = angleOf(h.player)}
     {@const skin = lobby.players.find((p) => p.id === h.player)?.skin}
     {#if angle !== null}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { panel } from "$ui/panel.svelte";
   import { session } from "$app/session.svelte";
   import type { RuleInfo } from "$protocol/generated/RuleInfo";
   import {
@@ -30,7 +31,8 @@
    */
   let { rules, host }: { rules: readonly RuleInfo[]; host: boolean } = $props();
 
-  let selectedId: number | null = $state(null);
+  // the rule in the reader is shared with the minimal look's opened rule (ui/panel.svelte.ts)
+  const selectedId = $derived(panel.rule);
   let shredder: ShredState = $state(SHRED_IDLE);
   let dispensing = $state(false);
   let drag: CardDragState = $state(DRAG_IDLE);
@@ -65,7 +67,7 @@
 
   function select(id: number | null) {
     if (id === selectedId) return;
-    selectedId = id;
+    panel.rule = id;
     session.sfx("click");
   }
 
@@ -83,7 +85,7 @@
         session.sfx("click");
         return;
       case "chewing": {
-        if (selectedId !== null && outcome.ids.includes(selectedId)) selectedId = null;
+        if (selectedId !== null && outcome.ids.includes(selectedId)) panel.rule = null;
         const ms = session.settings.animations ? CHEW_MS : 0;
         session.sfx("shuffle");
         if (ms > 0) setTimeout(() => session.sfx("shuffle"), ms * 0.5);

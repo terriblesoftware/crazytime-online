@@ -97,7 +97,7 @@
     right: 12px;
     bottom: 12px;
     z-index: 2;
-    width: 220px;
+    width: 280px;
     padding: 10px 12px;
   }
   .box {

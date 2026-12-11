@@ -1,9 +1,6 @@
 import type { RuleInfo } from "$protocol/generated/RuleInfo";
 import { ruleWording, type RuleSide } from "$ui/ruleWording";
 
-/** the minimal look's menu tabs (the classic sidebar's five) */
-export type MinTab = "match" | "log" | "lobby" | "settings" | "client";
-
 /** a rule card's words as one plain sentence part (clock type and time spelled out) */
 function plain(english: string, side: RuleSide): string {
   const w = ruleWording(english, side);

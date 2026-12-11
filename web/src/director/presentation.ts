@@ -1,6 +1,7 @@
 import type { PlayerId } from "$protocol/generated/PlayerId";
 import { formatCount } from "$protocol/counts";
 import type { Cue } from "$director/cues";
+import { t } from "$i18n/en";
 
 /**
  * How the table presents things, shared by both looks' tables (they draw them differently, but
@@ -30,7 +31,7 @@ export function bubbleFor(cue: Cue): Bubble | null {
     case "say":
       return { player: cue.player, text: formatCount(cue.said), phrase: cue.said === "NameOfThisRule" };
     case "declare-win":
-      return { player: cue.player, text: "I won!", phrase: true };
+      return { player: cue.player, text: t.bubble.won, phrase: true };
     case "snapshot":
     case "hit":
     case "report":

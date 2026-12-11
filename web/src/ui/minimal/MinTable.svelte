@@ -45,7 +45,7 @@
   const stop = extraArtUrl("stop");
   const faceOf = (card: Card) => (artReady ? scannedFaceUrl(card) : null);
 
-  const match = $derived(lobby.game?.match ?? null);
+  const match = $derived(lobby.game.match ?? null);
   const seats = $derived(
     tableSeats(lobby).map((seat, i, all) => ({ ...seat, angle: 90 + (i * 360) / all.length })),
   );
@@ -172,7 +172,7 @@
       </div>
       <span class="name">
         {#if !seat.ghost}<span class="dot" class:robot={seat.skin === "Robot"}></span>{/if}
-        {seat.ghost ? t.min.emptySeat : seat.name}
+        {seat.ghost ? t.game.emptySeat : seat.name}
       </span>
     </div>
   {/each}

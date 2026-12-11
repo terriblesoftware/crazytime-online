@@ -29,7 +29,8 @@ export interface LobbyModel {
   readonly players: readonly LobbyPlayerInfo[];
   readonly host: PlayerId;
   readonly settings: LobbySettings;
-  readonly game: GameModel | null;
+  /** the table: always there, from the moment the lobby exists */
+  readonly game: GameModel;
 }
 
 export interface GameModel {
@@ -71,7 +72,12 @@ export interface RoundModel {
 export const initialModel: Model = { lobby: null, leftReason: null, lastError: null };
 
 export function playerName(lobby: LobbyModel, id: PlayerId): string {
-  return lobby.players.find((player) => player.id === id)?.name ?? `Player #${id + 1}`;
+  return lobby.players.find((player) => player.id === id)?.name ?? fallbackName(id);
+}
+
+/** the server's default name for a player id (for a player no longer in the lobby) */
+export function fallbackName(id: PlayerId): string {
+  return `Player #${id + 1}`;
 }
 
 export function isHost(lobby: LobbyModel): boolean {
@@ -80,7 +86,7 @@ export function isHost(lobby: LobbyModel): boolean {
 
 /** your own seat, if you play in the current match */
 export function mySeat(lobby: LobbyModel): Seat | null {
-  return lobby.game?.match?.seats.find((seat) => seat.id === lobby.you) ?? null;
+  return lobby.game.match?.seats.find((seat) => seat.id === lobby.you) ?? null;
 }
 
 export function revealedOf(round: RoundModel | null, id: PlayerId): readonly Card[] {

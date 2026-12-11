@@ -28,7 +28,7 @@
   // what the table shows and how input works is shared with the minimal look (ui/play.svelte.ts)
   $effect(() => play.attach());
   const game = $derived(lobby.game);
-  const match = $derived(game?.match ?? null);
+  const match = $derived(game.match);
   const round = $derived(match?.round ?? null);
   const seat = $derived(mySeat(lobby));
   const canAct = $derived(round !== null && seat !== null);

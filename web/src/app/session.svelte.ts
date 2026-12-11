@@ -2,15 +2,17 @@ import type { BotDifficulty } from "$protocol/generated/BotDifficulty";
 import type { ClientMessage } from "$protocol/generated/ClientMessage";
 import type { InputPlayerAction } from "$protocol/generated/InputPlayerAction";
 import type { ActionError } from "$protocol/generated/ActionError";
+import type { Card } from "$protocol/generated/Card";
 import type { ServerMessage } from "$protocol/generated/ServerMessage";
 import { formatCount } from "$protocol/counts";
 import { tag } from "$protocol/tagged";
 import { Connection, type ConnectionStatus } from "$net/connection";
-import { initialModel, playerName, type Model } from "$model/model";
+import { fallbackName, initialModel, playerName, type Model } from "$model/model";
 import { reduce } from "$model/reduce";
 import { cuesFor, type Cue } from "$director/cues";
 import { AudioEngine, type Sfx } from "$audio/audio";
 import { checkLobbyCode } from "$lib/lobbyCode";
+import { cleanName } from "$lib/playerName";
 import { t } from "$i18n/en";
 
 /** background levels, heaviest first */
@@ -62,6 +64,8 @@ export interface LogEntry {
 }
 
 const SETTINGS_KEY = "chaoz.settings";
+/** the log keeps this many entries */
+const LOG_LIMIT = 400;
 
 function defaultEndpoint(): string {
   const configured = import.meta.env["VITE_SERVER_URL"] as string | undefined;
@@ -91,7 +95,18 @@ function loadSettings(): ClientSettings {
     if (saved.backdrop !== undefined && !BACKDROPS.includes(saved.backdrop)) delete saved.backdrop;
     if (saved.look !== undefined && !LOOKS.includes(saved.look)) delete saved.look;
     if (saved.theme !== undefined && !THEMES.includes(saved.theme)) delete saved.theme;
-    return { ...defaults, ...saved };
+    // whatever else was stored must have the default's type (hand-edited or older storage);
+    // keys no longer in the settings are dropped
+    const valid: Partial<Record<keyof ClientSettings, unknown>> = {};
+    for (const key of Object.keys(defaults) as (keyof ClientSettings)[]) {
+      const value: unknown = saved[key];
+      const fallback: unknown = defaults[key];
+      if (value === undefined) continue;
+      const sameType =
+        typeof value === typeof fallback || (key === "name" && (value === null || typeof value === "string"));
+      if (sameType && (typeof value !== "number" || Number.isFinite(value))) valid[key] = value;
+    }
+    return { ...defaults, ...(valid as Partial<ClientSettings>) };
   } catch {
     return defaults;
   }
@@ -113,7 +128,8 @@ export class Session {
   model: Model = $state.raw(initialModel);
   status: ConnectionStatus = $state.raw({ kind: "idle" });
   settings: ClientSettings = $state(loadSettings());
-  log: LogEntry[] = $state([]);
+  /** the match log, newest last (replaced as a whole: entries never change) */
+  log: readonly LogEntry[] = $state.raw([]);
   /** set when you host or join: the lobby you enter next is greeted with the arrival cutscene */
   arriving = $state(false);
   /** server time (ms) of the last action or round start, for the tick-tack */
@@ -218,9 +234,13 @@ export class Session {
     this.send({ AddBot: difficulty });
   }
 
-  rename(name: string): void {
-    this.saveSettings({ name });
-    this.send({ SetName: name });
+  /** asks for a new name; false (and nothing sent) if the server would refuse it anyway */
+  rename(name: string): boolean {
+    const clean = cleanName(name);
+    if (clean === null) return false;
+    this.saveSettings({ name: clean });
+    this.send({ SetName: clean });
+    return true;
   }
 
   /**
@@ -259,7 +279,7 @@ export class Session {
   #bookkeeping(prev: Model, message: ServerMessage, next: Model): void {
     const msg = tag(message);
     const lobby = next.lobby ?? prev.lobby;
-    const name = (id: number) => (lobby ? playerName(lobby, id) : `Player #${id + 1}`);
+    const name = (id: number) => (lobby ? playerName(lobby, id) : fallbackName(id));
     switch (msg.type) {
       case "ConnectedToLobby": {
         this.#pendingInvite = null;
@@ -283,7 +303,7 @@ export class Session {
       case "RoundStarted":
         this.#roundStartedAt = this.serverNow();
         this.activityAt = this.#roundStartedAt;
-        this.#addLog(null, "NEW ROUND", "round");
+        this.#addLog(null, t.log.newRound, "round");
         break;
       case "ActionPerformed": {
         const at = Date.parse(msg.value.time);
@@ -293,23 +313,24 @@ export class Session {
         switch (action.type) {
           case "Move": {
             const move = tag(action.value);
+            const card = (c: Card) => t.log.card(c.clock, formatCount(c.time));
             const text =
               move.type === "CountAndLayCard"
-                ? `said ${formatCount(move.value.count)}, laid ${move.value.card.clock} ${formatCount(move.value.card.time)}`
+                ? t.log.saidAndLaid(who, formatCount(move.value.count), card(move.value.card))
                 : move.type === "LayCard"
-                  ? `laid ${move.value.clock} ${formatCount(move.value.time)}`
-                  : `said ${formatCount(move.value)}`;
-            this.#addLog(this.activityAt, `${who}: ${text}`, "say");
+                  ? t.log.laid(who, card(move.value))
+                  : t.log.said(who, formatCount(move.value));
+            this.#addLog(this.activityAt, text, "say");
             break;
           }
           case "Hit":
-            this.#addLog(this.activityAt, `${who}: hit, ${t.hands[action.value].toLowerCase()}`, "hit");
+            this.#addLog(this.activityAt, t.log.hit(who, t.hands[action.value]), "hit");
             break;
           case "ReportError":
-            this.#addLog(this.activityAt, `${who}: reported an error`, "error");
+            this.#addLog(this.activityAt, t.log.reported(who), "error");
             break;
           case "DeclareWin":
-            this.#addLog(this.activityAt, `${who}: declared a win`, "say");
+            this.#addLog(this.activityAt, t.log.declared(who), "say");
             break;
         }
         break;
@@ -363,8 +384,8 @@ export class Session {
 
   #addLog(at: number | null, text: string, kind: LogEntry["kind"], trace?: LogEntry["trace"]): void {
     const seconds = at === null ? null : Math.max(0, (at - this.#roundStartedAt) / 1000);
-    this.log.push({ id: ++this.#logId, at: seconds, text, kind, ...(trace ? { trace } : {}) });
-    if (this.log.length > 400) this.log.splice(0, this.log.length - 400);
+    const entry: LogEntry = { id: ++this.#logId, at: seconds, text, kind, ...(trace ? { trace } : {}) };
+    this.log = [...this.log.slice(-(LOG_LIMIT - 1)), entry];
   }
 }
 

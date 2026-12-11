@@ -2,30 +2,22 @@ import type { ClientMessage } from "$protocol/generated/ClientMessage";
 import type { ServerMessage } from "$protocol/generated/ServerMessage";
 import type { ServerPacket } from "$protocol/generated/ServerPacket";
 import { ClockOffset, SequenceTracker } from "$net/sequence";
+import { isToken, nextRetry, type ConnectionStatus } from "$net/status";
 
-export type ConnectionStatus =
-  | { readonly kind: "idle" }
-  | { readonly kind: "connecting" }
-  | { readonly kind: "open" }
-  /** dropped; retrying while the server still holds our seat */
-  | { readonly kind: "reconnecting"; readonly attempt: number }
-  /** dropped for longer than the server's grace period */
-  | { readonly kind: "lost" }
-  /** this session was opened in another tab */
-  | { readonly kind: "replaced" };
+export type { ConnectionStatus } from "$net/status";
 
 export interface ConnectionListener {
   message(message: ServerMessage): void;
   status(status: ConnectionStatus): void;
 }
 
-/** The server keeps a disconnected seat this long (server/src/lobby.rs DISCONNECT_GRACE). */
-const GRACE_MS = 15_000;
 const TOKEN_KEY = "chaoz.session";
 
+/** the stored session token, if it is one (a damaged one would be refused forever) */
 export function readToken(): string | null {
   try {
-    return localStorage.getItem(TOKEN_KEY);
+    const token = localStorage.getItem(TOKEN_KEY);
+    return token !== null && isToken(token) ? token : null;
   } catch {
     return null;
   }
@@ -90,16 +82,21 @@ export class Connection {
   stop(): void {
     this.#stopped = true;
     if (this.#retryTimer) clearTimeout(this.#retryTimer);
+    this.#retryTimer = null;
+    this.#outbox = [];
     this.#socket?.close();
     this.#socket = null;
     this.#setStatus({ kind: "idle" });
   }
 
-  /** sends now, or as soon as the socket opens */
+  /**
+   * Sends now, or as soon as the socket opens. Game actions are not kept for later: a card laid
+   * or a hit made while the connection is down belongs to a moment that will have passed.
+   */
   send(message: ClientMessage): void {
     if (this.#socket?.readyState === WebSocket.OPEN) {
       this.#socket.send(JSON.stringify(message));
-    } else {
+    } else if (typeof message !== "object" || !("PerformAction" in message)) {
       this.#outbox.push(message);
     }
   }
@@ -161,10 +158,9 @@ export class Connection {
 
   #scheduleRetry(): void {
     if (this.#stopped) return;
-    const attempt = this.#status.kind === "reconnecting" ? this.#status.attempt + 1 : 1;
     const droppedFor = this.#droppedAt === null ? 0 : Date.now() - this.#droppedAt;
-    this.#setStatus(droppedFor > GRACE_MS ? { kind: "lost" } : { kind: "reconnecting", attempt });
-    const delay = Math.min(250 * 2 ** (attempt - 1), droppedFor > GRACE_MS ? 5000 : 2000);
+    const { status, delayMs: delay } = nextRetry(this.#status, droppedFor);
+    this.#setStatus(status);
     this.#retryTimer = setTimeout(() => {
       const token = readToken();
       if (token) this.#open(token);

@@ -45,7 +45,7 @@
 
   $effect(() => play.attach());
   const game = $derived(lobby.game);
-  const match = $derived(game?.match ?? null);
+  const match = $derived(game.match);
   const round = $derived(match?.round ?? null);
   const seat = $derived(mySeat(lobby));
   const host = $derived(isHost(lobby));
@@ -171,7 +171,7 @@
 
 <div class="game" class:wide class:roomy class:short style:--k={keyScale}>
   {#if wide}
-    <aside class="rules-col"><MinRules rules={game?.rules ?? []} {host} mode="column" /></aside>
+    <aside class="rules-col"><MinRules rules={game.rules} {host} mode="column" /></aside>
     <main class="stage">
       {#if !roomy}
         <button class="menu-btn floating" aria-label={t.min.menu} onclick={() => (menu = true)}>
@@ -193,7 +193,7 @@
     {/if}
   {:else}
     <header class="top">
-      <MinRules rules={game?.rules ?? []} {host} mode="bar" />
+      <MinRules rules={game.rules} {host} mode="bar" />
       <button class="menu-btn" aria-label={t.min.menu} onclick={() => (menu = true)}>
         <Icon name="menu" size={22} />
       </button>

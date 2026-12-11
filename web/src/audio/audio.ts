@@ -19,10 +19,12 @@ export type Sfx =
   | "chime"
   | "deny";
 
+// under the app's base path, like the art (a deployment may live in a subfolder)
+const BASE = import.meta.env.BASE_URL;
 export const AUDIO_MANIFEST = {
-  music: "/audio/music.opus",
-  tick: "/audio/tick.opus",
-  tack: "/audio/tack.opus",
+  music: `${BASE}audio/music.opus`,
+  tick: `${BASE}audio/tick.opus`,
+  tack: `${BASE}audio/tack.opus`,
 } as const;
 
 export class AudioEngine {
@@ -70,6 +72,9 @@ export class AudioEngine {
     if (!this.#music.playing()) {
       this.#music.play();
       this.#music.fade(0, this.#musicVolume * 0.6, 1500);
+    } else {
+      // coming back during the fade out: fade in again from where it is
+      this.#music.fade(this.#music.volume(), this.#musicVolume * 0.6, 400);
     }
   }
 
@@ -78,7 +83,10 @@ export class AudioEngine {
     const music = this.#music;
     if (music?.playing()) {
       music.fade(music.volume(), 0, 600);
-      setTimeout(() => music.pause(), 650);
+      // unless the music was wanted again meanwhile (left and joined again within the fade)
+      setTimeout(() => {
+        if (!this.#wantMusic) music.pause();
+      }, 650);
     }
   }
 

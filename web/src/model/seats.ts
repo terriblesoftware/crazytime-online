@@ -34,7 +34,7 @@ export const MIN_SEATS = 3;
 
 export function tableSeats(lobby: LobbyModel | null): TableSeat[] {
   if (!lobby) return [];
-  const match = lobby.game?.match ?? null;
+  const match = lobby.game.match ?? null;
   const player = (id: PlayerId) => lobby.players.find((p) => p.id === id);
   let seats: TableSeat[];
   if (!match) {

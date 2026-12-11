@@ -59,7 +59,7 @@ export function reduce(model: Model, message: ServerMessage): Model {
       return lobby(model, (l) => ({
         ...l,
         players: l.players.filter((p) => p.id !== left),
-        game: l.game && { ...l.game, match: l.game.match && unseat(l.game.match, left) },
+        game: { ...l.game, match: l.game.match && unseat(l.game.match, left) },
       }));
     }
     case "HostChanged":
@@ -133,7 +133,7 @@ function lobby(model: Model, update: (lobby: LobbyModel) => LobbyModel): Model {
 }
 
 function game(model: Model, update: (game: GameModel) => GameModel): Model {
-  return lobby(model, (l) => (l.game ? { ...l, game: update(l.game) } : l));
+  return lobby(model, (l) => ({ ...l, game: update(l.game) }));
 }
 
 function match(model: Model, update: (match: MatchModel) => MatchModel): Model {

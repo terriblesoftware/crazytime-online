@@ -58,7 +58,7 @@ function run(...messages: ServerMessage[]): Model {
 }
 
 function totalCards(model: Model): number {
-  const m = model.lobby?.game?.match;
+  const m = model.lobby?.game.match;
   if (!m) throw new Error("no match");
   const hands = m.seats.reduce((sum, seat) => sum + seat.hidden, 0);
   const revealed = Object.values(m.round?.revealed ?? {}).reduce((sum, cards) => sum + cards.length, 0);
@@ -73,7 +73,7 @@ describe("reduce", () => {
   it("loads the snapshot", () => {
     const model = run({ ConnectedToLobby: snapshot() });
     expect(model.lobby?.code).toBe("K9H3MX");
-    expect(model.lobby?.game?.match?.seats.map((s) => s.hidden)).toEqual([7, 7, 7]);
+    expect(model.lobby?.game.match?.seats.map((s) => s.hidden)).toEqual([7, 7, 7]);
     expect(totalCards(model)).toBe(63);
   });
 
@@ -88,7 +88,7 @@ describe("reduce", () => {
       { RoundEnded: { HitPileLast: 1 } },
       { PlayerPickedUpRevealedCards: { player_id: 1, n_cards: 4 } },
     );
-    const m = model.lobby?.game?.match;
+    const m = model.lobby?.game.match;
     expect(m?.round).toBeNull();
     expect(m?.seats.map((s) => s.hidden)).toEqual([5, 10, 6]);
     expect(totalCards(model)).toBe(63);
@@ -105,7 +105,7 @@ describe("reduce", () => {
       { PlayerPickedUpRevealedCards: { player_id: 0, n_cards: 2 } },
       { PlayerPickedUpRevealedCards: { player_id: 2, n_cards: 1 } },
     );
-    expect(model.lobby?.game?.match?.seats.map((s) => s.hidden)).toEqual([8, 6, 7]);
+    expect(model.lobby?.game.match?.seats.map((s) => s.hidden)).toEqual([8, 6, 7]);
     expect(totalCards(model)).toBe(63);
   });
 
@@ -118,7 +118,7 @@ describe("reduce", () => {
       { PlayerGotRidOfCardsToPool: { player_id: 2, n_cards: 2 } },
       { PlayerPickedUpRevealedCards: { player_id: 0, n_cards: 1 } },
     );
-    expect(model.lobby?.game?.match?.seats.map((s) => s.hidden)).toEqual([7, 7, 5]);
+    expect(model.lobby?.game.match?.seats.map((s) => s.hidden)).toEqual([7, 7, 5]);
     expect(totalCards(model)).toBe(63);
   });
 
@@ -133,7 +133,7 @@ describe("reduce", () => {
       { PlayerLeft: { player_id: 3, reason: "Left" } },
       { RoundEnded: { Voided: { player_left: 3 } } },
     );
-    const m = model.lobby?.game?.match;
+    const m = model.lobby?.game.match;
     expect(m?.seats.map((s) => [s.id, s.hidden])).toEqual([
       [0, 7],
       [1, 7],
@@ -148,19 +148,19 @@ describe("reduce", () => {
       { ConnectedToLobby: snapshot() },
       { RoundScheduled: { starts_at: "2026-01-01T00:00:03Z" } },
     );
-    expect(model.lobby?.game?.match?.nextRoundAt).toBe("2026-01-01T00:00:03Z");
+    expect(model.lobby?.game.match?.nextRoundAt).toBe("2026-01-01T00:00:03Z");
     model = reduce(model, { AutoStartPausedChanged: true });
-    expect(model.lobby?.game?.autoStartPaused).toBe(true);
-    expect(model.lobby?.game?.match?.nextRoundAt).toBeNull();
+    expect(model.lobby?.game.autoStartPaused).toBe(true);
+    expect(model.lobby?.game.match?.nextRoundAt).toBeNull();
     model = reduce(model, roundStarted);
-    expect(model.lobby?.game?.match?.round).not.toBeNull();
+    expect(model.lobby?.game.match?.round).not.toBeNull();
   });
 
   it("remembers the match winner", () => {
     const model = run({ ConnectedToLobby: snapshot() }, { MatchEnded: { PlayerWonMatch: 2 } });
-    expect(model.lobby?.game?.match).toBeNull();
-    expect(model.lobby?.game?.lastMatchWinner).toBe(2);
-    expect(model.lobby?.game?.lastMatchEnd).toEqual({ PlayerWonMatch: 2 });
+    expect(model.lobby?.game.match).toBeNull();
+    expect(model.lobby?.game.lastMatchWinner).toBe(2);
+    expect(model.lobby?.game.lastMatchEnd).toEqual({ PlayerWonMatch: 2 });
   });
 
   it("renames, joins, leaves and changes host", () => {

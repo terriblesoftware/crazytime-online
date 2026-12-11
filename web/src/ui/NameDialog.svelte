@@ -13,10 +13,7 @@
 
   function save(event: SubmitEvent) {
     event.preventDefault();
-    const trimmed = name.trim();
-    if (trimmed.length === 0 || trimmed.length > 20) return;
-    session.rename(trimmed);
-    close();
+    if (session.rename(name)) close();
   }
 </script>
 

@@ -67,6 +67,8 @@ export const en = {
     tooFew: (n: number) => `${n} of 3 players. Invite or add bots in the Lobby tab.`,
     newRule: "NEW RULE",
     newRound: "NEW ROUND",
+    /** a seat waiting for a player (fewer than three at the table) */
+    emptySeat: "Empty seat",
     continue: "CLICK OR PRESS ANY KEY",
     when: "WHEN",
     then: "THEN",
@@ -296,6 +298,21 @@ export const en = {
         },
     } as Readonly<Record<string, { readonly text: string; readonly advanced?: boolean }>>,
   },
+  /** the match log (sidebar's LOG tab) */
+  log: {
+    newRound: "NEW ROUND",
+    saidAndLaid: (who: string, said: string, card: string) => `${who}: said ${said}, laid ${card}`,
+    laid: (who: string, card: string) => `${who}: laid ${card}`,
+    said: (who: string, said: string) => `${who}: said ${said}`,
+    hit: (who: string, hand: string) => `${who}: hit, ${hand.toLowerCase()}`,
+    reported: (who: string) => `${who}: reported an error`,
+    declared: (who: string) => `${who}: declared a win`,
+    card: (clock: string, time: string) => `${clock} ${time}`,
+  },
+  /** what a player says out loud at the table (speech bubbles) */
+  bubble: {
+    won: "I won!",
+  },
   /** error tracebacks (ErrorTrace.svelte) */
   trace: {
     error: "ERROR",
@@ -399,7 +416,6 @@ export const en = {
     idle: "ready once a match starts",
     lastCall: (name: string) => `${name} said`,
     starts: "starts",
-    emptySeat: "Empty seat",
     pool: (n: number) => `${n} in the pool`,
     tapToContinue: "Tap anywhere to continue",
     traceLater: "Details stay in the Log tab",

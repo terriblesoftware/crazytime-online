@@ -7,7 +7,6 @@
   import ErrorTrace from "$ui/ErrorTrace.svelte";
   import {
     BOT_LEVELS,
-    SETTINGS_FIELDS,
     TABS,
     lobbySettings,
     panel,
@@ -15,7 +14,9 @@
     setSkin,
     skinParts,
     type Tab,
+    hasAddedRules,
   } from "$ui/panel.svelte";
+  import { SETTINGS_FIELDS } from "$ui/settingsDraft";
   import FlatHand from "$ui/minimal/FlatHand.svelte";
   import Icon, { type IconName } from "$ui/minimal/Icon.svelte";
   import MinInvite from "$ui/minimal/MinInvite.svelte";
@@ -273,7 +274,7 @@
         }}
       >
         <span class="m-label">{t.sidebar.lobbySettings}</span>
-        {#if host && (lobby.game?.rules.length ?? 0) > 2}
+        {#if host && hasAddedRules(lobby)}
           <button class="m-btn small danger" type="button" onclick={() => session.send("ResetRules")}>
             {t.sidebar.resetRules}
           </button>

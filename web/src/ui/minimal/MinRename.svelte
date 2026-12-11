@@ -15,10 +15,7 @@
 
   function save(event: SubmitEvent) {
     event.preventDefault();
-    const trimmed = name.trim();
-    if (trimmed.length === 0 || trimmed.length > 20) return;
-    session.rename(trimmed);
-    panel.renaming = false;
+    if (session.rename(name)) panel.renaming = false;
   }
 </script>
 

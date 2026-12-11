@@ -7,7 +7,8 @@
   import ErrorTrace from "$ui/ErrorTrace.svelte";
   import LobbyPanel from "$ui/LobbyPanel.svelte";
   import NameDialog from "$ui/NameDialog.svelte";
-  import { SETTINGS_FIELDS, TABS, lobbySettings, panel, seatRows } from "$ui/panel.svelte";
+  import { TABS, lobbySettings, panel, seatRows, hasAddedRules } from "$ui/panel.svelte";
+  import { SETTINGS_FIELDS } from "$ui/settingsDraft";
 
   // which tab, what each tab lists and the settings form are shared with the minimal look (ui/panel.svelte.ts)
   let { lobby }: { lobby: LobbyModel } = $props();
@@ -135,7 +136,7 @@
       <LobbyPanel {lobby} rename={() => (panel.renaming = true)} />
     {:else if tab === "settings"}
       <h3 class="label">{t.sidebar.lobbySettings}</h3>
-      {#if host && (lobby.game?.rules.length ?? 0) > 2}
+      {#if host && hasAddedRules(lobby)}
         <button class="pbtn small danger reset" onclick={() => session.send("ResetRules")}>
           {t.sidebar.resetRules}
         </button>

@@ -19,9 +19,10 @@ const ALLOWED = {
   model: ["protocol", "lib"],
   net: ["protocol", "lib"],
   input: ["protocol", "lib"],
-  director: ["model", "protocol", "lib"],
+  // the string catalog (i18n) is plain data: every layer that shows words may read it
+  director: ["model", "protocol", "i18n", "lib"],
   audio: ["director", "model", "protocol", "theme", "lib"],
-  scene: ["director", "model", "input", "protocol", "theme", "lib"],
+  scene: ["director", "model", "input", "protocol", "theme", "i18n", "lib"],
   // the 3D space the game happens in (backdrop, arrival): three.js lives only here
   space: ["theme", "lib"],
   ui: ["app", "model", "director", "input", "protocol", "theme", "space", "i18n", "audio", "lib"],

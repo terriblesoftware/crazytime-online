@@ -29,7 +29,7 @@
 </script>
 
 <div class="game" bind:this={shell} style:--square="{size}px">
-  <Rules rules={lobby.game?.rules ?? []} host={isHost(lobby)} />
+  <Rules rules={lobby.game.rules} host={isHost(lobby)} />
   <main class="stage">
     <Square {lobby} />
   </main>

@@ -1,5 +1,5 @@
 import { session } from "$app/session.svelte";
-import { isHost, mySeat, playerName, type LobbyModel } from "$model/model";
+import { fallbackName, isHost, mySeat, playerName, type LobbyModel } from "$model/model";
 import { CLOCK_OFF, clockStep, type ClockEvent, type ClockState } from "$input/clock";
 import { commandForKey } from "$input/keymap";
 import type { HitType } from "$protocol/generated/HitType";
@@ -17,6 +17,8 @@ import { t } from "$i18n/en";
  */
 /** how long the NEW ROUND banner stays up */
 const BANNER_MS = 1100;
+/** how long the ERROR! splash stays up */
+const SPLASH_MS = 1100;
 
 class Play {
   /** the count clock: off, or what has been typed */
@@ -43,6 +45,10 @@ class Play {
   lastCall: { name: string; said: string } | null = $state(null);
 
   #lastTick = -1;
+  /** keys for splashes and hits */
+  #keys = 0;
+  /** rounds started (a delayed verdict belongs to the round it was for) */
+  #rounds = 0;
   #errorSeen = 0;
   #mounted = 0;
   #frame = 0;
@@ -50,21 +56,33 @@ class Play {
   constructor() {
     session.onCue((cue) => {
       const lobby = session.model.lobby;
-      const name = (id: number) => (lobby ? playerName(lobby, id) : `Player #${id + 1}`);
+      const name = (id: number) => (lobby ? playerName(lobby, id) : fallbackName(id));
       switch (cue.kind) {
-        case "report":
-          this.splash = { reporter: cue.player, key: Date.now() };
+        case "report": {
+          const splash = { reporter: cue.player, key: ++this.#keys };
+          this.splash = splash;
           this.showVerdict = false;
-          setTimeout(() => (this.splash = null), 1100);
+          setTimeout(() => {
+            if (this.splash === splash) this.splash = null;
+          }, SPLASH_MS);
           break;
+        }
         case "round-end": {
           const reported =
             typeof cue.end === "object" && ("ErrorReported" in cue.end || "FaultyErrorReport" in cue.end);
           this.clock = CLOCK_OFF;
-          setTimeout(() => (this.showVerdict = true), reported ? 1000 : 0);
+          // after a report the ERROR! splash goes first; not if a new round has begun meanwhile
+          const round = this.#rounds;
+          setTimeout(
+            () => {
+              if (this.#rounds === round) this.showVerdict = true;
+            },
+            reported ? SPLASH_MS - 100 : 0,
+          );
           break;
         }
         case "round-start":
+          this.#rounds++;
           this.hits = [];
           this.showVerdict = false;
           this.splash = null;
@@ -90,7 +108,7 @@ class Play {
           this.lastCall = { name: name(cue.player), said: formatCount(cue.said) };
           break;
         case "hit":
-          this.hits = [...this.hits, { key: Date.now() + Math.random(), player: cue.player, hit: cue.hit }];
+          this.hits = [...this.hits, { key: ++this.#keys, player: cue.player, hit: cue.hit }];
           break;
         case "match-end":
           this.hits = [];
@@ -115,12 +133,12 @@ class Play {
   /** you play in a round that is on */
   get canAct(): boolean {
     const lobby = this.lobby;
-    return lobby?.game?.match?.round != null && mySeat(lobby) !== null;
+    return lobby?.game.match?.round != null && mySeat(lobby) !== null;
   }
   /** out of cards in a round: the win key */
   get canWin(): boolean {
     const lobby = this.lobby;
-    return lobby?.game?.match?.round != null && mySeat(lobby)?.hidden === 0;
+    return lobby?.game.match?.round != null && mySeat(lobby)?.hidden === 0;
   }
 
   /**
@@ -163,14 +181,17 @@ class Play {
   }
 
   #tickFrame(): void {
-    this.now = session.serverNow();
+    const now = session.serverNow();
+    // published ten times a second, not every frame: what reads it (countdowns in whole
+    // seconds, the banner's second) would otherwise re-render on every frame
+    if (Math.floor(now / 100) !== Math.floor(this.now / 100)) this.now = now;
     const game = this.lobby?.game;
     const round = game?.match?.round;
     const timeout = game?.settings.action_timeout_rate ?? 0;
     const since = session.activityAt;
     let next = 0;
     if (round && since !== null && timeout > 0) {
-      const remaining = timeout - (this.now - since);
+      const remaining = timeout - (now - since);
       if (remaining > 0 && remaining <= 4000) {
         next = 1 - remaining / 4000;
         const second = Math.ceil(remaining / 1000);
@@ -196,9 +217,9 @@ class Play {
   roundState(lobby: LobbyModel) {
     const game = lobby.game;
     const host = isHost(lobby);
-    const paused = game?.autoStartPaused ?? false;
-    const auto = game?.settings.auto_start_round != null;
-    const next = this.secondsUntil(game?.match?.nextRoundAt ?? null);
+    const paused = game.autoStartPaused;
+    const auto = game.settings.auto_start_round !== null;
+    const next = this.secondsUntil(game.match?.nextRoundAt ?? null);
     return {
       text: paused
         ? t.game.paused
@@ -219,9 +240,9 @@ class Play {
   matchState(lobby: LobbyModel) {
     const game = lobby.game;
     const host = isHost(lobby);
-    const paused = game?.autoStartPaused ?? false;
-    const end = game?.lastMatchEnd ?? null;
-    const next = this.secondsUntil(game?.nextMatchAt ?? null);
+    const paused = game.autoStartPaused;
+    const end = game.lastMatchEnd;
+    const next = this.secondsUntil(game.nextMatchAt);
     const few = lobby.players.length < 3;
     return {
       title:
@@ -243,7 +264,7 @@ class Play {
       counting: !few && !paused && next !== null,
       host,
       canStart: host && !few,
-      pause: host && game?.settings.auto_start_match != null,
+      pause: host && game.settings.auto_start_match !== null,
       paused,
     };
   }

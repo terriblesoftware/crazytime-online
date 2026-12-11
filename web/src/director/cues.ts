@@ -67,7 +67,7 @@ export function cuesFor(prev: Model, message: ServerMessage, next: Model): Cue[]
       return [];
     }
     case "RoundEnded": {
-      const round = prev.lobby?.game?.match?.round;
+      const round = prev.lobby?.game.match?.round;
       const revealed: Record<PlayerId, number> = {};
       const tops: Record<PlayerId, Card> = {};
       for (const [id, cards] of Object.entries(round?.revealed ?? {})) {
@@ -89,7 +89,7 @@ export function cuesFor(prev: Model, message: ServerMessage, next: Model): Cue[]
       return [{ kind: "match-end", end: msg.value }];
     case "RuleAdded":
       // a rule already known (e.g. replayed) is not news
-      return prev.lobby?.game?.rules.some((rule) => rule.id === msg.value.id)
+      return prev.lobby?.game.rules.some((rule) => rule.id === msg.value.id)
         ? []
         : [{ kind: "rule-added", rule: msg.value }];
     case "PlayerLeft":

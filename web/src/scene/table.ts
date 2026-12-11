@@ -1,3 +1,4 @@
+import { t } from "$i18n/en";
 import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture } from "pixi.js";
 import type { Card } from "$protocol/generated/Card";
 import type { HitType } from "$protocol/generated/HitType";
@@ -209,7 +210,7 @@ export class TableScene {
           const p = this.#revealedPoint(this.#seatIndex(player));
           const rect = this.#app.canvas.getBoundingClientRect();
           // table units to client px (the page may be zoomed: the canvas shows bigger than its size)
-          const k = rect.width / 100;
+          const k = (this.#size / 100) * this.#zoom(rect);
           return { x: rect.left + p.x * k, y: rect.top + p.y * k };
         },
         lifted: () => this.#peek?.player ?? null,
@@ -287,8 +288,9 @@ export class TableScene {
       const zoom = host.currentCSSZoom || 1;
       const resolution = Math.min(2, window.devicePixelRatio || 1) * zoom;
       if (Math.abs(app.renderer.resolution - resolution) > 0.01) {
-        app.renderer.resolution = resolution;
-        app.resize();
+        // through resize(), so the pointer events learn the new resolution too (setting
+        // renderer.resolution alone left them mapping pointers at the old one)
+        app.renderer.resize(app.screen.width, app.screen.height, resolution);
       }
     };
     const observer = new ResizeObserver(() => {
@@ -329,8 +331,14 @@ export class TableScene {
    */
   #local(clientX: number, clientY: number): { x: number; y: number } {
     const rect = this.#app.canvas.getBoundingClientRect();
-    const scale = rect.width > 0 && this.#size > 0 ? this.#size / rect.width : 1;
-    return { x: (clientX - rect.left) * scale, y: (clientY - rect.top) * scale };
+    const zoom = this.#zoom(rect);
+    return { x: (clientX - rect.left) / zoom, y: (clientY - rect.top) / zoom };
+  }
+
+  /** client px per canvas px (the canvas is not square: compare like with like, its widths) */
+  #zoom(rect: DOMRect): number {
+    const width = this.#app.screen.width;
+    return width > 0 && rect.width > 0 ? rect.width / width : 1;
   }
 
   /** whether a client point (e.g. a click) is on your own hidden pile */
@@ -350,7 +358,7 @@ export class TableScene {
   /** steady state from the model */
   setModel(lobby: LobbyModel | null): void {
     this.#lobby = lobby;
-    const match = lobby?.game?.match ?? null;
+    const match = lobby?.game.match ?? null;
     this.#seats = tableSeats(lobby);
     const nextGeometry = geometry(Math.max(3, this.#seats.length));
     if (nextGeometry.seats !== this.#geometry.seats || nextGeometry.sides !== this.#geometry.sides) {
@@ -415,7 +423,7 @@ export class TableScene {
     this.#portal.height = (size * 0.2 * PORTAL_H) / PORTAL_W;
     this.#drawFelt();
     this.#drawPiles();
-    this.#drawPool(this.#lobby?.game?.match?.pool ?? 0);
+    this.#drawPool(this.#lobby?.game.match?.pool ?? 0);
   }
 
   #drawFelt(): void {
@@ -716,7 +724,7 @@ export class TableScene {
     this.#piles.addChild(slot);
     // the name plate, kept upright for reading, on the rail side of the seat
     const label = new Text({
-      text: seat.ghost ? "EMPTY SEAT" : seat.name,
+      text: seat.ghost ? t.game.emptySeat.toUpperCase() : seat.name,
       style: {
         fontFamily: "Silkscreen",
         fontSize: 40,

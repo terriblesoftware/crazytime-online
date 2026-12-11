@@ -9,25 +9,35 @@ await hostWithBots(page, "http://localhost:5173/", ["Casual", "Casual", "Casual"
 await page.waitForTimeout(600);
 await send(page, { SetAutopilot: "Casual" });
 await send(page, "StartMatch");
-// wait until some player has a revealed card on the table
-const player = await page
-  .waitForFunction(
+// the bots keep playing (and rounds end, taking the cards away): hover a pile that is on the
+// table right now, and try again if a round end takes it first
+const revealedNow = () =>
+  page.evaluate(() => {
+    const round = globalThis.__session.model.lobby?.game?.match?.round;
+    const entry = round && Object.entries(round.revealed).find(([, cards]) => cards.length > 0);
+    return entry ? Number(entry[0]) : null;
+  });
+let lifted = false;
+for (let attempt = 0; attempt < 6 && !lifted; attempt++) {
+  await page.waitForFunction(
     () => {
       const round = globalThis.__session.model.lobby?.game?.match?.round;
-      if (!round) return null;
-      const entry = Object.entries(round.revealed).find(([, cards]) => cards.length > 0);
-      return entry ? Number(entry[0]) : null;
+      return round && Object.values(round.revealed).some((cards) => cards.length > 0);
     },
     null,
     { timeout: 45000 },
-  )
-  .then((h) => h.jsonValue());
-await send(page, { SetAutopilot: null });
-await page.waitForTimeout(1500);
-const at = await page.evaluate((p) => globalThis.__table.revealedAt(p), player);
-await page.mouse.move(at.x, at.y);
-await page.waitForTimeout(350);
-if ((await page.evaluate(() => globalThis.__table.lifted())) === null) fail("hovering did not lift the card");
+  );
+  // let a card being revealed settle on its pile
+  await page.waitForTimeout(1100);
+  const player = await revealedNow();
+  if (player === null) continue;
+  const at = await page.evaluate((p) => globalThis.__table.revealedAt(p), player);
+  await page.mouse.move(at.x, at.y);
+  await page.waitForTimeout(350);
+  lifted = (await page.evaluate(() => globalThis.__table.lifted())) !== null;
+  if (!lifted) await page.mouse.move(5, 5);
+}
+if (!lifted) fail("hovering did not lift the card");
 await page.screenshot({ path: `${out}/lifted.png` });
 await page.mouse.move(5, 5);
 await page.waitForTimeout(400);

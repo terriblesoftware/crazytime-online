@@ -343,7 +343,11 @@ sleeve) reaching in from the hitter's seat, tips on the stop card, the latest on
 is levels 1–4. Mistakes pop up as in classic; tracebacks stay in Menu › Log. One implementation underneath, two
 drawings (user, 2026-12-11): the table's state and input (typed time, verdict, splash, banner, rule
 reveals, hits, timers, game keys) live in ui/play.svelte.ts, and the sidebar's (tab, picked player,
-rule being read, settings draft, what each tab lists and in which order) in ui/panel.svelte.ts; both
+rule being read, settings draft, what each tab lists and in which order, bot levels, skins, built-in
+rules) in ui/panel.svelte.ts; who sits where in model/seats.ts and what the table says and how long a
+revealed card or speech bubble stays in director/presentation.ts (both tables); the between-rounds /
+next-match wording and buttons in play.roundState/matchState; the invite (ui/invite.ts), the rule
+reveal's timing (ui/ruleReveal.ts) and the start screen's code check (ui/startCode.ts) likewise. Both
 looks read them, so switching looks lands on the same tab with the same things picked and typed
 (e2e/looks.mjs) · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;

@@ -66,9 +66,3 @@ export function bubbleAnchor(index: number, g: Geometry): Point {
   const y = pile.y + Math.sin(angle) * g.card * 1.35 - g.card * 0.2;
   return { x: Math.min(86, Math.max(14, x)), y: Math.min(90, Math.max(13, y)) };
 }
-
-/** rotate the seat list so that `you` is seat 0; spectators see seat order from the first player */
-export function rotateSeats<T>(seats: readonly T[], isYou: (seat: T) => boolean): T[] {
-  const index = seats.findIndex(isYou);
-  return index <= 0 ? [...seats] : [...seats.slice(index), ...seats.slice(0, index)];
-}

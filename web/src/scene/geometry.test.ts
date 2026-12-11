@@ -1,4 +1,4 @@
-import { bubbleAnchor, geometry, polar, rotateSeats, seatAngle } from "$scene/geometry";
+import { bubbleAnchor, geometry, polar, seatAngle } from "$scene/geometry";
 
 describe("geometry", () => {
   it("doubles the sides for small tables", () => {
@@ -31,10 +31,5 @@ describe("geometry", () => {
         expect(b.y).toBeGreaterThanOrEqual(13);
       }
     }
-  });
-
-  it("rotates seats so you come first", () => {
-    expect(rotateSeats([1, 2, 3, 4], (s) => s === 3)).toEqual([3, 4, 1, 2]);
-    expect(rotateSeats([1, 2, 3], (s) => s === 9)).toEqual([1, 2, 3]);
   });
 });

@@ -2,12 +2,11 @@
   import { session } from "$app/session.svelte";
   import { isHost, type LobbyModel } from "$model/model";
   import type { BotDifficulty } from "$protocol/generated/BotDifficulty";
-  import type { HandSkin } from "$protocol/generated/HandSkin";
   import { DEFAULT_SKIN, NATURAL_TONES, SKIN_TONES, SLEEVES, handSvg } from "$theme/art/hands";
   import { t } from "$i18n/en";
   import Invite from "$ui/Invite.svelte";
   import DifficultySwitch from "$ui/DifficultySwitch.svelte";
-  import { panel } from "$ui/panel.svelte";
+  import { panel, setSkin, skinParts } from "$ui/panel.svelte";
 
   /**
    * The lobby, as a sidebar tab: who is here (with their hands, and a bot's difficulty on a 1-4
@@ -19,17 +18,12 @@
   const host = $derived(isHost(lobby));
   const me = $derived(lobby.players.find((p) => p.id === lobby.you));
   const mySkin = $derived(me?.skin ?? DEFAULT_SKIN);
-  const human = $derived(mySkin === "Robot" ? { tone: 1, sleeve: 0 } : mySkin.Human);
+  const human = $derived(skinParts(mySkin));
 
   /** the player picked in the list, for the host's keys beside it (shared with the minimal look) */
   const picked = $derived(panel.picked);
   const pickedPlayer = $derived(lobby.players.find((p) => p.id === picked) ?? null);
   let newBot: BotDifficulty = $state("Casual");
-
-  function skinTo(tone: number, sleeve: number) {
-    const skin: HandSkin = { Human: { tone, sleeve } };
-    session.send({ SetSkin: skin });
-  }
 </script>
 
 <h3 class="label">{t.sidebar.players} · {lobby.players.length}</h3>
@@ -121,7 +115,7 @@
           class:on={human.tone === i}
           style:background={tone.base}
           aria-label={t.sidebar.skinToneN(i + 1)}
-          onclick={() => skinTo(i, human.sleeve)}
+          onclick={() => setSkin(i, human.sleeve)}
         ></button>
       {/each}
     </div>
@@ -133,7 +127,7 @@
           class:on={human.sleeve === i}
           style:background={sleeve.cuff}
           aria-label={t.sidebar.sleeveN(i + 1)}
-          onclick={() => skinTo(human.tone, i)}
+          onclick={() => setSkin(human.tone, i)}
         ></button>
       {/each}
     </div>

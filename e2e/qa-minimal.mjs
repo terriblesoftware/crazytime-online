@@ -56,6 +56,14 @@ await page.waitForFunction(() => globalThis.__session.model.lobby !== null);
 await page.waitForTimeout(500);
 await shot(page, "lobby-alone");
 
+// the invite opens over the table and closes again
+await page.getByRole("button", { name: "INVITE" }).first().click();
+await page.waitForTimeout(200);
+await shot(page, "lobby-invite");
+await page.locator(".invite-pop").getByRole("button", { name: "Close" }).click();
+const cloth = () => page.evaluate(() => document.querySelector(".cloth")?.getBoundingClientRect().width);
+const lobbyCloth = await cloth();
+
 // ---- bots from the menu
 await openMenu();
 if (!tall || true) await tab("LOBBY");
@@ -112,6 +120,7 @@ await page.getByRole("button", { name: "START MATCH" }).click();
 await page.waitForFunction(() => globalThis.__session.model.lobby.game?.match?.round);
 await page.waitForTimeout(1300);
 await shot(page, "round-start");
+note(Math.abs((await cloth()) - lobbyCloth) < 1, `the table changed size when the match started: ${lobbyCloth} → ${await cloth()}`);
 // tapping your pile does nothing in the minimal look; LAY lays
 await page.locator(".seat.you .slot").click();
 await page.waitForTimeout(300);

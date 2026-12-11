@@ -2,11 +2,20 @@
   import { session } from "$app/session.svelte";
   import { isHost, playerName, type LobbyModel } from "$model/model";
   import type { BotDifficulty } from "$protocol/generated/BotDifficulty";
-  import type { HandSkin } from "$protocol/generated/HandSkin";
   import { DEFAULT_SKIN, SKIN_TONES, SLEEVES } from "$theme/art/hands";
   import { t } from "$i18n/en";
   import ErrorTrace from "$ui/ErrorTrace.svelte";
-  import { SETTINGS_FIELDS, TABS, lobbySettings, panel, seatRows, type Tab } from "$ui/panel.svelte";
+  import {
+    BOT_LEVELS,
+    SETTINGS_FIELDS,
+    TABS,
+    lobbySettings,
+    panel,
+    seatRows,
+    setSkin,
+    skinParts,
+    type Tab,
+  } from "$ui/panel.svelte";
   import FlatHand from "$ui/minimal/FlatHand.svelte";
   import Icon, { type IconName } from "$ui/minimal/Icon.svelte";
   import MinInvite from "$ui/minimal/MinInvite.svelte";
@@ -27,14 +36,13 @@
     settings: "sliders",
     client: "phone",
   };
-  const LEVELS: readonly BotDifficulty[] = ["Rookie", "Casual", "Sharp", "Ace"];
   const M = t.min;
 
   const tab = $derived(panel.tab(lobby));
   const host = $derived(isHost(lobby));
   const me = $derived(lobby.players.find((p) => p.id === lobby.you));
   const mySkin = $derived(me?.skin ?? DEFAULT_SKIN);
-  const human = $derived(mySkin === "Robot" ? { tone: 1, sleeve: 0 } : mySkin.Human);
+  const human = $derived(skinParts(mySkin));
   const seats = $derived(seatRows(lobby));
   const picked = $derived(lobby.players.find((p) => p.id === panel.picked) ?? null);
   const draft = $derived(lobbySettings.draft);
@@ -45,10 +53,6 @@
   let newBot: BotDifficulty = $state("Casual");
   let confirmLeave = $state(false);
 
-  function skinTo(tone: number, sleeve: number) {
-    const skin: HandSkin = { Human: { tone, sleeve } };
-    session.send({ SetSkin: skin });
-  }
   const pick = (id: number) => (panel.picked = panel.picked === id ? null : id);
 
   let body: HTMLElement | undefined = $state();
@@ -88,7 +92,9 @@
                 <span class="who">
                   {seat.name}
                   {#if seat.you}<span class="tag accent">{M.you}</span>{/if}
-                  {#if seat.bot}<span class="tag">{t.lobby.bot} · {LEVELS.indexOf(seat.bot) + 1}</span>{/if}
+                  {#if seat.bot}<span class="tag">
+                      {t.lobby.bot} · {BOT_LEVELS.indexOf(seat.bot) + 1}
+                    </span>{/if}
                   {#if seat.offline}<span class="tag">{t.lobby.offline}</span>{/if}
                 </span>
               </li>
@@ -123,7 +129,7 @@
         <!-- pick someone, then use the host's keys under the list (as in the classic look) -->
         <ul class="list" role="listbox" aria-label={t.sidebar.players}>
           {#each lobby.players as player (player.id)}
-            {@const level = player.bot ? LEVELS.indexOf(player.bot) : -1}
+            {@const level = player.bot ? BOT_LEVELS.indexOf(player.bot) : -1}
             <li
               role="option"
               aria-selected={panel.picked === player.id}
@@ -147,7 +153,7 @@
               </span>
               {#if player.bot}
                 <div class="m-seg levels" role="radiogroup" aria-label={t.lobby.botLevel(player.name)}>
-                  {#each LEVELS as l, i (l)}
+                  {#each BOT_LEVELS as l, i (l)}
                     <button
                       role="radio"
                       aria-checked={i === level}
@@ -196,7 +202,7 @@
           <span class="m-label">{t.lobby.newBot}</span>
           <div class="addbot">
             <div class="m-seg" role="radiogroup" aria-label={t.lobby.newBotLevel}>
-              {#each LEVELS as l, i (l)}
+              {#each BOT_LEVELS as l, i (l)}
                 <button role="radio" aria-checked={newBot === l} onclick={() => (newBot = l)}>{i + 1}</button>
               {/each}
             </div>
@@ -231,7 +237,7 @@
               aria-pressed={human.tone === i}
               style:background={tone.base}
               aria-label={t.sidebar.skinToneN(i + 1)}
-              onclick={() => skinTo(i, human.sleeve)}
+              onclick={() => setSkin(i, human.sleeve)}
             ></button>
           {/each}
         </div>
@@ -243,7 +249,7 @@
               aria-pressed={human.sleeve === i}
               style:background={sleeve.light}
               aria-label={t.sidebar.sleeveN(i + 1)}
-              onclick={() => skinTo(human.tone, i)}
+              onclick={() => setSkin(human.tone, i)}
             ></button>
           {/each}
         </div>

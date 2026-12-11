@@ -1,6 +1,9 @@
 import { session } from "$app/session.svelte";
 import type { LobbyModel } from "$model/model";
+import type { BotDifficulty } from "$protocol/generated/BotDifficulty";
+import type { HandSkin } from "$protocol/generated/HandSkin";
 import type { LobbySettings } from "$protocol/generated/LobbySettings";
+import type { RuleInfo } from "$protocol/generated/RuleInfo";
 import type { PlayerId } from "$protocol/generated/PlayerId";
 import { t } from "$i18n/en";
 
@@ -9,6 +12,20 @@ import { t } from "$i18n/en";
  * so switching looks lands on the same tab with the same things picked. Also the one definition
  * of what each tab lists, in which order, that both looks draw.
  */
+
+/** the bots' difficulties, easiest first (shown as levels 1-4 in both looks) */
+export const BOT_LEVELS: readonly BotDifficulty[] = ["Rookie", "Casual", "Sharp", "Ace"];
+
+/** the two default rules stay; the host can remove the others (a server rule) */
+export const isBuiltInRule = (rule: RuleInfo): boolean => rule.id <= 1;
+
+/** your hand's skin tone and sleeve (a robot's skin reads as the defaults) */
+export function skinParts(skin: HandSkin | undefined): { tone: number; sleeve: number } {
+  return !skin || skin === "Robot" ? { tone: 1, sleeve: 0 } : skin.Human;
+}
+export function setSkin(tone: number, sleeve: number): void {
+  session.send({ SetSkin: { Human: { tone, sleeve } } });
+}
 
 /** the sidebar's tabs, in order */
 export const TABS = ["match", "log", "lobby", "settings", "client"] as const;

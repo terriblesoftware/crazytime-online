@@ -1,0 +1,47 @@
+import type { PlayerId } from "$protocol/generated/PlayerId";
+import { formatCount } from "$protocol/counts";
+import type { Cue } from "$director/cues";
+
+/**
+ * How the table presents things, shared by both looks' tables (they draw them differently, but
+ * show the same things for the same time): a revealed card stays up to read for REVEAL_MS, a
+ * speech bubble for BUBBLE_MS, and what a bubble says comes from the cue.
+ */
+
+/** a card just revealed is up to read this long, then settles on its pile */
+export const REVEAL_MS = 950;
+/** how long a speech bubble stays (before fading) */
+export const BUBBLE_MS = 2600;
+
+export interface Bubble {
+  readonly player: PlayerId;
+  readonly text: string;
+  /** a phrase rather than a time (smaller type) */
+  readonly phrase: boolean;
+}
+
+/** what a cue makes a player say out loud, if anything */
+export function bubbleFor(cue: Cue): Bubble | null {
+  switch (cue.kind) {
+    case "reveal":
+      return cue.said
+        ? { player: cue.player, text: formatCount(cue.said), phrase: cue.said === "NameOfThisRule" }
+        : null;
+    case "say":
+      return { player: cue.player, text: formatCount(cue.said), phrase: cue.said === "NameOfThisRule" };
+    case "declare-win":
+      return { player: cue.player, text: "I won!", phrase: true };
+    case "snapshot":
+    case "hit":
+    case "report":
+    case "round-end":
+    case "pickup":
+    case "to-pool":
+    case "round-start":
+    case "match-start":
+    case "match-end":
+    case "rule-added":
+    case "player-left":
+      return null;
+  }
+}

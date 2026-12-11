@@ -5,7 +5,7 @@
   import { t } from "$i18n/en";
   import RuleFace from "$ui/RuleFace.svelte";
   import { arriving } from "$ui/arrivals.svelte";
-  import { panel } from "$ui/panel.svelte";
+  import { isBuiltInRule, panel } from "$ui/panel.svelte";
   import Icon from "$ui/minimal/Icon.svelte";
 
   /**
@@ -31,7 +31,7 @@
     return out;
   });
   const STRIP = 5;
-  const removable = (rule: RuleInfo) => host && rule.id > 1;
+  const removable = (rule: RuleInfo) => host && !isBuiltInRule(rule);
 
   function pick(rule: RuleInfo) {
     panel.rule = openId === rule.id ? null : rule.id;

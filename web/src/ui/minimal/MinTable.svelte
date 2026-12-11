@@ -1,10 +1,10 @@
 <script lang="ts">
   import { session } from "$app/session.svelte";
-  import { playerName, revealedOf, type LobbyModel } from "$model/model";
+  import type { LobbyModel } from "$model/model";
+  import { tableSeats, type TableSeat } from "$model/seats";
   import type { Card } from "$protocol/generated/Card";
-  import type { HandSkin } from "$protocol/generated/HandSkin";
   import type { PlayerId } from "$protocol/generated/PlayerId";
-  import { formatCount } from "$protocol/counts";
+  import { BUBBLE_MS, REVEAL_MS, bubbleFor, type Bubble } from "$director/presentation";
   import { extraArtUrl, preloadCardArt, scannedFaceUrl } from "$theme/art/scans";
   import { FLAT_HAND_H, FLAT_HAND_W, FLAT_TIP } from "$theme/art/flatHand";
   import { t } from "$i18n/en";
@@ -12,11 +12,15 @@
   import { play } from "$ui/play.svelte";
 
   /**
-   * The minimal look's table (D89): an abstract round table, the stop card in the middle and the
-   * seats in a ring, you at the bottom and the next player on your left, as in the classic look.
-   * A seat shows the top card of its revealed pile and how many cards are still hidden. Hits are
-   * flat hands reaching in from the hitter's seat, fingertips on the middle, the latest on top.
-   * Presentation only: what was said and hit comes from the director's cues, the rest from the model.
+   * The minimal look's table (D89): a round table with the stop card in the middle and the seats
+   * on its rim, you at the bottom and the next player on your left. Who sits where, what a speech
+   * bubble says and how long a revealed card stays up are the classic table's own
+   * (model/seats, director/presentation); this only draws them flat:
+   * - a seat is its revealed pile (top card, or an empty place) with the hidden count and the name;
+   *   between matches the players' hands, empty seats dashed;
+   * - a card just revealed flips up off its pile, big enough to read, and settles back;
+   * - hits are flat hands reaching in from the hitter's seat, tips on the stop card, latest on top.
+   * The table is the same size before and during a match.
    */
   let {
     lobby,
@@ -30,177 +34,95 @@
     pulse: number;
   } = $props();
 
+  /** the table's radius, in cqmin of the space it has (the seats' cards sit on it) */
+  const RIM = 35;
+  /** a speech bubble fades out over this long after BUBBLE_MS */
+  const FADE_MS = 380;
+
   let artReady = $state(false);
   void preloadCardArt().then(() => (artReady = true));
+  const back = extraArtUrl("back");
   const stop = extraArtUrl("stop");
-
-  interface SeatView {
-    readonly id: PlayerId;
-    readonly name: string;
-    readonly skin: HandSkin | undefined;
-    /** the revealed pile, the top card last */
-    readonly cards: readonly Card[];
-    readonly hidden: number | null;
-    readonly isYou: boolean;
-    readonly starts: boolean;
-    readonly offline: boolean;
-    readonly ghost: boolean;
-    /** in the ring: angle (degrees, 90 = bottom) */
-    readonly angle: number;
-  }
+  const faceOf = (card: Card) => (artReady ? scannedFaceUrl(card) : null);
 
   const match = $derived(lobby.game?.match ?? null);
-  const seats = $derived.by((): SeatView[] => {
-    const player = (id: PlayerId) => lobby.players.find((p) => p.id === id);
-    let list: Omit<SeatView, "angle">[];
-    if (match) {
-      const round = match.round;
-      const opened = round?.actions.some(
-        (action) => typeof action.type === "object" && "Move" in action.type,
-      );
-      list = match.seats.map((seat) => {
-        const cards = revealedOf(round, seat.id);
-        return {
-          id: seat.id,
-          name: playerName(lobby, seat.id),
-          skin: player(seat.id)?.skin,
-          cards,
-          hidden: seat.hidden,
-          isYou: seat.id === lobby.you,
-          starts: round?.starter === seat.id && opened === false,
-          offline: player(seat.id)?.online === false,
-          ghost: false,
-        };
-      });
-    } else {
-      list = lobby.players.map((p) => ({
-        id: p.id,
-        name: p.name,
-        skin: p.skin,
-        cards: [],
-        hidden: null,
-        isYou: p.id === lobby.you,
-        starts: false,
-        offline: !p.online,
-        ghost: false,
-      }));
-      // empty chairs until there are enough to play
-      for (let i = list.length; i < 3; i++)
-        list.push({
-          id: -1 - i,
-          name: t.min.emptySeat,
-          skin: undefined,
-          cards: [],
-          hidden: null,
-          isYou: false,
-          starts: false,
-          offline: false,
-          ghost: true,
-        });
-    }
-    // you at the bottom; the next player sits on your left, so the ring runs clockwise on screen
-    const me = Math.max(
-      0,
-      list.findIndex((seat) => seat.isYou),
-    );
-    const n = list.length;
-    return list.map((seat, i) => ({ ...seat, angle: 90 + (((i - me + n) % n) * 360) / n }));
-  });
-  /**
-   * the table's radius (cqmin): seats with cards need room for a card on the rim; before a match
-   * the seats are slim hands, so the ring widens and leaves the middle for the next-match panel
-   */
-  const rim = $derived(match ? 35 : 42);
+  const seats = $derived(
+    tableSeats(lobby).map((seat, i, all) => ({ ...seat, angle: 90 + (i * 360) / all.length })),
+  );
   const angleOf = (id: PlayerId) => seats.find((seat) => seat.id === id)?.angle ?? null;
+  const skinOf = (id: PlayerId) => lobby.players.find((p) => p.id === id)?.skin;
 
-  /**
-   * a point on the table's rim at `angle` (`reach` of the way out), as an offset from the middle
-   * in cqmin: every seat sits on the same circle, whatever the shape of the space around it
-   */
+  /** a point `reach` of the way out to the rim at `angle`: an offset from the middle, in cqmin */
   const at = (angle: number, reach = 1) => {
     const a = (angle * Math.PI) / 180;
-    return { x: Math.cos(a) * rim * reach, y: Math.sin(a) * rim * reach };
+    return { x: Math.cos(a) * RIM * reach, y: Math.sin(a) * RIM * reach };
   };
 
-  // ---- what the cues add on top: hands on the stop card, and speech bubbles
-  interface Bubble {
-    readonly key: number;
-    readonly text: string;
-    readonly phrase: boolean;
-  }
-  let bubbles: Record<PlayerId, Bubble> = $state({});
-  /**
-   * A card just revealed pops up from its pile, big enough to read, then settles onto the pile
-   * (as in the classic look; with animations off it simply stays up as long)
-   */
-  let pops: Record<PlayerId, { readonly key: number; readonly card: Card }> = $state({});
-  const REVEAL_MS = 950;
-  function pop(player: PlayerId, card: Card) {
-    const key = ++keys;
-    pops = { ...pops, [player]: { key, card } };
-    setTimeout(() => {
-      if (pops[player]?.key === key)
-        pops = Object.fromEntries(Object.entries(pops).filter(([id]) => Number(id) !== player));
-    }, REVEAL_MS);
-  }
-  /** the card on top of a pile, not counting one still popped up over it */
-  const topOf = (seat: SeatView) => seat.cards.at(pops[seat.id] ? -2 : -1) ?? null;
+  // ---- what the cues add: speech bubbles, cards popping up (each for a while, per player)
+  let bubbles: Record<PlayerId, Bubble & { key: number }> = $state({});
+  let pops: Record<PlayerId, { key: number; card: Card }> = $state({});
   let keys = 0;
-
-  function bubble(player: PlayerId, text: string, phrase: boolean) {
-    const key = ++keys;
-    bubbles = { ...bubbles, [player]: { key, text, phrase } };
-    setTimeout(() => {
-      if (bubbles[player]?.key === key) {
-        bubbles = Object.fromEntries(Object.entries(bubbles).filter(([id]) => Number(id) !== player));
-      }
-    }, 2600);
-  }
-
+  const without = <T,>(all: Record<PlayerId, T>, player: PlayerId) =>
+    Object.fromEntries(Object.entries(all).filter(([id]) => Number(id) !== player));
   $effect(() =>
     session.onCue((cue) => {
-      switch (cue.kind) {
-        case "reveal":
-          pop(cue.player, cue.card);
-          if (cue.said) bubble(cue.player, formatCount(cue.said), cue.said === "NameOfThisRule");
-          break;
-        case "say":
-          bubble(cue.player, formatCount(cue.said), cue.said === "NameOfThisRule");
-          break;
-        case "declare-win":
-          bubble(cue.player, t.game.iWon, true);
-          break;
-        case "round-start":
-        case "match-start":
-        case "match-end":
-        case "snapshot":
-          bubbles = {};
-          pops = {};
-          break;
-        case "hit":
-        case "round-end":
-        case "pickup":
-        case "to-pool":
-        case "report":
-        case "rule-added":
-        case "player-left":
-          break;
+      const said = bubbleFor(cue);
+      if (said) {
+        const key = ++keys;
+        bubbles = { ...bubbles, [said.player]: { ...said, key } };
+        setTimeout(() => {
+          if (bubbles[said.player]?.key === key) bubbles = without(bubbles, said.player);
+        }, BUBBLE_MS + FADE_MS);
+      }
+      if (cue.kind === "reveal") {
+        const key = ++keys;
+        const player = cue.player;
+        pops = { ...pops, [player]: { key, card: cue.card } };
+        setTimeout(() => {
+          if (pops[player]?.key === key) pops = without(pops, player);
+        }, REVEAL_MS);
+      }
+      if (cue.kind === "snapshot" || cue.kind === "match-start" || cue.kind === "match-end") {
+        bubbles = {};
+        pops = {};
       }
     }),
   );
+  /** the top of a pile, not counting a card still up in the air over it */
+  const topOf = (seat: TableSeat) => seat.revealed.at(pops[seat.id] ? -2 : -1) ?? null;
 
-  const faceOf = (card: Card) => (artReady ? scannedFaceUrl(card) : null);
   const tipX = (FLAT_TIP.x / FLAT_HAND_W) * 100;
   const tipY = (FLAT_TIP.y / FLAT_HAND_H) * 100;
 </script>
 
-<div class="table" style:--urgency={urgency} style:--rim="{rim}cqmin">
+<div
+  class="table"
+  style:--urgency={urgency}
+  style:--rim="{RIM}cqmin"
+  style:--reveal="{REVEAL_MS}ms"
+  style:--bubble="{BUBBLE_MS + FADE_MS}ms"
+>
   <div class="cloth" class:tick={pulse % 2 === 1} class:tock={pulse > 0 && pulse % 2 === 0}></div>
   <div class="inner"></div>
   {#if match}
     <img class="stop" src={stop} alt="" draggable="false" />
     {#if match.pool > 0}<span class="pool">{t.min.pool(match.pool)}</span>{/if}
   {/if}
+
+  {#each play.hits as h (h.key)}
+    {@const angle = angleOf(h.player)}
+    {#if angle !== null}
+      {#each h.hit === "Double" ? [-1, 1] : [0] as side (side)}
+        <div
+          class="hand"
+          style:transform-origin="{tipX}% {tipY}%"
+          style:transform="translate(-{tipX}%, -{tipY}%) rotate({angle - 90}deg) translateX({side * 34}%)"
+        >
+          <FlatHand skin={skinOf(h.player)} palm={h.hit === "UpsideDown"} mirror={side < 0} />
+        </div>
+      {/each}
+    {/if}
+  {/each}
 
   {#each seats as seat (seat.id)}
     {@const p = at(seat.angle)}
@@ -214,10 +136,8 @@
       style:top="calc(50% + {p.y}cqmin)"
     >
       <!-- a seat is a place, not a control: you lay with the keys -->
-      <div class="slot" class:starts={seat.starts}>
-        {#if seat.ghost}
-          <span class="empty"></span>
-        {:else if !match}
+      <div class="slot" class:starts={seat.starts} class:waiting={seat.waiting}>
+        {#if seat.waiting}
           <span class="lobbyhand"><FlatHand skin={seat.skin} /></span>
         {:else if top}
           {@const face = faceOf(top)}
@@ -225,71 +145,57 @@
               class="card blank"
             ></span>{/if}
         {:else}
-          <!-- nothing revealed yet: an empty place for the pile -->
+          <!-- nothing revealed (yet), or nobody sitting here -->
           <span class="empty"></span>
         {/if}
-        {#if seat.hidden !== null}<span class="count" aria-label="{seat.hidden} hidden">
-            {seat.hidden}
-          </span>{/if}
+        {#if match}<span class="count" aria-label="{seat.hidden} hidden">{seat.hidden}</span>{/if}
         {#if seat.starts}<span class="tag">{t.min.starts}</span>{/if}
       </div>
       <span class="name">
-        {#if !seat.ghost}<span class="dot" style:background={seat.skin === "Robot" ? "#9aa9a8" : undefined}
-          ></span>{/if}
-        {seat.name}
+        {#if !seat.ghost}<span class="dot" class:robot={seat.skin === "Robot"}></span>{/if}
+        {seat.ghost ? t.min.emptySeat : seat.name}
       </span>
     </div>
-    {#if bubbles[seat.id]}
-      {@const b = bubbles[seat.id]}
-      {@const q = at(seat.angle, 0.6)}
-      {#key b?.key}
-        <span
-          class="bubble"
-          class:phrase={b?.phrase}
-          style:left="calc(50% + {q.x}cqmin)"
-          style:top="calc(50% + {q.y}cqmin)"
-        >
-          {b?.text}
-        </span>
-      {/key}
-    {/if}
   {/each}
 
   {#each seats as seat (seat.id)}
     {#if pops[seat.id]}
       {@const up = pops[seat.id]}
       {@const from = at(seat.angle)}
-      {@const to = at(seat.angle, 0.62)}
+      {@const to = at(seat.angle, 0.5)}
       {@const face = up ? faceOf(up.card) : null}
       {#key up?.key}
-        <img
+        <!-- turns face up as it rises off the pile (as the classic table's reveal does) -->
+        <div
           class="pop timed"
-          src={face ?? stop}
-          alt=""
-          draggable="false"
           style:--hold="{REVEAL_MS}ms"
           style:left="calc(50% + {to.x}cqmin)"
           style:top="calc(50% + {to.y}cqmin)"
           style:--dx="{from.x - to.x}cqmin"
           style:--dy="{from.y - to.y}cqmin"
-        />
+        >
+          <img class="side" src={face ?? back} alt="" draggable="false" />
+          <img class="side back" src={back} alt="" draggable="false" />
+        </div>
       {/key}
     {/if}
   {/each}
 
-  {#each play.hits as h (h.key)}
-    {@const angle = angleOf(h.player)}
-    {@const skin = lobby.players.find((p) => p.id === h.player)?.skin}
-    {#if angle !== null}
-      {#each h.hit === "Double" ? [-1, 1] : [0] as side (side)}
-        <div
-          class="hand"
-          style:transform-origin="{tipX}% {tipY}%"
-          style:transform="translate(-{tipX}%, -{tipY}%) rotate({angle - 90}deg) translateX({side * 34}%)"
+  {#each seats as seat (seat.id)}
+    {#if bubbles[seat.id]}
+      {@const b = bubbles[seat.id]}
+      {@const q = at(seat.angle, 0.64)}
+      {#key b?.key}
+        <span
+          class="bubble timed"
+          class:phrase={b?.phrase}
+          style:--hold="{BUBBLE_MS + FADE_MS}ms"
+          style:left="calc(50% + {q.x}cqmin)"
+          style:top="calc(50% + {q.y}cqmin)"
         >
-          <FlatHand {skin} palm={h.hit === "UpsideDown"} mirror={side < 0} />
-        </div>
-      {/each}
+          {b?.text}
+        </span>
+      {/key}
     {/if}
   {/each}
 </div>
@@ -302,14 +208,17 @@
     container-type: size;
     --card: clamp(40px, 13cqmin, 112px);
   }
-  .cloth {
+  .cloth,
+  .inner {
     position: absolute;
     left: 50%;
     top: 50%;
-    width: calc(var(--rim) * 2);
-    height: calc(var(--rim) * 2);
     transform: translate(-50%, -50%);
     border-radius: 50%;
+  }
+  .cloth {
+    width: calc(var(--rim) * 2);
+    height: calc(var(--rim) * 2);
     background: var(--m-table);
     box-shadow:
       inset 0 0 0 1.5px var(--m-table-line),
@@ -318,13 +227,8 @@
   }
   /* a second, inner ring, as on the mockup */
   .inner {
-    position: absolute;
-    left: 50%;
-    top: 50%;
     width: calc(var(--rim) * 1.24);
     height: calc(var(--rim) * 1.24);
-    transform: translate(-50%, -50%);
-    border-radius: 50%;
     box-shadow: inset 0 0 0 1px var(--m-table-line);
   }
   .cloth.tick,
@@ -359,28 +263,47 @@
     color: var(--m-muted);
     white-space: nowrap;
   }
+  /* layers, bottom to top: table, hands on the stop card, seats, a card up to read, speech */
+  .hand {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 3;
+    width: calc(18cqmin * 60 / 110);
+    height: 18cqmin;
+    pointer-events: none;
+    animation: slap 160ms ease-out;
+  }
+  @keyframes slap {
+    from {
+      opacity: 0;
+      scale: 1.25;
+    }
+  }
   .seat {
     position: absolute;
-    width: calc(var(--card) * 1.7);
+    z-index: 5;
+    width: calc(var(--card) * 1.8);
     transform: translate(-50%, calc(var(--card) / -2));
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 5px;
-    z-index: 7;
+    gap: 4px;
   }
   .seat.off {
     opacity: 0.5;
   }
+  /* the pile's place: opaque, so the table's rings stop at it */
   .slot {
     position: relative;
     width: var(--card);
     height: var(--card);
-    padding: 0;
-    border: 0;
-    border-radius: 16%;
-    background: none;
-    color: inherit;
+    border-radius: 9%;
+    background: var(--m-bg);
+  }
+  .slot.waiting {
+    background: var(--m-surface);
+    border-radius: 50%;
   }
   .slot.starts {
     box-shadow:
@@ -398,46 +321,18 @@
   .card.blank {
     background: var(--m-raised);
   }
-  /* a revealed card, up to read: flips up off its pile, holds, settles back (REVEAL_MS) */
-  .pop {
-    position: absolute;
-    z-index: 10;
-    width: 26cqmin;
-    height: 26cqmin;
-    border-radius: 9%;
-    box-shadow: 0 10px 30px var(--m-shade);
-    transform: translate(-50%, -50%);
-    pointer-events: none;
-    animation: pop 950ms linear forwards;
-  }
-  @keyframes pop {
-    0% {
-      transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) scale(0.5) rotateY(90deg);
-      animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1);
-    }
-    27% {
-      transform: translate(-50%, -50%);
-    }
-    74% {
-      transform: translate(-50%, -50%);
-      animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.4);
-    }
-    100% {
-      transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) scale(0.5);
-    }
-  }
   .empty {
     display: block;
     width: 100%;
     height: 100%;
     border: 2px dashed var(--m-line);
-    border-radius: 16%;
+    border-radius: 9%;
   }
   .lobbyhand {
     display: block;
-    width: 62%;
-    height: 100%;
-    margin: 0 auto;
+    width: 50%;
+    height: 82%;
+    margin: 9% auto 0;
   }
   .count {
     position: absolute;
@@ -453,11 +348,28 @@
     color: var(--m-bg);
     font: 700 max(12px, calc(var(--card) * 0.22)) var(--m-font);
   }
+  .tag {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    transform: translate(-50%, -60%);
+    padding: 1px 7px;
+    border-radius: 8px;
+    background: var(--m-accent);
+    color: var(--m-on-accent);
+    font: 700 10px var(--m-font);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  /* the name on a small plate of the background, so the rings do not run through it */
   .name {
     display: flex;
     align-items: center;
     gap: 5px;
     max-width: 100%;
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: var(--m-bg);
     font: 600 max(12px, calc(var(--card) * 0.22)) var(--m-font);
     white-space: nowrap;
     overflow: hidden;
@@ -476,23 +388,51 @@
     border-radius: 4px;
     background: var(--m-accent);
   }
-  .tag {
+  .dot.robot {
+    background: #9aa9a8;
+  }
+  /* a revealed card, up to read: rises off its pile turning face up, holds, settles back */
+  .pop {
     position: absolute;
-    left: 50%;
-    top: 0;
-    transform: translate(-50%, -60%);
-    padding: 1px 7px;
-    border-radius: 8px;
-    background: var(--m-accent);
-    color: var(--m-on-accent);
-    font: 700 10px var(--m-font);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    z-index: 8;
+    width: 30cqmin;
+    height: 30cqmin;
+    transform: translate(-50%, -50%);
+    transform-style: preserve-3d;
+    pointer-events: none;
+    animation: pop var(--reveal) linear forwards;
+  }
+  .side {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 9%;
+    backface-visibility: hidden;
+    box-shadow: 0 12px 34px var(--m-shade);
+  }
+  .side.back {
+    transform: rotateY(180deg);
+  }
+  @keyframes pop {
+    0% {
+      transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) scale(0.43) rotateY(180deg);
+      animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+    }
+    27% {
+      transform: translate(-50%, -50%) rotateY(0deg);
+    }
+    74% {
+      transform: translate(-50%, -50%);
+      animation-timing-function: cubic-bezier(0.55, 0, 0.8, 0.35);
+    }
+    100% {
+      transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) scale(0.43);
+    }
   }
   .bubble {
     position: absolute;
-    /* over a card popping up, so what was said stays readable */
-    z-index: 11;
+    z-index: 10;
     transform: translate(-50%, -50%);
     padding: 6px 12px;
     border-radius: 16px;
@@ -501,7 +441,7 @@
     font: 800 max(15px, 3.4cqmin) var(--m-font);
     white-space: nowrap;
     box-shadow: 0 4px 12px var(--m-shade);
-    animation: say 2600ms ease-out forwards;
+    animation: say var(--bubble) ease-out forwards;
     pointer-events: none;
   }
   .bubble.phrase {
@@ -514,31 +454,15 @@
       opacity: 0;
       transform: translate(-50%, -30%) scale(0.85);
     }
-    8% {
+    6% {
       opacity: 1;
       transform: translate(-50%, -50%) scale(1);
     }
-    85% {
+    87% {
       opacity: 1;
     }
     100% {
       opacity: 0;
-    }
-  }
-  .hand {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    z-index: 3;
-    width: calc(18cqmin * 60 / 110);
-    height: 18cqmin;
-    pointer-events: none;
-    animation: slap 160ms ease-out;
-  }
-  @keyframes slap {
-    from {
-      opacity: 0;
-      scale: 1.25;
     }
   }
 </style>

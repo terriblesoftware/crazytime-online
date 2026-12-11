@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { runRuleReveal } from "$ui/ruleReveal";
   import type { RuleInfo } from "$protocol/generated/RuleInfo";
   import { t } from "$i18n/en";
   import RuleFace from "$ui/RuleFace.svelte";
@@ -12,23 +13,7 @@
   let { rule, done }: { rule: RuleInfo; done: () => void } = $props();
   let flipped = $state(0);
 
-  $effect(() => {
-    const timers = [
-      setTimeout(() => (flipped = 1), 300),
-      setTimeout(() => (flipped = 2), 600),
-      setTimeout(finish, 6500),
-    ];
-    const key = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      finish();
-    };
-    addEventListener("keydown", key, { capture: true });
-    return () => {
-      timers.forEach(clearTimeout);
-      removeEventListener("keydown", key, { capture: true });
-    };
-  });
+  $effect(() => runRuleReveal((turned) => (flipped = turned), finish));
 
   let finished = false;
   function finish() {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { session } from "$app/session.svelte";
   import { mountTable, type TableHandle } from "$app/table.svelte";
-  import { isHost, mySeat, playerName, type LobbyModel } from "$model/model";
+  import { mySeat, playerName, type LobbyModel } from "$model/model";
   import { CLOCK_OFF, type ClockEvent } from "$input/clock";
   import { HANDS_CLOSED, handsOnClick, handsOnMove, type HandMenu as HandMenuState } from "$input/hands";
   import type { HitType } from "$protocol/generated/HitType";
@@ -31,12 +31,9 @@
   const match = $derived(game?.match ?? null);
   const round = $derived(match?.round ?? null);
   const seat = $derived(mySeat(lobby));
-  const host = $derived(isHost(lobby));
   const canAct = $derived(round !== null && seat !== null);
   const name = (id: number) => playerName(lobby, id);
   const splash = $derived(play.splash);
-  const nextRound = $derived(play.secondsUntil(match?.nextRoundAt ?? null));
-  const nextMatch = $derived(play.secondsUntil(game?.nextMatchAt ?? null));
 
   // ---- table
   $effect(() => {
@@ -156,24 +153,17 @@
 <svelte:window onkeydown={keydown} />
 
 {#snippet nextRoundControls()}
-  {#if game?.autoStartPaused}
-    <span class="status">{t.game.paused}</span>
-  {:else if nextRound !== null}
-    <span class="status">{t.game.nextRoundIn(nextRound)}</span>
-  {:else if !host}
-    <span class="status">{t.game.waitingForHost}</span>
+  {@const r = play.roundState(lobby)}
+  {#if r.text}<span class="status">{r.text}</span>{/if}
+  {#if r.start}
+    <button class="pbtn primary small" onclick={() => session.send("StartRound")}>
+      {t.game.startRound}
+    </button>
   {/if}
-  {#if host}
-    {#if game?.settings.auto_start_round === null || game?.autoStartPaused || nextRound === null}
-      <button class="pbtn primary small" onclick={() => session.send("StartRound")}>
-        {t.game.startRound}
-      </button>
-    {/if}
-    {#if game?.settings.auto_start_round !== null}
-      <button class="pbtn small" onclick={() => session.send({ SetAutoStartPaused: !game?.autoStartPaused })}>
-        {game?.autoStartPaused ? t.game.play : t.game.pause}
-      </button>
-    {/if}
+  {#if r.pause}
+    <button class="pbtn small" onclick={() => session.send({ SetAutoStartPaused: !r.paused })}>
+      {r.paused ? t.game.play : t.game.pause}
+    </button>
   {/if}
 {/snippet}
 
@@ -230,39 +220,22 @@
   {/if}
 
   {#if !match}
+    {@const m = play.matchState(lobby)}
     <div class="overlay">
       <div class="box pix">
-        {#if game?.lastMatchEnd && typeof game.lastMatchEnd === "object"}
-          <h2 class="winner">{t.verdict.wins(name(game.lastMatchEnd.PlayerWonMatch))}</h2>
-        {:else if game?.lastMatchEnd === "MatchCancelled"}
-          <h2>{t.verdict.matchCancelled}</h2>
-        {:else}
-          <h2>{t.game.waitingTitle}</h2>
-        {/if}
-        {#if lobby.players.length < 3}
-          <p>{t.game.tooFew(lobby.players.length)}</p>
-        {:else if game?.autoStartPaused}
-          <p>{t.game.paused}</p>
-        {:else if nextMatch !== null}
-          <p class="count">{t.game.nextMatchIn(nextMatch)}</p>
-        {:else}
-          <p>{t.game.waitingText}</p>
-        {/if}
+        <h2 class:winner={m.won}>{m.title}</h2>
+        <p class:count={m.counting}>{m.text}</p>
         <div class="row">
-          <button
-            class="pbtn primary"
-            disabled={!host || lobby.players.length < 3}
-            onclick={() => session.send("StartMatch")}
-          >
+          <button class="pbtn primary" disabled={!m.canStart} onclick={() => session.send("StartMatch")}>
             {t.game.startMatch}
           </button>
-          {#if host && game?.settings.auto_start_match !== null}
-            <button class="pbtn" onclick={() => session.send({ SetAutoStartPaused: !game?.autoStartPaused })}>
-              {game?.autoStartPaused ? t.game.play : t.game.pause}
+          {#if m.pause}
+            <button class="pbtn" onclick={() => session.send({ SetAutoStartPaused: !m.paused })}>
+              {m.paused ? t.game.play : t.game.pause}
             </button>
           {/if}
         </div>
-        {#if !host}<span class="hint">{t.game.hostOnly}</span>{/if}
+        {#if !m.host}<span class="hint">{t.game.hostOnly}</span>{/if}
         <!-- invite people while waiting for the match -->
         <div class="invite-here">
           <span class="label">{t.sidebar.invite}</span>

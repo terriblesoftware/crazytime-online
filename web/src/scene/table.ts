@@ -3,9 +3,10 @@ import type { Card } from "$protocol/generated/Card";
 import type { HitType } from "$protocol/generated/HitType";
 import type { PlayerId } from "$protocol/generated/PlayerId";
 import type { RoundTerminationType } from "$protocol/generated/RoundTerminationType";
-import { formatCount } from "$protocol/counts";
 import type { Cue } from "$director/cues";
-import { playerName, revealedOf, type LobbyModel } from "$model/model";
+import { type LobbyModel } from "$model/model";
+import { tableSeats, type TableSeat } from "$model/seats";
+import { BUBBLE_MS, REVEAL_MS, bubbleFor } from "$director/presentation";
 import { drawCardBack, drawCardFace } from "$theme/art/cards";
 import { CARD_CORNER, drawScannedExtra, drawScannedFace, preloadCardArt } from "$theme/art/scans";
 import {
@@ -28,7 +29,6 @@ import {
   geometry,
   polar,
   polygon,
-  rotateSeats,
   seatAngle,
   seatRotation,
   type Geometry,
@@ -46,26 +46,12 @@ export interface TableHooks {
   targetHover(over: boolean): void;
 }
 
-interface SeatView {
-  readonly id: PlayerId;
-  readonly name: string;
-  readonly hidden: number;
-  readonly revealed: readonly Card[];
-  readonly offline: boolean;
-  readonly isYou: boolean;
-  /** the server named this player to start the round, and nobody has played a card yet */
-  readonly starts: boolean;
-  /** between matches: everyone sits at the table without cards, with a name plate */
-  readonly waiting?: boolean;
-  /** an empty seat, shown while fewer than three players are here */
-  readonly ghost?: boolean;
-}
+/** a seat as the table draws it (model/seats: shared with the minimal look's table) */
+type SeatView = TableSeat;
 
 const MAX_LAYERS = 6;
 /** how far each card underneath a pile peeks out (table units) */
 const EDGE_STEP = 0.34;
-
-const REVEAL_MS = 950;
 
 /**
  * The game table: space backdrop, N-gon table, piles, centre target, card pool, portal clock and
@@ -343,49 +329,7 @@ export class TableScene {
   setModel(lobby: LobbyModel | null): void {
     this.#lobby = lobby;
     const match = lobby?.game?.match ?? null;
-    if (!lobby) {
-      this.#seats = [];
-    } else if (!match) {
-      // between matches the whole lobby sits at the table; empty seats fill it up to three
-      const seats = lobby.players.map<SeatView>((player) => ({
-        id: player.id,
-        name: player.name,
-        hidden: 0,
-        revealed: [],
-        offline: !player.online,
-        isYou: player.id === lobby.you,
-        starts: false,
-        waiting: true,
-      }));
-      for (let k = seats.length; k < 3; k++) {
-        seats.push({
-          id: -1 - k,
-          name: "",
-          hidden: 0,
-          revealed: [],
-          offline: false,
-          isYou: false,
-          starts: false,
-          ghost: true,
-        });
-      }
-      this.#seats = rotateSeats(seats, (seat) => seat.isYou);
-    } else {
-      const round = match.round;
-      const opened = round?.actions.some(
-        (action) => typeof action.type === "object" && "Move" in action.type,
-      );
-      const seats = match.seats.map<SeatView>((seat) => ({
-        id: seat.id,
-        name: playerName(lobby, seat.id),
-        hidden: seat.hidden,
-        revealed: revealedOf(match.round, seat.id),
-        offline: lobby.players.find((p) => p.id === seat.id)?.online === false,
-        isYou: seat.id === lobby.you,
-        starts: round?.starter === seat.id && opened === false,
-      }));
-      this.#seats = rotateSeats(seats, (seat) => seat.isYou);
-    }
+    this.#seats = tableSeats(lobby);
     const nextGeometry = geometry(Math.max(3, this.#seats.length));
     if (nextGeometry.seats !== this.#geometry.seats || nextGeometry.sides !== this.#geometry.sides) {
       this.#geometry = nextGeometry;
@@ -402,16 +346,16 @@ export class TableScene {
         return;
       case "reveal":
         this.#reveal(cue.player, cue.card);
-        if (cue.said) this.#bubble(cue.player, formatCount(cue.said), cue.said === "NameOfThisRule");
+        this.#say(cue);
         return;
       case "say":
-        this.#bubble(cue.player, formatCount(cue.said), cue.said === "NameOfThisRule");
+        this.#say(cue);
         return;
       case "hit":
         this.#hit(cue.player, cue.hit);
         return;
       case "declare-win":
-        this.#bubble(cue.player, "I won!", true);
+        this.#say(cue);
         return;
       case "round-end":
         this.#gather(cue.end, cue.revealed, cue.tops);
@@ -911,6 +855,12 @@ export class TableScene {
       .then(land);
   }
 
+  /** what a cue makes someone say, in a speech bubble (director/presentation) */
+  #say(cue: Cue): void {
+    const said = bubbleFor(cue);
+    if (said) this.#bubble(said.player, said.text, said.phrase);
+  }
+
   #bubble(player: PlayerId, text: string, phrase: boolean): void {
     const index = this.#seatIndex(player);
     if (index < 0) return;
@@ -957,7 +907,7 @@ export class TableScene {
     bubble.scale.set(0.5);
     void this.#tweens.to(bubble.scale, { x: 1, y: 1 }, { ms: 180, ease: ease.steps(4), owner: bubble });
     void this.#tweens
-      .wait(2600)
+      .wait(BUBBLE_MS)
       .then(() => this.#tweens.to(bubble, { alpha: 0 }, { ms: 380 }))
       .then(() => {
         if (!bubble.destroyed) bubble.destroy({ children: true });

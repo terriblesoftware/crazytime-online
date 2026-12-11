@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { panel } from "$ui/panel.svelte";
+  import { isBuiltInRule, panel } from "$ui/panel.svelte";
   import { session } from "$app/session.svelte";
   import type { RuleInfo } from "$protocol/generated/RuleInfo";
   import {
@@ -45,7 +45,7 @@
     return d.kind === "dragging" ? (rules.find((r) => r.id === d.id) ?? null) : null;
   });
   /** the two default rules cannot be removed (server rule) */
-  const removable = (rule: RuleInfo) => host && rule.id > 1;
+  const removable = (rule: RuleInfo) => host && !isBuiltInRule(rule);
   /** the cards at (or going into) the shredder, with their rules */
   const fed = $derived(
     shredder.cards.flatMap((card) => {

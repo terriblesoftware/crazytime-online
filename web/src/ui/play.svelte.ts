@@ -1,5 +1,5 @@
 import { session } from "$app/session.svelte";
-import { mySeat, playerName, type LobbyModel } from "$model/model";
+import { isHost, mySeat, playerName, type LobbyModel } from "$model/model";
 import { CLOCK_OFF, clockStep, type ClockEvent, type ClockState } from "$input/clock";
 import { commandForKey } from "$input/keymap";
 import type { HitType } from "$protocol/generated/HitType";
@@ -7,6 +7,7 @@ import type { RuleInfo } from "$protocol/generated/RuleInfo";
 import { formatCount } from "$protocol/counts";
 import { tag } from "$protocol/tagged";
 import { arriving } from "$ui/arrivals.svelte";
+import { t } from "$i18n/en";
 
 /**
  * The table's presentation state and input, shared by both looks (classic and minimal, D89), so
@@ -186,6 +187,65 @@ class Play {
   /** seconds until an ISO server time, or null */
   secondsUntil(iso: string | null): number | null {
     return iso === null ? null : Math.max(0, Math.ceil((Date.parse(iso) - this.now) / 1000));
+  }
+
+  /**
+   * Between rounds: what the table says and which of the host's buttons show (both looks).
+   * `text` null: nothing to say (the host sees just the button).
+   */
+  roundState(lobby: LobbyModel) {
+    const game = lobby.game;
+    const host = isHost(lobby);
+    const paused = game?.autoStartPaused ?? false;
+    const auto = game?.settings.auto_start_round != null;
+    const next = this.secondsUntil(game?.match?.nextRoundAt ?? null);
+    return {
+      text: paused
+        ? t.game.paused
+        : next !== null
+          ? t.game.nextRoundIn(next)
+          : host
+            ? null
+            : t.game.waitingForHost,
+      /** the host can start the round now */
+      start: host && (!auto || paused || next === null),
+      /** the host can pause or resume the automatic starts */
+      pause: host && auto,
+      paused,
+    };
+  }
+
+  /** Between matches: the box's title, its line, and the host's buttons (both looks). */
+  matchState(lobby: LobbyModel) {
+    const game = lobby.game;
+    const host = isHost(lobby);
+    const paused = game?.autoStartPaused ?? false;
+    const end = game?.lastMatchEnd ?? null;
+    const next = this.secondsUntil(game?.nextMatchAt ?? null);
+    const few = lobby.players.length < 3;
+    return {
+      title:
+        end && typeof end === "object"
+          ? t.verdict.wins(playerName(lobby, end.PlayerWonMatch))
+          : end === "MatchCancelled"
+            ? t.verdict.matchCancelled
+            : t.game.waitingTitle,
+      /** a match was won (the title is the winner) */
+      won: end !== null && typeof end === "object",
+      text: few
+        ? t.game.tooFew(lobby.players.length)
+        : paused
+          ? t.game.paused
+          : next !== null
+            ? t.game.nextMatchIn(next)
+            : t.game.waitingText,
+      /** counting down to the next match */
+      counting: !few && !paused && next !== null,
+      host,
+      canStart: host && !few,
+      pause: host && game?.settings.auto_start_match != null,
+      paused,
+    };
   }
 
   // ---- input

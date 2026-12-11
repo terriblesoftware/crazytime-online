@@ -1,6 +1,6 @@
 <script lang="ts">
+  import { joinWithCode } from "$ui/startCode";
   import { session } from "$app/session.svelte";
-  import { checkLobbyCode } from "$lib/lobbyCode";
   import { t } from "$i18n/en";
   import SpaceBackdrop from "$ui/SpaceBackdrop.svelte";
   import PerfToggles from "$ui/PerfToggles.svelte";
@@ -16,14 +16,7 @@
 
   function join(event: SubmitEvent) {
     event.preventDefault();
-    const check = checkLobbyCode(code);
-    if (!check.ok) {
-      hint = check.reason === "length" ? t.start.codeLength : t.start.codeCharacter(check.character);
-      session.sfx("deny");
-      return;
-    }
-    hint = "";
-    session.join(check.code);
+    hint = joinWithCode(code) ?? "";
   }
 </script>
 

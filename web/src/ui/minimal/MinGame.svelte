@@ -37,6 +37,8 @@
   const keyScale = $derived(Math.max(0.62, Math.min(1, (height - 140) / 640)));
 
   let menu = $state(false);
+  /** the invite is open over the table (before a match) */
+  let inviting = $state(false);
 
   $effect(() => play.attach());
   const game = $derived(lobby.game);
@@ -46,8 +48,6 @@
   const host = $derived(isHost(lobby));
   const canAct = $derived(play.canAct);
   const name = (id: number) => playerName(lobby, id);
-  const nextRound = $derived(play.secondsUntil(match?.nextRoundAt ?? null));
-  const nextMatch = $derived(play.secondsUntil(game?.nextMatchAt ?? null));
   const verdict = $derived(match?.lastRoundEnd ? verdictView(match.lastRoundEnd, name) : null);
   const won = $derived(play.canWin ? () => play.declareWin() : undefined);
 
@@ -70,26 +70,19 @@
 <svelte:window onkeydown={keydown} bind:innerWidth={width} bind:innerHeight={height} />
 
 {#snippet roundControls()}
-  {#if game?.autoStartPaused}
-    <span class="state">{t.game.paused}</span>
-  {:else if nextRound !== null}
-    <span class="state">{t.game.nextRoundIn(nextRound)}</span>
-  {:else if !host}
-    <span class="state">{t.game.waitingForHost}</span>
+  {@const r = play.roundState(lobby)}
+  {#if r.text}<span class="state">{r.text}</span>{/if}
+  {#if r.start}
+    <button class="m-btn primary" onclick={() => session.send("StartRound")}>{t.game.startRound}</button>
   {/if}
-  {#if host}
-    {#if game?.settings.auto_start_round === null || game?.autoStartPaused || nextRound === null}
-      <button class="m-btn primary" onclick={() => session.send("StartRound")}>{t.game.startRound}</button>
-    {/if}
-    {#if game?.settings.auto_start_round !== null}
-      <button
-        class="m-btn"
-        aria-label={game?.autoStartPaused ? t.game.play : t.game.pause}
-        onclick={() => session.send({ SetAutoStartPaused: !game?.autoStartPaused })}
-      >
-        <Icon name={game?.autoStartPaused ? "play" : "pause"} size={18} />
-      </button>
-    {/if}
+  {#if r.pause}
+    <button
+      class="m-btn"
+      aria-label={r.paused ? t.game.play : t.game.pause}
+      onclick={() => session.send({ SetAutoStartPaused: !r.paused })}
+    >
+      <Icon name={r.paused ? "play" : "pause"} size={18} />
+    </button>
   {/if}
 {/snippet}
 
@@ -118,40 +111,49 @@
     <MinTable {lobby} urgency={play.urgency} pulse={play.pulse} />
 
     {#if !match}
+      {@const m = play.matchState(lobby)}
+      <!-- the next match, in the table's inner ring (the invite opens over the table) -->
       <div class="center-box">
-        {#if game?.lastMatchEnd && typeof game.lastMatchEnd === "object"}
-          <h2 class="winner">{t.verdict.wins(name(game.lastMatchEnd.PlayerWonMatch))}</h2>
-        {:else if game?.lastMatchEnd === "MatchCancelled"}
-          <h2>{t.verdict.matchCancelled}</h2>
-        {:else}
-          <span class="m-label">{t.min.nextMatch}</span>
-        {/if}
-        <span class="sub">
-          {#if lobby.players.length < 3}{t.min.needs(lobby.players.length)}{:else if game?.autoStartPaused}{t
-              .game.paused}{:else if nextMatch !== null}{t.game.nextMatchIn(nextMatch)}{:else}{t.game
-              .waitingText}{/if}
-        </span>
+        {#if m.title === t.game.waitingTitle}<span class="m-label">{m.title}</span>{:else}<h2
+            class:winner={m.won}
+          >
+            {m.title}
+          </h2>{/if}
+        <span class="sub">{m.text}</span>
         <div class="row">
           <button
             class="m-btn primary grow"
-            disabled={!host || lobby.players.length < 3}
-            title={host ? undefined : t.game.hostOnly}
+            disabled={!m.canStart}
+            title={m.host ? undefined : t.game.hostOnly}
             onclick={() => session.send("StartMatch")}
           >
             {t.game.startMatch}
           </button>
-          {#if host && game?.settings.auto_start_match !== null}
+          {#if m.pause}
             <button
               class="m-btn"
-              aria-label={game?.autoStartPaused ? t.game.play : t.game.pause}
-              onclick={() => session.send({ SetAutoStartPaused: !game?.autoStartPaused })}
+              aria-label={m.paused ? t.game.play : t.game.pause}
+              onclick={() => session.send({ SetAutoStartPaused: !m.paused })}
             >
-              <Icon name={game?.autoStartPaused ? "play" : "pause"} size={18} />
+              <Icon name={m.paused ? "play" : "pause"} size={18} />
             </button>
           {/if}
         </div>
-        <MinInvite code={lobby.code} compact />
+        <button class="m-btn invite-btn" aria-expanded={inviting} onclick={() => (inviting = !inviting)}>
+          <Icon name="people" size={16} />{t.sidebar.invite}
+        </button>
       </div>
+      {#if inviting}
+        <div class="invite-pop" role="dialog" aria-label={t.sidebar.invite}>
+          <div class="invite-head">
+            <span class="m-label">{t.sidebar.invite}</span>
+            <button class="m-btn small" aria-label={t.min.close} onclick={() => (inviting = false)}>
+              <Icon name="close" size={16} />
+            </button>
+          </div>
+          <MinInvite code={lobby.code} />
+        </div>
+      {/if}
     {:else if !round && !play.splash && !play.showVerdict}
       <div class="between">{@render roundControls()}</div>
     {/if}
@@ -249,7 +251,8 @@
     flex-direction: column;
     gap: 8px;
     padding: 12px 12px max(16px, env(safe-area-inset-bottom));
-    overflow: hidden;
+    /* clip, not hidden: focusing a control must never scroll the whole screen */
+    overflow: clip;
   }
   .top {
     position: relative;
@@ -393,7 +396,7 @@
     z-index: 6;
     /* inside the table's inner ring, clear of the seats on the rim (sized with the table) */
     transform: translate(-50%, -50%);
-    width: clamp(150px, 44cqmin, 250px);
+    width: clamp(140px, 40cqmin, 240px);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -415,6 +418,33 @@
   }
   .center-box .sub {
     font-size: clamp(11px, 3cqmin, 13px);
+  }
+  .invite-btn {
+    min-height: clamp(28px, 7cqmin, 36px) !important;
+    padding: 0 12px;
+    font-size: clamp(11px, 2.8cqmin, 13px) !important;
+  }
+  .invite-pop {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 12;
+    transform: translate(-50%, -50%);
+    width: min(320px, calc(100% - 24px));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    border-radius: 24px;
+    background: var(--m-surface);
+    box-shadow:
+      inset 0 0 0 1.5px var(--m-line),
+      0 16px 40px var(--m-shade);
+  }
+  .invite-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
   }
   .center-box h2 {
     font-size: clamp(14px, 4.4cqmin, 20px);
@@ -631,5 +661,22 @@
     width: min(100%, 560px);
     margin: 0 auto;
     padding: 0 16px 16px;
+  }
+  /* short screens: no title (the tabs say where you are), the close button beside the tabs */
+  @media (max-height: 520px) {
+    .sheet header {
+      position: absolute;
+      right: 12px;
+      top: 8px;
+      z-index: 1;
+      padding: 0;
+    }
+    .sheet h2 {
+      display: none;
+    }
+    .sheet-body {
+      padding-top: 8px;
+      padding-right: 72px;
+    }
   }
 </style>

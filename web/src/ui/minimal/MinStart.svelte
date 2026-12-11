@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { joinWithCode } from "$ui/startCode";
   import { session } from "$app/session.svelte";
-  import { checkLobbyCode, LOBBY_CODE_LENGTH } from "$lib/lobbyCode";
+  import { LOBBY_CODE_LENGTH } from "$lib/lobbyCode";
   import { t } from "$i18n/en";
   import Icon from "$ui/minimal/Icon.svelte";
   import MinLogo from "$ui/minimal/MinLogo.svelte";
@@ -18,14 +19,7 @@
 
   function join(event: SubmitEvent) {
     event.preventDefault();
-    const check = checkLobbyCode(code);
-    if (!check.ok) {
-      hint = check.reason === "length" ? t.start.codeLength : t.start.codeCharacter(check.character);
-      session.sfx("deny");
-      return;
-    }
-    hint = "";
-    session.join(check.code);
+    hint = joinWithCode(code) ?? "";
   }
 </script>
 

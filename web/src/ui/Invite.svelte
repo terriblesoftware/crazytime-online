@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { generate } from "lean-qr";
   import { t } from "$i18n/en";
+  import { copyInvite, drawInviteQr } from "$ui/invite";
 
   /**
    * The lobby's invite: the code on split-flap tiles, a copy-link button and a QR code. Shown in
@@ -8,35 +8,19 @@
    */
   let { code, centred = false }: { code: string; centred?: boolean } = $props();
 
-  const inviteUrl = $derived(`${location.origin}${location.pathname}#${code}`);
   let copied = $state(false);
   let showQr = $state(false);
   let qr: HTMLCanvasElement | undefined = $state();
 
   async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(inviteUrl);
+    if (await copyInvite(code)) {
       copied = true;
       setTimeout(() => (copied = false), 1600);
-    } catch {
-      showQr = true;
-    }
+    } else showQr = true;
   }
 
   $effect(() => {
-    if (!qr || !showQr) return;
-    const matrix = generate(inviteUrl);
-    const size = matrix.size + 4;
-    qr.width = size;
-    qr.height = size;
-    const ctx = qr.getContext("2d");
-    if (!ctx) return;
-    ctx.fillStyle = "#f1eee6";
-    ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = "#1d1826";
-    for (let y = 0; y < matrix.size; y++) {
-      for (let x = 0; x < matrix.size; x++) if (matrix.get(x, y)) ctx.fillRect(x + 2, y + 2, 1, 1);
-    }
+    if (qr && showQr) drawInviteQr(qr, code, "#f1eee6", "#1d1826");
   });
 </script>
 

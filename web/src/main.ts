@@ -1,4 +1,5 @@
 import "$theme/global.css";
+import "$theme/minimal.css";
 import { mount } from "svelte";
 import App from "$app/App.svelte";
 import { installRuleArt } from "$theme/art/scans";

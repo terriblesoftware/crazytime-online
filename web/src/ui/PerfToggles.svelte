@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BACKDROPS, session, type Backdrop } from "$app/session.svelte";
+  import { BACKDROPS, LOOKS, session, type Backdrop, type Look } from "$app/session.svelte";
   import { t } from "$i18n/en";
   import Lever from "$ui/Lever.svelte";
   import SlideSwitch from "$ui/SlideSwitch.svelte";
@@ -7,8 +7,13 @@
   /**
    * Performance controls, on the start screen's corner panel and in the sidebar: the background on
    * a three-position slide switch (3D space, moving painted art, still picture) and animations on
-   * a rocker switch.
+   * a rocker switch, and which look (this pixel-art one or the flat minimal one, D89) on a
+   * two-position slide switch. Switching looks happens in place; the game carries on.
    */
+  function pickLook(look: Look) {
+    session.sfx("click");
+    session.saveSettings({ look });
+  }
   function pickBackdrop(backdrop: Backdrop) {
     session.saveSettings({ backdrop });
     session.sfx("click");
@@ -38,12 +43,24 @@
     hint={t.settings.animationsHint}
     toggle={flipAnimations}
   />
+  <div class="backdrop">
+    <SlideSwitch
+      value={session.settings.look}
+      options={LOOKS}
+      marks={t.settings.lookMarks}
+      names={t.settings.lookNames}
+      pick={pickLook}
+      label={t.settings.look}
+      cell={17}
+    />
+    <span class="name">{t.settings.look}</span>
+  </div>
 </div>
 
 <style>
   .toggles {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr 1fr 1fr;
     gap: 10px;
     align-items: end;
     justify-items: center;

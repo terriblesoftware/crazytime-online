@@ -203,3 +203,19 @@ export function drawScannedExtra(name: ExtraArt): HTMLCanvasElement | null {
   ctx.drawImage(image, 0, 0, SCAN_PX, SCAN_PX);
   return c;
 }
+
+const faceUrls = new Map<string, string>();
+/**
+ * A time card's face (with its plates) as an image URL, for DOM use (the minimal look). Painted
+ * once per card; null until the art is loaded (preloadCardArt).
+ */
+export function scannedFaceUrl(card: Card): string | null {
+  const key = `${card.clock}-${card.time}`;
+  const known = faceUrls.get(key);
+  if (known) return known;
+  const canvas = drawScannedFace(card);
+  if (!canvas) return null;
+  const made = canvas.toDataURL("image/webp", 0.92);
+  faceUrls.set(key, made);
+  return made;
+}

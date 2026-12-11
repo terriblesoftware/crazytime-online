@@ -5,6 +5,8 @@
   import Start from "$ui/Start.svelte";
   import Toasts from "$ui/Toasts.svelte";
   import Arrival from "$ui/Arrival.svelte";
+  import MinStart from "$ui/minimal/MinStart.svelte";
+  import MinGame from "$ui/minimal/MinGame.svelte";
   import { warmTable } from "$app/table.svelte";
   import { bayDoorUrl } from "$theme/art/bayDoor";
   import { warmFonts } from "$theme/warmFonts";
@@ -17,7 +19,7 @@
     "requestIdleCallback" in window ? requestIdleCallback(work, { timeout: 4000 }) : setTimeout(work, 1500);
   $effect(() => {
     // on the start screen (again, after leaving a lobby too)
-    if (lobby) return;
+    if (lobby || minimal) return;
     idle(() => {
       void warmFonts();
       void warmTable();
@@ -25,6 +27,8 @@
     });
   });
   const lobby = $derived(session.model.lobby);
+  // the look is switched in place: both UIs read the same session, so the game carries on
+  const minimal = $derived(session.settings.look === "minimal");
   // entering a lobby you asked to join or host plays the arrival (not when reconnecting); with
   // animations off it is skipped: it is only decoration
   let arrival = $state(false);
@@ -34,7 +38,8 @@
   $effect.pre(() => {
     if (lobby && session.arriving) {
       session.arriving = false;
-      arrival = session.settings.animations;
+      // the minimal look has a flat background and no cutscene
+      arrival = session.settings.animations && !minimal;
       abduct = session.settings.backdrop === "space";
     }
   });
@@ -43,7 +48,13 @@
 <svelte:window onpointerdown={() => session.audio.unlock()} onkeydown={() => session.audio.unlock()} />
 
 <div class="app">
-  {#if !lobby}
+  {#if minimal}
+    {#if !lobby}
+      <MinStart />
+    {:else}
+      <MinGame {lobby} />
+    {/if}
+  {:else if !lobby}
     <Start />
   {:else}
     <!-- the table is the lobby: players sit down, watch, and play from here -->

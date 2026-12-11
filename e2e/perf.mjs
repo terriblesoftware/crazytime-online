@@ -6,19 +6,19 @@ const out = outDir(process.argv[2] ?? "perf");
 const { browser, page, problems } = await launch({ width: 1600, height: 900 });
 const fail = (m) => problems.push(m);
 await page.goto("http://localhost:5173/");
-await page.waitForSelector(".perf [role=slider]");
+await page.waitForSelector(".perf [role=slider][aria-label=BACKGROUND]");
 await page.waitForTimeout(1500);
 const view = () =>
   page.evaluate(() => ({
     space: document.querySelectorAll(".space .space-canvas").length,
     painted: document.querySelector(".space canvas.painted")?.classList.contains("live") ?? false,
-    level: document.querySelector(".perf [role=slider]")?.getAttribute("aria-valuenow"),
+    level: document.querySelector(".perf [role=slider][aria-label=BACKGROUND]")?.getAttribute("aria-valuenow"),
   }));
 let v = await view();
 if (v.space !== 1 || v.level !== "1") fail(`3D space should be the default: ${JSON.stringify(v)}`);
 await page.screenshot({ path: `${out}/space.png` });
 
-const slider = page.locator(".perf [role=slider]");
+const slider = page.locator(".perf [role=slider][aria-label=BACKGROUND]");
 await slider.press("ArrowRight");
 await page.waitForTimeout(600);
 v = await view();
@@ -34,7 +34,7 @@ if (!(await page.evaluate(() => document.documentElement.classList.contains("sti
 await page.screenshot({ path: `${out}/still.png` });
 
 await page.reload();
-await page.waitForSelector(".perf [role=slider]");
+await page.waitForSelector(".perf [role=slider][aria-label=BACKGROUND]");
 const animations = await page.locator(".perf [role=switch]").getAttribute("aria-checked");
 if ((await slider.getAttribute("aria-valuenow")) !== "3" || animations !== "false") fail("not persisted");
 

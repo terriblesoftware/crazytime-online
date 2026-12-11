@@ -325,7 +325,21 @@ can no longer keep firing on the same two old cards for the rest of the round ·
 (decoration, standing for other lobbies; not tied to real ones). The arrival starts with a saucer
 swishing in from the side through the upper corner and up out of sight; its beam catches you and you
 rise while still looking ahead (beam light from above, dust streaming down past you), then a beat
-later you look up and are pulled in · D81 performance switches
+later you look up and are pulled in · D89 (user request, 2026-12-11) a second look, "minimal", beside
+the classic pixel-art one, and the base for phones (src/ui/minimal, theme/minimal.css under html.min).
+Same card scans and backs; everything else flat, soft and rounded, one violet accent, following the
+system's light/dark theme, flat background (no 3D space, no arrival cutscene). Phones (coarse pointer,
+small screen) start in it; a setting switches looks in place (both read the same session, so the
+game carries on). Layout by aspect, not device: tall = rules bar on top (only the green "when" cards,
+as in the classic rack; opening one shows both cards and a plain sentence), round table with the seats
+in a ring (top card + hidden count + name; the starter marked until the first card, never whose turn
+it is), and always-visible controls under the thumbs: BOTH HANDS · HIT · UPSIDE DOWN, ERR, WON, the
+typed time (+ RULE NAME), digits 1–5 / 6–0, ⌫ / SAY (megaphone) / LAY (card back) / SAY & LAY; the
+menu is a full sheet with the classic sidebar's five tabs. Wide = rules column left, tabs right
+(when roomy), the error button under the table's left and the keypad under its right; short
+landscape phones stack them beside the table. Hits are flat hand silhouettes (skin tone, rectangular
+sleeve) reaching in from the hitter's seat, tips on the stop card, the latest on top; bots' difficulty
+is levels 1–4. Mistakes pop up as in classic; tracebacks stay in Menu › Log · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

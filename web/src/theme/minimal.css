@@ -1,0 +1,182 @@
+@import "@fontsource-variable/inter/index.css";
+
+/*
+ * The minimal look (docs/PLAN.md D89): flat shapes, soft and rounded, one violet accent, following
+ * the system's light or dark theme. Everything hangs off `html.min` (set by the session when the
+ * look is "minimal"), so the classic look is untouched. The card scans are the only pictures.
+ */
+html.min {
+  color-scheme: dark;
+  --m-bg: #111016;
+  --m-surface: #1b1922;
+  --m-raised: #26232f;
+  --m-line: #363145;
+  --m-text: #eeebf5;
+  --m-muted: #a8a2b8;
+  --m-accent: #8f80f7;
+  --m-on-accent: #120f1c;
+  --m-danger: #f0605d;
+  --m-danger-soft: rgb(240 96 93 / 16%);
+  --m-gold: #e6b94a;
+  --m-table: #18161f;
+  --m-table-line: #2e2a3a;
+  --m-shade: rgb(0 0 0 / 35%);
+  --m-scrim: rgb(8 6 14 / 62%);
+  --m-font: "Inter Variable", "Inter", system-ui, sans-serif;
+  --m-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  /* components shared with the classic look read these */
+  --font-pix: var(--m-font);
+  --font-body: var(--m-font);
+  --font-term: var(--m-mono);
+  --bg: var(--m-bg);
+  --fg: var(--m-text);
+  --muted: var(--m-muted);
+  --danger: var(--m-danger);
+}
+
+@media (prefers-color-scheme: light) {
+  html.min {
+    color-scheme: light;
+    --m-bg: #f3f1f7;
+    --m-surface: #ffffff;
+    --m-raised: #e8e5ef;
+    --m-line: #d6d1e0;
+    --m-text: #1c1924;
+    --m-muted: #5e586c;
+    --m-accent: #5b46d6;
+    --m-on-accent: #ffffff;
+    --m-danger: #c62f2c;
+    --m-danger-soft: rgb(207 55 52 / 12%);
+    --m-gold: #9a6f0c;
+    --m-table: #e9e6f1;
+    --m-table-line: #d0cadd;
+    --m-shade: rgb(40 30 70 / 18%);
+    --m-scrim: rgb(30 24 48 / 45%);
+  }
+}
+
+html.min body {
+  background: var(--m-bg);
+  color: var(--m-text);
+  font: 15px/1.4 var(--m-font);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* the shared toasts and connection banners, flattened */
+html.min .toast.pix,
+html.min .banner.pix,
+html.min .blocker .box.pix {
+  border: 0;
+  border-radius: 16px;
+  background: var(--m-surface);
+  color: var(--m-text);
+  box-shadow: 0 8px 24px var(--m-shade);
+  font: 500 14px/1.4 var(--m-font);
+  image-rendering: auto;
+}
+html.min .toast.pix {
+  background: var(--m-danger);
+  color: #fff;
+}
+
+/* ---- shared building blocks of the minimal look ---- */
+html.min .m-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--m-raised);
+  color: var(--m-text);
+  font: 600 14px var(--m-font);
+  cursor: pointer;
+  transition:
+    background 120ms,
+    transform 80ms;
+}
+html.min .m-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+html.min .m-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+html.min .m-btn.primary {
+  background: var(--m-accent);
+  color: var(--m-on-accent);
+  font-weight: 700;
+}
+html.min .m-btn.danger {
+  background: var(--m-danger-soft);
+  color: var(--m-danger);
+}
+html.min .m-btn.small {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+html.min .m-label {
+  font: 700 12px var(--m-font);
+  letter-spacing: 0.08em;
+  color: var(--m-muted);
+  text-transform: uppercase;
+}
+html.min .m-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--m-surface);
+}
+html.min .m-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--m-muted);
+}
+html.min .m-field {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--m-raised);
+  color: var(--m-text);
+  font: 500 15px var(--m-font);
+}
+html.min .m-field:focus-visible,
+html.min .m-btn:focus-visible {
+  outline: 2px solid var(--m-accent);
+  outline-offset: 2px;
+}
+/* a segmented control: a pill holding pills */
+html.min .m-seg {
+  display: flex;
+  padding: 4px;
+  border-radius: 22px;
+  background: var(--m-raised);
+}
+html.min .m-seg > button {
+  flex: 1;
+  min-height: 34px;
+  border: 0;
+  border-radius: 18px;
+  background: none;
+  color: var(--m-muted);
+  font: 600 13px var(--m-font);
+  cursor: pointer;
+}
+html.min .m-seg > button[aria-pressed="true"],
+html.min .m-seg > button[aria-checked="true"] {
+  background: var(--m-surface);
+  color: var(--m-text);
+  box-shadow: 0 1px 4px var(--m-shade);
+}
+html.min .m-seg > button:disabled {
+  cursor: not-allowed;
+}

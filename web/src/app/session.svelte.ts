@@ -17,6 +17,16 @@ import { t } from "$i18n/en";
 export const BACKDROPS = ["space", "painted", "still"] as const;
 export type Backdrop = (typeof BACKDROPS)[number];
 
+/** the two looks (D89): the skeuomorphic one, and the flat one that phones start in */
+export const LOOKS = ["classic", "minimal"] as const;
+export type Look = (typeof LOOKS)[number];
+
+/** phones (a coarse pointer on a small screen) start in the minimal look */
+function defaultLook(): Look {
+  const small = Math.min(screen.width, screen.height) < 600;
+  return small && matchMedia("(pointer: coarse)").matches ? "minimal" : "classic";
+}
+
 export interface ClientSettings {
   endpoint: string;
   /** scales music and sound effects together (0..1) */
@@ -29,6 +39,8 @@ export interface ClientSettings {
   backdrop: Backdrop;
   /** performance: play UI and table animations (false = jump straight to the end) */
   animations: boolean;
+  /** which UI: switched in place, the game carries on (session and connection live outside it) */
+  look: Look;
 }
 
 export interface LogEntry {
@@ -57,6 +69,7 @@ function loadSettings(): ClientSettings {
     name: null,
     backdrop: "space",
     animations: !matchMedia("(prefers-reduced-motion: reduce)").matches,
+    look: defaultLook(),
   };
   try {
     const stored = localStorage.getItem(SETTINGS_KEY);
@@ -66,6 +79,7 @@ function loadSettings(): ClientSettings {
     if (saved.backdrop === undefined && saved.liveBackdrop === false) saved.backdrop = "still";
     delete saved.liveBackdrop;
     if (saved.backdrop !== undefined && !BACKDROPS.includes(saved.backdrop)) delete saved.backdrop;
+    if (saved.look !== undefined && !LOOKS.includes(saved.look)) delete saved.look;
     return { ...defaults, ...saved };
   } catch {
     return defaults;
@@ -103,6 +117,7 @@ export class Session {
   constructor() {
     this.#applyVolumes();
     this.#applyMotion();
+    this.#applyLook();
     const invite = checkLobbyCode(location.hash.replace(/^#/, ""));
     if (invite.ok) this.#pendingInvite = invite.code;
     // an invite link pasted into a tab that is already open only changes the hash
@@ -135,6 +150,7 @@ export class Session {
     Object.assign(this.settings, patch);
     this.#applyVolumes();
     this.#applyMotion();
+    this.#applyLook();
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
     } catch {
@@ -152,6 +168,11 @@ export class Session {
   /** "animations off" is a page-wide CSS switch (global.css) */
   #applyMotion(): void {
     document.documentElement.classList.toggle("still", !this.settings.animations);
+  }
+
+  /** the minimal look's page-wide styles (theme/minimal.css) hang off this class */
+  #applyLook(): void {
+    document.documentElement.classList.toggle("min", this.settings.look === "minimal");
   }
 
   onCue(listener: (cue: Cue) => void): () => void {

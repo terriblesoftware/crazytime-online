@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { RoundTerminationType } from "$protocol/generated/RoundTerminationType";
-  import { tag } from "$protocol/tagged";
   import { t } from "$i18n/en";
   import ErrorTrace from "$ui/ErrorTrace.svelte";
+  import { verdictView } from "$ui/verdictView";
 
   let {
     end,
@@ -13,50 +13,7 @@
   // the explanation is the interesting part: show it straight away
   let expanded = $state(true);
 
-  const view = $derived.by(() => {
-    const e = tag(end);
-    const r = t.verdict.reasons;
-    const takes = (ids: number[]) => {
-      const names = ids.map(name);
-      const list =
-        names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
-      return names.length > 1 ? t.verdict.take(list) : t.verdict.takes(list);
-    };
-    switch (e.type) {
-      case "ErrorReported": {
-        const loser = e.value.errors.at(-1)?.player;
-        return {
-          title: t.verdict.ErrorReported,
-          text: `${loser === undefined ? "" : takes([loser])} ${r.reported(name(e.value.reporter))}`,
-          errors: e.value.errors.map((error) => ({ error, loser: error.player === loser })),
-        };
-      }
-      case "HitPileLast":
-        return {
-          title: t.verdict.HitPileLast,
-          text: `${takes([e.value])} ${r.hitLast(name(e.value))}`,
-          errors: [],
-        };
-      case "Timeout":
-        return { title: t.verdict.Timeout, text: `${takes(e.value)} ${r.timeout}`, errors: [] };
-      case "FaultyWinDeclaration":
-        return {
-          title: t.verdict.FaultyWinDeclaration,
-          text: `${takes([e.value])} ${r.faultyWin(name(e.value))}`,
-          errors: [],
-        };
-      case "FaultyErrorReport":
-        return {
-          title: t.verdict.FaultyErrorReport,
-          text: `${takes([e.value])} ${r.faultyReport(name(e.value))}`,
-          errors: [],
-        };
-      case "PlayerWonMatch":
-        return { title: t.verdict.wins(name(e.value)), text: r.newRule, errors: [] };
-      case "Voided":
-        return { title: t.verdict.Voided, text: r.voided(name(e.value.player_left)), errors: [] };
-    }
-  });
+  const view = $derived(verdictView(end, name));
 </script>
 
 <div class="verdict pix" role="status">

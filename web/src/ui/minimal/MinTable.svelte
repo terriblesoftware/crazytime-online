@@ -65,7 +65,8 @@
   const beside = (angle: number) => {
     const a = (angle * Math.PI) / 180;
     const seat = at(angle);
-    const side = 15;
+    // clear of the seat's card and of its name plate
+    const side = 18;
     return { x: seat.x - Math.sin(a) * side, y: seat.y + Math.cos(a) * side };
   };
 

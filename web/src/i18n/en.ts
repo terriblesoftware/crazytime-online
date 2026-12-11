@@ -353,13 +353,10 @@ export const en = {
   },
   /** the first start's choice of look, and switching later (D89) */
   looks: {
-    title: "Choose the look",
-    note: "You can switch any time in the settings.",
+    title: "Choose a theme",
     classic: "Classic",
-    classicNote: "Skeuomorphic stylized UI",
     recommended: "Recommended",
     minimal: "Minimal",
-    minimalNote: "Minimalist UI, for mobile devices",
     close: "Keep the current look",
   },
   /** the minimal look (D89): flat UI, also the phone UI */

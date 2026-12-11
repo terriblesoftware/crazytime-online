@@ -1,15 +1,17 @@
 <script lang="ts">
   import { session } from "$app/session.svelte";
   import { SPACE_ART_URL } from "$theme/art/space";
+  import { LOOK_PREVIEW_URL } from "$theme/art/brand";
   import { t } from "$i18n/en";
   import { lookChooser } from "$ui/lookChooser.svelte";
 
   /**
-   * "Choose the look" (D89): the first start asks, and the settings' "switch theme" buttons ask
-   * again. Each look is offered as a button in its own style, one above the other: Classic as a
-   * maximalist pixel-art plate cut from the painted space (deep bevel, glow, twinkling stars, a strip
-   * of tape over its corner saying it is recommended), Minimal as a flat pill. Styled on its own:
-   * it sits over either look. The first time there is no way round it but to choose.
+   * "Choose a theme" (D89): the first start asks, and the settings' "switch theme" buttons ask
+   * again. Each look is a button in its own style, one above the other, its name beside a small
+   * picture of that look mid-match: Classic a maximalist pixel-art plate cut from the painted
+   * space (deep bevel, glow, twinkling stars, a strip of tape over its corner saying it is
+   * recommended), Minimal a flat rounded button. No words beyond that: the pictures explain.
+   * Styled on its own: it sits over either look. The first time there is no way round choosing.
    */
   const L = t.looks;
   const current = $derived(session.settings.lookChosen ? session.settings.look : null);
@@ -28,40 +30,31 @@
   <div class="panel">
     <h2 id="look-title">{L.title}</h2>
     <div class="options">
-      <div class="option">
-        <div class="classic-wrap">
-          <button
-            class="classic"
-            class:current={current === "classic"}
-            style:--space="url({SPACE_ART_URL})"
-            onclick={() => lookChooser.pick("classic")}
-          >
-            {#each STARS as star, i (i)}
-              <span
-                class="star"
-                style:left="{star.x}%"
-                style:top="{star.y}%"
-                style:animation-delay="{star.d}s"
-              ></span>
-            {/each}
-            <span class="word">{L.classic}</span>
-          </button>
-          <span class="tape" aria-hidden="true">{L.recommended}</span>
-        </div>
-        <p>{L.classicNote}</p>
-      </div>
-      <div class="option">
+      <div class="classic-wrap">
         <button
-          class="minimal"
-          class:current={current === "minimal"}
-          onclick={() => lookChooser.pick("minimal")}
+          class="classic"
+          class:current={current === "classic"}
+          style:--space="url({SPACE_ART_URL})"
+          onclick={() => lookChooser.pick("classic")}
         >
-          {L.minimal}
+          {#each STARS as star, i (i)}
+            <span class="star" style:left="{star.x}%" style:top="{star.y}%" style:animation-delay="{star.d}s"
+            ></span>
+          {/each}
+          <span class="word">{L.classic}</span>
+          <img class="shot" src={LOOK_PREVIEW_URL.classic} alt="" />
         </button>
-        <p>{L.minimalNote}</p>
+        <span class="tape" aria-hidden="true">{L.recommended}</span>
       </div>
+      <button
+        class="minimal"
+        class:current={current === "minimal"}
+        onclick={() => lookChooser.pick("minimal")}
+      >
+        <span class="word">{L.minimal}</span>
+        <img class="shot" src={LOOK_PREVIEW_URL.minimal} alt="" />
+      </button>
     </div>
-    <p class="note">{L.note}</p>
     {#if session.settings.lookChosen}
       <button class="close" onclick={() => lookChooser.close()}>{L.close}</button>
     {/if}
@@ -112,17 +105,6 @@
     gap: 26px;
     width: 100%;
   }
-  .option {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-  }
-  .option p {
-    margin: 0;
-    font-size: 13px;
-    color: #a8a2b8;
-  }
   button {
     cursor: pointer;
   }
@@ -134,11 +116,12 @@
   }
   .classic {
     position: relative;
-    display: grid;
-    place-items: center;
+    display: flex;
+    align-items: center;
+    gap: 16px;
     width: 100%;
-    min-height: 92px;
-    padding: 0 16px;
+    min-height: 120px;
+    padding: 14px 14px 14px 22px;
     overflow: hidden;
     border: 4px solid #07050c;
     border-radius: 0;
@@ -178,13 +161,20 @@
       0 4px 0 #2a1650,
       0 0 26px rgb(150 90 255 / 40%);
   }
+  /* each button's name, on the left (never broken; the pixel word scales with the screen) */
   .word {
     position: relative;
     z-index: 1;
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+  }
+  .classic .word {
     font:
-      700 26px "Silkscreen",
+      700 24px "Silkscreen",
       "Courier New",
       monospace;
+    font-size: clamp(14px, 4vw, 24px);
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: #f6f0ff;
@@ -251,12 +241,35 @@
   }
 
   /* ---- Minimal: a flat pill */
+  /* each look's picture, inside its button, framed in that look's style */
+  .shot {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    width: min(42%, 180px);
+    aspect-ratio: 16 / 10;
+    display: block;
+  }
+  .classic .shot {
+    border: 3px solid #07050c;
+    box-shadow:
+      3px 3px 0 #2a1650,
+      0 0 0 1px #c9a8ff;
+    image-rendering: auto;
+  }
+  .minimal .shot {
+    border-radius: 12px;
+    box-shadow: 0 4px 14px rgb(0 0 0 / 35%);
+  }
   .minimal {
+    display: flex;
+    align-items: center;
+    gap: 16px;
     width: 100%;
-    min-height: 64px;
-    padding: 0 16px;
+    min-height: 120px;
+    padding: 14px 14px 14px 26px;
     border: 0;
-    border-radius: 32px;
+    border-radius: 26px;
     background: #8f80f7;
     color: #120f1c;
     font:
@@ -271,11 +284,6 @@
   .current {
     outline: 3px solid #eeebf5;
     outline-offset: 5px;
-  }
-  .note {
-    margin: 0;
-    font-size: 12px;
-    color: #a8a2b8;
   }
   .close {
     border: 0;

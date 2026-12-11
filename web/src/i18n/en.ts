@@ -388,7 +388,7 @@ export const en = {
     lay: "Lay a card only",
     sayLay: "Say the time and lay a card",
     backspace: "Delete a digit",
-    ruleName: "RULE NAME",
+    ruleName: "The name of this rule",
     ruleNameHint: "Say “the name of this rule”",
     idle: "ready once a match starts",
     lastCall: (name: string) => `${name} said`,

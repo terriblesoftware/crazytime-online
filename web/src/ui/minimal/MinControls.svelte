@@ -109,7 +109,7 @@
 
   <div class="display" bind:this={display}>
     <span class="line">{status}</span>
-    <output class="time" class:bad={shown.bad} aria-live="polite">
+    <output class="time" class:bad={shown.bad} class:said={clock.on && clock.phrase} aria-live="polite">
       {shown.head}<span class="dim">{shown.tail}</span>
     </output>
     <button
@@ -269,15 +269,24 @@
   .dim {
     color: var(--m-muted);
   }
+  /* the phrase chosen, in place of a time */
+  .time.said {
+    font-size: 14px;
+    letter-spacing: 0;
+    white-space: normal;
+    text-align: center;
+  }
+  /* "the name of this rule": a small key, its words small (they only name it) */
   .phrase {
     justify-self: end;
+    width: 72px;
     height: 36px;
-    padding: 0 10px;
-    border-radius: 18px;
+    padding: 0 8px;
+    border-radius: 12px;
     background: var(--m-raised);
-    font: 700 10px var(--m-font);
-    letter-spacing: 0.04em;
+    font: 600 8.5px/1.15 var(--m-font);
     color: var(--m-muted);
+    text-align: center;
   }
   .phrase.on {
     background: var(--m-accent);
@@ -306,8 +315,7 @@
   .key img {
     width: 30px;
     height: 30px;
-    border-radius: 5px;
-    box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+    filter: drop-shadow(0 1px 2px rgb(0 0 0 / 35%));
   }
   .key.outline {
     background: transparent;
@@ -360,8 +368,12 @@
     font-size: calc(11px * var(--k, 1));
   }
   .panel .phrase {
+    width: calc(64px * var(--k, 1));
     height: calc(30px * var(--k, 1));
-    font-size: calc(9px * var(--k, 1));
+    font-size: calc(7.5px * var(--k, 1));
+  }
+  .panel .time.said {
+    font-size: calc(12px * var(--k, 1));
   }
   .panel .key {
     height: calc(40px * var(--k, 1));

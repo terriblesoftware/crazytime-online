@@ -166,3 +166,18 @@ html.min .m-seg > button[aria-checked="true"] {
 html.min .m-seg > button:disabled {
   cursor: not-allowed;
 }
+
+/*
+ * A card (a scan, or a rule card's face): its own shape, white border and rounded corners as on
+ * the real card, so never clipped to a radius of ours; the shadow follows that shape.
+ */
+html.min .m-card {
+  display: block;
+  border-radius: 0;
+  overflow: visible;
+  box-shadow: none;
+  filter: drop-shadow(0 2px 3px var(--m-shade));
+}
+html.min .m-card.raised {
+  filter: drop-shadow(0 10px 18px var(--m-shade));
+}

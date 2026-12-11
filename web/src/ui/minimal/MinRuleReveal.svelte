@@ -94,10 +94,9 @@
   .back {
     position: absolute;
     inset: 0;
-    border-radius: 9%;
-    overflow: hidden;
     backface-visibility: hidden;
-    box-shadow: 0 10px 30px rgb(0 0 0 / 45%);
+    /* the card's own shape (white border, rounded corners), its shadow following it */
+    filter: drop-shadow(0 10px 18px rgb(0 0 0 / 45%));
   }
   .back {
     transform: rotateY(180deg);

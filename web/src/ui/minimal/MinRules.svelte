@@ -54,7 +54,7 @@
           aria-label={plainRule(rule)}
           onclick={() => pick(rule)}
         >
-          <span class="face rule-card"><RuleFace text={rule.criteria.english} side="criteria" /></span>
+          <span class="face rule-card m-card"><RuleFace text={rule.criteria.english} side="criteria" /></span>
         </button>
       {/each}
       {#if host && r === rows.length - 1 && row.length < perRow}
@@ -67,11 +67,13 @@
       <div class="detail">
         <div class="pair">
           <figure>
-            <span class="face big rule-card"><RuleFace text={open.criteria.english} side="criteria" /></span>
+            <span class="face big rule-card m-card">
+              <RuleFace text={open.criteria.english} side="criteria" />
+            </span>
             <figcaption>{t.game.when}</figcaption>
           </figure>
           <figure>
-            <span class="face big rule-card"><RuleFace text={open.rule.english} side="effect" /></span>
+            <span class="face big rule-card m-card"><RuleFace text={open.rule.english} side="effect" /></span>
             <figcaption>{t.game.then}</figcaption>
           </figure>
         </div>
@@ -114,7 +116,9 @@
     }}
   >
     {#each shown.slice(0, STRIP) as rule (rule.id)}
-      <span class="face mini rule-card"><RuleFace text={rule.criteria.english} side="criteria" /></span>
+      <span class="face mini rule-card m-card">
+        <RuleFace text={rule.criteria.english} side="criteria" />
+      </span>
     {/each}
     <span class="fill"></span>
     {#if shown.length > STRIP}<span class="more">+{shown.length - STRIP}</span>{/if}
@@ -131,9 +135,6 @@
     position: relative;
     display: block;
     aspect-ratio: 1;
-    border-radius: 12%;
-    overflow: hidden;
-    box-shadow: 0 1px 3px var(--m-shade);
   }
   .strip {
     position: relative;
@@ -156,7 +157,6 @@
   .mini {
     width: 36px;
     flex: none;
-    border-radius: 6px;
   }
   .fill {
     flex: 1;
@@ -280,7 +280,6 @@
   }
   .big {
     width: 100%;
-    border-radius: 10%;
   }
   figcaption {
     font: 700 11px var(--m-font);

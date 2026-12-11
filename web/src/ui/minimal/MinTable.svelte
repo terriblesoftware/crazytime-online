@@ -62,8 +62,9 @@
   let bubbles: Record<PlayerId, Bubble & { key: number }> = $state({});
   let pops: Record<PlayerId, { key: number; card: Card }> = $state({});
   let keys = 0;
-  const without = <T,>(all: Record<PlayerId, T>, player: PlayerId) =>
-    Object.fromEntries(Object.entries(all).filter(([id]) => Number(id) !== player));
+  function without<T>(all: Record<PlayerId, T>, player: PlayerId): Record<PlayerId, T> {
+    return Object.fromEntries(Object.entries(all).filter(([id]) => Number(id) !== player));
+  }
   $effect(() =>
     session.onCue((cue) => {
       const said = bubbleFor(cue);
@@ -105,7 +106,7 @@
   <div class="cloth" class:tick={pulse % 2 === 1} class:tock={pulse > 0 && pulse % 2 === 0}></div>
   <div class="inner"></div>
   {#if match}
-    <img class="stop" src={stop} alt="" draggable="false" />
+    <img class="stop m-card" src={stop} alt="" draggable="false" />
     {#if match.pool > 0}<span class="pool">{t.min.pool(match.pool)}</span>{/if}
   {/if}
 
@@ -141,9 +142,12 @@
           <span class="lobbyhand"><FlatHand skin={seat.skin} /></span>
         {:else if top}
           {@const face = faceOf(top)}
-          {#if face}<img class="card" src={face} alt="{top.clock} {top.time}" draggable="false" />{:else}<span
-              class="card blank"
-            ></span>{/if}
+          {#if face}<img
+              class="card m-card"
+              src={face}
+              alt="{top.clock} {top.time}"
+              draggable="false"
+            />{:else}<span class="card blank"></span>{/if}
         {:else}
           <!-- nothing revealed (yet), or nobody sitting here -->
           <span class="empty"></span>
@@ -174,8 +178,8 @@
           style:--dx="{from.x - to.x}cqmin"
           style:--dy="{from.y - to.y}cqmin"
         >
-          <img class="side" src={face ?? back} alt="" draggable="false" />
-          <img class="side back" src={back} alt="" draggable="false" />
+          <img class="side m-card raised" src={face ?? back} alt="" draggable="false" />
+          <img class="side back m-card raised" src={back} alt="" draggable="false" />
         </div>
       {/key}
     {/if}
@@ -244,17 +248,16 @@
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 22cqmin;
-    height: 22cqmin;
+    /* as big as the cards at the seats */
+    width: var(--card);
+    height: var(--card);
     transform: translate(-50%, -50%);
-    border-radius: 10%;
-    box-shadow: 0 4px 14px var(--m-shade);
     user-select: none;
   }
   .pool {
     position: absolute;
     left: 50%;
-    top: calc(50% + 13cqmin);
+    top: calc(50% + var(--card) / 2 + 6px);
     transform: translateX(-50%);
     padding: 2px 8px;
     border-radius: 10px;
@@ -298,7 +301,7 @@
     position: relative;
     width: var(--card);
     height: var(--card);
-    border-radius: 9%;
+    border-radius: 6.7%;
     background: var(--m-bg);
   }
   .slot.waiting {
@@ -314,11 +317,10 @@
     display: block;
     width: 100%;
     height: 100%;
-    border-radius: 9%;
-    box-shadow: 0 2px 6px var(--m-shade);
     user-select: none;
   }
   .card.blank {
+    border-radius: 6.7%;
     background: var(--m-raised);
   }
   .empty {
@@ -326,7 +328,7 @@
     width: 100%;
     height: 100%;
     border: 2px dashed var(--m-line);
-    border-radius: 9%;
+    border-radius: 6.7%;
   }
   .lobbyhand {
     display: block;
@@ -407,9 +409,7 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    border-radius: 9%;
     backface-visibility: hidden;
-    box-shadow: 0 12px 34px var(--m-shade);
   }
   .side.back {
     transform: rotateY(180deg);

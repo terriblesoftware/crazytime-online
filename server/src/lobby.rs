@@ -7,7 +7,7 @@
 use crate::{
     ErrorMessage, ServerMessage, SessionId,
     bots::{self, BotDifficulty, BotPlan, BotPolicy, BotView},
-    game::{GameInfo, GameMessage, GameState, LobbySettings},
+    game::{GameInfo, GameMessage, GameState, LobbySettings, round::Expectation},
     timers::{TimerCommand, TimerKey, Timers},
 };
 use chrono::{DateTime, Utc};
@@ -175,12 +175,11 @@ impl Lobby {
 
     /// let the server play for an existing player (dev/testing); `None` hands control back
     pub fn set_autopilot(&mut self, player: PlayerId, policy: Option<BotPolicy>) {
-        if let Some(entry) = self.players.players.get_mut(&player) {
-            entry.autopilot = policy;
-        }
+        self.players.set_autopilot(&player, policy);
     }
 
     pub fn handle(&mut self, now: DateTime<Utc>, event: LobbyEvent) -> LobbyStatus {
+        self.game.bots_playing = self.players.autopilots().next().is_some();
         let status = match event {
             LobbyEvent::SessionConnected {
                 session_id,
@@ -238,10 +237,7 @@ impl Lobby {
             // reconnect (or the host's first connection)
             self.timers.cancel(TimerKey::Disconnect(session_id));
             self.broadcaster.add_player_tx(player_id, connection_tx);
-            if let Some(entry) = self.players.players.get_mut(&player_id)
-                && !entry.online
-            {
-                entry.online = true;
+            if self.players.set_online(&player_id, true) {
                 self.broadcaster
                     .broadcast(ServerMessage::PlayerBackOnline(player_id));
             }
@@ -268,9 +264,7 @@ impl Lobby {
             return;
         };
         self.broadcaster.remove_player_tx(&player_id);
-        if let Some(entry) = self.players.players.get_mut(&player_id) {
-            entry.online = false;
-        }
+        self.players.set_online(&player_id, false);
         self.broadcaster
             .broadcast(ServerMessage::PlayerOffline(player_id));
         self.timers
@@ -417,7 +411,7 @@ impl Lobby {
                 if target == host {
                     return Err(ErrorMessage::CannotKickSelf);
                 }
-                if !self.players.players.contains_key(&target) {
+                if !self.players.contains(&target) {
                     return Err(ErrorMessage::UnknownPlayer);
                 }
                 // the host stays, so the lobby cannot close here
@@ -492,7 +486,6 @@ impl Lobby {
             self.bot_moves_seen = None;
             return;
         };
-        let active_rules = game.rule_manager.active_rules_info().len();
         let Some(current_match) = game.current_match.as_ref() else {
             return;
         };
@@ -505,18 +498,7 @@ impl Lobby {
             .filter(|(id, _)| current_match.players.contains(id))
             .collect();
         for (bot, policy) in autopilots {
-            let view = BotView {
-                bot,
-                expectation: &expectation,
-                hand_is_empty: current_match.players.hand_len(&bot) == 0,
-                active_rules,
-                seated: current_match.players.n_players(),
-                tempting: game.tempting_hits(),
-                fresh_move,
-                misbeliefs: game.misbeliefs(),
-                last_said: game.last_said(),
-                last_actor: game.last_actor(),
-            };
+            let view = bot_view(game, &expectation, bot, fresh_move);
             if self.timers.is_active(TimerKey::Bot(bot)) {
                 // still thinking: seeing others hit makes a waiting player hurry up
                 if let Some((BotPlan::Respond, due)) = self.bot_plans.get(&bot)
@@ -547,24 +529,10 @@ impl Lobby {
         else {
             return;
         };
-        let game = &self.game;
-        let (Some(expectation), Some(current_match)) =
-            (game.expectation(), game.current_match.as_ref())
-        else {
+        let Some(expectation) = self.game.expectation() else {
             return;
         };
-        let view = BotView {
-            bot,
-            expectation: &expectation,
-            hand_is_empty: current_match.players.hand_len(&bot) == 0,
-            active_rules: game.rule_manager.active_rules_info().len(),
-            seated: current_match.players.n_players(),
-            tempting: game.tempting_hits(),
-            fresh_move: false,
-            misbeliefs: game.misbeliefs(),
-            last_said: game.last_said(),
-            last_actor: game.last_actor(),
-        };
+        let view = bot_view(&self.game, &expectation, bot, false);
         let Some(action) = bots::act(&view, &plan, &policy, &mut self.rng) else {
             return;
         };
@@ -588,6 +556,28 @@ impl Lobby {
             settings: self.settings.clone(),
             game: self.game.info(),
         }
+    }
+}
+
+/// what `bot` sees of the running round (call only while a round is on)
+fn bot_view<'a>(
+    game: &'a GameState,
+    expectation: &'a Expectation,
+    bot: PlayerId,
+    fresh_move: bool,
+) -> BotView<'a> {
+    let players = game.current_match.as_ref().map(|m| &m.players);
+    BotView {
+        bot,
+        expectation,
+        hand_is_empty: players.is_none_or(|players| players.hand_len(&bot) == 0),
+        active_rules: game.rule_manager.n_active_rules(),
+        seated: players.map_or(0, |players| players.n_players()),
+        tempting: game.tempting_hits(),
+        fresh_move,
+        misbeliefs: game.misbeliefs(),
+        last_said: game.last_said(),
+        last_actor: game.last_actor(),
     }
 }
 
@@ -780,9 +770,7 @@ impl LobbyPlayers {
             sessions: HashMap::new(),
         };
         let host = players.add(host_session, None);
-        if let Some(entry) = players.players.get_mut(&host) {
-            entry.online = false;
-        }
+        players.set_online(&host, false);
         players
     }
 
@@ -902,6 +890,27 @@ impl LobbyPlayers {
         self.players
             .get(id)
             .is_some_and(|entry| entry.bot.is_none())
+    }
+
+    fn contains(&self, id: &PlayerId) -> bool {
+        self.players.contains_key(id)
+    }
+
+    /// returns true if it changed
+    fn set_online(&mut self, id: &PlayerId, online: bool) -> bool {
+        match self.players.get_mut(id) {
+            Some(entry) if entry.online != online => {
+                entry.online = online;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn set_autopilot(&mut self, id: &PlayerId, policy: Option<BotPolicy>) {
+        if let Some(entry) = self.players.get_mut(id) {
+            entry.autopilot = policy;
+        }
     }
 
     fn is_online(&self, id: &PlayerId) -> bool {

@@ -1,11 +1,9 @@
-// the server source, as text (Vite ?raw), so the test follows every rule the server can send
-// eslint-disable-next-line no-restricted-imports -- the server crate, not a web layer
-import rulesSource from "../../../server/src/rules.rs?raw";
+import { RULE_TEXTS } from "$protocol/generated/ruleTexts";
 import { ruleWording } from "$ui/ruleWording";
 import { t } from "$i18n/en";
 
-/** every rule text the server can send, read from its source */
-const serverTexts = [...rulesSource.matchAll(/Description::new\(\s*"([^"]+)"/g)].map((m) => m[1] ?? "");
+/** every rule text the server can send (exported by the server, see `just gen`) */
+const serverTexts: readonly string[] = RULE_TEXTS;
 
 describe("rule card wording", () => {
   it("finds the server's rule texts", () => {

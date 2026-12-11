@@ -12,14 +12,13 @@ use crazytime_server::{
 use serde::Deserialize;
 use std::{
     net::SocketAddr,
-    pin::Pin,
     sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
 use tokio::{
     select,
     sync::mpsc::{self, UnboundedSender},
-    time::{Instant, Sleep, sleep},
+    time::{Instant, sleep},
 };
 use tower_http::cors::CorsLayer;
 
@@ -29,6 +28,18 @@ struct AppState {
 }
 
 static NEXT_CONNECTION_ID: AtomicU64 = AtomicU64::new(1);
+
+/// a connection that has said nothing this long is pinged
+const IDLE: Duration = Duration::from_secs(10);
+/// and counts as dropped if it does not answer within this
+const PONG_WAIT: Duration = Duration::from_secs(5);
+const MAX_CLIENT_MESSAGE: usize = 16 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Keepalive {
+    Idle,
+    AwaitingPong,
+}
 
 #[tokio::main]
 async fn main() -> color_eyre::Result<()> {
@@ -117,17 +128,18 @@ async fn ws_endpoint(
     Query(input): Query<WsAuthForm>,
     ws: WebSocketUpgrade,
 ) -> impl IntoResponse {
-    ws.on_upgrade(async move |mut socket| {
+    // client messages are tiny (the largest is the lobby settings)
+    ws.max_message_size(MAX_CLIENT_MESSAGE).on_upgrade(async move |mut socket| {
         let session_id = input.session_id;
         let connection_id = NEXT_CONNECTION_ID.fetch_add(1, Ordering::Relaxed);
         let coordinator = app_state.lobby_coordinator_tx;
         let (connection_tx, mut connection_rx) = mpsc::unbounded_channel();
 
-        let idle_duration = Duration::from_secs(10);
-        let pong_wait_duration = Duration::from_secs(5);
-        let idle_timer = sleep(idle_duration);
-        tokio::pin!(idle_timer);
-        let mut pong_wait_timer: Option<Pin<Box<Sleep>>> = None;
+        // keepalive: after IDLE without a word from the client, ping; no answer within PONG_WAIT
+        // counts as a dropped connection
+        let mut keepalive = Keepalive::Idle;
+        let timer = sleep(IDLE);
+        tokio::pin!(timer);
         let mut sequence_id = 0;
 
         coordinator
@@ -147,17 +159,21 @@ async fn ws_endpoint(
         };
         loop {
             select! {
-                _ = &mut idle_timer, if pong_wait_timer.is_none() => {
-                    socket.send(ws::Message::Ping(bytes::Bytes::new())).await.ok();
-                    pong_wait_timer = Some(Box::pin(sleep(pong_wait_duration)));
-                }
-                // no pong in time: treat as a dropped connection
-                Some(()) = async { match pong_wait_timer.as_mut() { Some(timer) => { timer.await; Some(()) } None => None } }, if pong_wait_timer.is_some() => {
-                    disconnected();
-                    break;
-                }
+                _ = &mut timer => match keepalive {
+                    Keepalive::Idle => {
+                        socket.send(ws::Message::Ping(bytes::Bytes::new())).await.ok();
+                        keepalive = Keepalive::AwaitingPong;
+                        timer.as_mut().reset(Instant::now() + PONG_WAIT);
+                    }
+                    Keepalive::AwaitingPong => {
+                        disconnected();
+                        break;
+                    }
+                },
                 ws_message = socket.recv() => {
-                    idle_timer.as_mut().reset(Instant::now() + idle_duration);
+                    // anything from the client shows the connection is alive
+                    keepalive = Keepalive::Idle;
+                    timer.as_mut().reset(Instant::now() + IDLE);
                     match ws_message {
                         Some(Ok(ws::Message::Text(text))) => match serde_json::from_str::<ClientMessage>(&text) {
                             Ok(message) => {
@@ -170,9 +186,7 @@ async fn ws_endpoint(
                         Some(Ok(ws::Message::Ping(_))) => {
                             socket.send(ws::Message::Pong(bytes::Bytes::new())).await.ok();
                         }
-                        Some(Ok(ws::Message::Pong(_))) => {
-                            pong_wait_timer = None;
-                        }
+                        Some(Ok(ws::Message::Pong(_))) => {}
                         // the client may reconnect later with the same session id and get its seat back
                         Some(Ok(ws::Message::Close(_))) | Some(Err(_)) | None => {
                             disconnected();

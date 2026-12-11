@@ -12,273 +12,53 @@ pub const TOTAL_CARDS: usize = 63;
 #[derive(Debug)]
 pub struct CardPool(VecDeque<Card>);
 
+/// the physical game's deck: each clock and the times its cards show (63 cards)
+const DECK: [(ClockType, &[Time]); 8] = {
+    use Time::*;
+    [
+        (
+            ClockType::Sun,
+            &[One, Three, Four, Five, Six, SevenThirty, Eleven, Twelve],
+        ),
+        (
+            ClockType::Hourglass,
+            &[One, Two, Three, Four, Five, Six, Ten, Eleven],
+        ),
+        (
+            ClockType::Chinese,
+            &[One, Two, Four, Five, Six, Seven, EightThirty, Twelve],
+        ),
+        (
+            ClockType::Yellow,
+            &[One, Two, Three, Four, Five, Nine, Ten, Eleven],
+        ),
+        (
+            ClockType::Purple,
+            &[Two, Three, Six, Seven, Eight, Nine, TenThirty, Twelve],
+        ),
+        (
+            ClockType::Watch,
+            &[One, Two, Seven, Eight, Nine, Ten, ElevenThirty, Twelve],
+        ),
+        (
+            ClockType::Atomic,
+            &[Two, Three, Eight, Nine, Ten, Eleven, TwelveThirty],
+        ),
+        (
+            ClockType::TimeMachine,
+            &[One, Three, Four, Five, Six, Seven, Eight, NineThirty],
+        ),
+    ]
+};
+
 impl CardPool {
     /// the fixed 63-card pool of the physical game, shuffled
     pub fn new(rng: &mut impl Rng) -> Self {
-        let mut card_pool = [
-            // sun
-            Card {
-                clock: ClockType::Sun,
-                time: Time::One,
-            },
-            Card {
-                clock: ClockType::Sun,
-                time: Time::Three,
-            },
-            Card {
-                clock: ClockType::Sun,
-                time: Time::Four,
-            },
-            Card {
-                clock: ClockType::Sun,
-                time: Time::Five,
-            },
-            Card {
-                clock: ClockType::Sun,
-                time: Time::Six,
-            },
-            Card {
-                clock: ClockType::Sun,
-                time: Time::SevenThirty,
-            },
-            Card {
-                clock: ClockType::Sun,
-                time: Time::Eleven,
-            },
-            Card {
-                clock: ClockType::Sun,
-                time: Time::Twelve,
-            },
-            // hourglass
-            Card {
-                clock: ClockType::Hourglass,
-                time: Time::One,
-            },
-            Card {
-                clock: ClockType::Hourglass,
-                time: Time::Two,
-            },
-            Card {
-                clock: ClockType::Hourglass,
-                time: Time::Three,
-            },
-            Card {
-                clock: ClockType::Hourglass,
-                time: Time::Four,
-            },
-            Card {
-                clock: ClockType::Hourglass,
-                time: Time::Five,
-            },
-            Card {
-                clock: ClockType::Hourglass,
-                time: Time::Six,
-            },
-            Card {
-                clock: ClockType::Hourglass,
-                time: Time::Ten,
-            },
-            Card {
-                clock: ClockType::Hourglass,
-                time: Time::Eleven,
-            },
-            // chinese
-            Card {
-                clock: ClockType::Chinese,
-                time: Time::One,
-            },
-            Card {
-                clock: ClockType::Chinese,
-                time: Time::Two,
-            },
-            Card {
-                clock: ClockType::Chinese,
-                time: Time::Four,
-            },
-            Card {
-                clock: ClockType::Chinese,
-                time: Time::Five,
-            },
-            Card {
-                clock: ClockType::Chinese,
-                time: Time::Six,
-            },
-            Card {
-                clock: ClockType::Chinese,
-                time: Time::Seven,
-            },
-            Card {
-                clock: ClockType::Chinese,
-                time: Time::EightThirty,
-            },
-            Card {
-                clock: ClockType::Chinese,
-                time: Time::Twelve,
-            },
-            // yellow
-            Card {
-                clock: ClockType::Yellow,
-                time: Time::One,
-            },
-            Card {
-                clock: ClockType::Yellow,
-                time: Time::Two,
-            },
-            Card {
-                clock: ClockType::Yellow,
-                time: Time::Three,
-            },
-            Card {
-                clock: ClockType::Yellow,
-                time: Time::Four,
-            },
-            Card {
-                clock: ClockType::Yellow,
-                time: Time::Five,
-            },
-            Card {
-                clock: ClockType::Yellow,
-                time: Time::Nine,
-            },
-            Card {
-                clock: ClockType::Yellow,
-                time: Time::Ten,
-            },
-            Card {
-                clock: ClockType::Yellow,
-                time: Time::Eleven,
-            },
-            // purple
-            Card {
-                clock: ClockType::Purple,
-                time: Time::Two,
-            },
-            Card {
-                clock: ClockType::Purple,
-                time: Time::Three,
-            },
-            Card {
-                clock: ClockType::Purple,
-                time: Time::Six,
-            },
-            Card {
-                clock: ClockType::Purple,
-                time: Time::Seven,
-            },
-            Card {
-                clock: ClockType::Purple,
-                time: Time::Eight,
-            },
-            Card {
-                clock: ClockType::Purple,
-                time: Time::Nine,
-            },
-            Card {
-                clock: ClockType::Purple,
-                time: Time::TenThirty,
-            },
-            Card {
-                clock: ClockType::Purple,
-                time: Time::Twelve,
-            },
-            // watch
-            Card {
-                clock: ClockType::Watch,
-                time: Time::One,
-            },
-            Card {
-                clock: ClockType::Watch,
-                time: Time::Two,
-            },
-            Card {
-                clock: ClockType::Watch,
-                time: Time::Seven,
-            },
-            Card {
-                clock: ClockType::Watch,
-                time: Time::Eight,
-            },
-            Card {
-                clock: ClockType::Watch,
-                time: Time::Nine,
-            },
-            Card {
-                clock: ClockType::Watch,
-                time: Time::Ten,
-            },
-            Card {
-                clock: ClockType::Watch,
-                time: Time::ElevenThirty,
-            },
-            Card {
-                clock: ClockType::Watch,
-                time: Time::Twelve,
-            },
-            // atomic
-            Card {
-                clock: ClockType::Atomic,
-                time: Time::Two,
-            },
-            Card {
-                clock: ClockType::Atomic,
-                time: Time::Three,
-            },
-            Card {
-                clock: ClockType::Atomic,
-                time: Time::Eight,
-            },
-            Card {
-                clock: ClockType::Atomic,
-                time: Time::Nine,
-            },
-            Card {
-                clock: ClockType::Atomic,
-                time: Time::Ten,
-            },
-            Card {
-                clock: ClockType::Atomic,
-                time: Time::Eleven,
-            },
-            Card {
-                clock: ClockType::Atomic,
-                time: Time::TwelveThirty,
-            },
-            // time machine
-            Card {
-                clock: ClockType::TimeMachine,
-                time: Time::One,
-            },
-            Card {
-                clock: ClockType::TimeMachine,
-                time: Time::Three,
-            },
-            Card {
-                clock: ClockType::TimeMachine,
-                time: Time::Four,
-            },
-            Card {
-                clock: ClockType::TimeMachine,
-                time: Time::Five,
-            },
-            Card {
-                clock: ClockType::TimeMachine,
-                time: Time::Six,
-            },
-            Card {
-                clock: ClockType::TimeMachine,
-                time: Time::Seven,
-            },
-            Card {
-                clock: ClockType::TimeMachine,
-                time: Time::Eight,
-            },
-            Card {
-                clock: ClockType::TimeMachine,
-                time: Time::NineThirty,
-            },
-        ];
+        let mut card_pool: Vec<Card> = DECK
+            .iter()
+            .flat_map(|&(clock, times)| times.iter().map(move |&time| Card { clock, time }))
+            .collect();
         card_pool.shuffle(rng);
-
         Self(VecDeque::from(card_pool))
     }
 
@@ -394,51 +174,13 @@ impl Time {
         Time::TwelveThirty,
     ];
 
+    /// half hours after 01:00 (the declaration order)
     pub fn get_index(&self) -> usize {
-        match self {
-            Time::One => 0,
-            Time::OneThirty => 1,
-            Time::Two => 2,
-            Time::TwoThirty => 3,
-            Time::Three => 4,
-            Time::ThreeThirty => 5,
-            Time::Four => 6,
-            Time::FourThirty => 7,
-            Time::Five => 8,
-            Time::FiveThirty => 9,
-            Time::Six => 10,
-            Time::SixThirty => 11,
-            Time::Seven => 12,
-            Time::SevenThirty => 13,
-            Time::Eight => 14,
-            Time::EightThirty => 15,
-            Time::Nine => 16,
-            Time::NineThirty => 17,
-            Time::Ten => 18,
-            Time::TenThirty => 19,
-            Time::Eleven => 20,
-            Time::ElevenThirty => 21,
-            Time::Twelve => 22,
-            Time::TwelveThirty => 23,
-        }
+        *self as usize
     }
 
     pub fn is_thirty(&self) -> bool {
-        matches!(
-            self,
-            Self::OneThirty
-                | Self::TwoThirty
-                | Self::ThreeThirty
-                | Self::FourThirty
-                | Self::FiveThirty
-                | Self::SixThirty
-                | Self::SevenThirty
-                | Self::EightThirty
-                | Self::NineThirty
-                | Self::TenThirty
-                | Self::ElevenThirty
-                | Self::TwelveThirty
-        )
+        self.get_index() % 2 == 1
     }
     pub fn plus(&self, time_interval: &TimeInterval) -> Self {
         let index = self.get_index();
@@ -450,35 +192,54 @@ impl Time {
 impl TryFrom<&Count> for Time {
     type Error = ();
 
+    /// a spoken time from 01:00 to 12:30 (the times on cards)
     fn try_from(value: &Count) -> Result<Self, Self::Error> {
-        Ok(match value {
-            Count::One => Self::One,
-            Count::OneThirty => Self::OneThirty,
-            Count::Two => Self::Two,
-            Count::TwoThirty => Self::TwoThirty,
-            Count::Three => Self::Three,
-            Count::ThreeThirty => Self::ThreeThirty,
-            Count::Four => Self::Four,
-            Count::FourThirty => Self::FourThirty,
-            Count::Five => Self::Five,
-            Count::FiveThirty => Self::FiveThirty,
-            Count::Six => Self::Six,
-            Count::SixThirty => Self::SixThirty,
-            Count::Seven => Self::Seven,
-            Count::SevenThirty => Self::SevenThirty,
-            Count::Eight => Self::Eight,
-            Count::EightThirty => Self::EightThirty,
-            Count::Nine => Self::Nine,
-            Count::NineThirty => Self::NineThirty,
-            Count::Ten => Self::Ten,
-            Count::TenThirty => Self::TenThirty,
-            Count::Eleven => Self::Eleven,
-            Count::ElevenThirty => Self::ElevenThirty,
-            Count::Twelve => Self::Twelve,
-            Count::TwelveThirty => Self::TwelveThirty,
-            _ => {
-                return Err(());
-            }
-        })
+        let half_hours = value.half_hours().ok_or(())?;
+        // Count starts at 00:00, Time at 01:00
+        half_hours
+            .checked_sub(2)
+            .and_then(|index| Self::ALL.get(index))
+            .copied()
+            .ok_or(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_deck_is_the_physical_game() {
+        let pool = CardPool::new(&mut rand::rng());
+        assert_eq!(pool.n_cards(), TOTAL_CARDS);
+        let mut cards: Vec<(usize, usize)> = pool
+            .0
+            .iter()
+            .map(|card| (card.clock as usize, card.time.get_index()))
+            .collect();
+        cards.sort();
+        cards.dedup();
+        assert_eq!(cards.len(), TOTAL_CARDS, "no card twice");
+        assert_eq!(
+            pool.0
+                .iter()
+                .filter(|card| card.clock == ClockType::Atomic)
+                .count(),
+            7
+        );
+    }
+
+    #[test]
+    fn times_and_counts_agree() {
+        for (i, time) in Time::ALL.iter().enumerate() {
+            assert_eq!(time.get_index(), i);
+            assert_eq!(time.is_thirty(), i % 2 == 1);
+            let count = Count::from(*time);
+            assert_eq!(Time::try_from(&count), Ok(*time));
+        }
+        assert!(Time::try_from(&Count::Zero).is_err());
+        assert!(Time::try_from(&Count::Thirteen).is_err());
+        assert!(Time::try_from(&Count::NameOfThisRule).is_err());
+        assert!(!Time::Twelve.is_thirty() && Time::TwelveThirty.is_thirty());
     }
 }

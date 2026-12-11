@@ -7,10 +7,14 @@ use crate::{
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     num::NonZeroIsize,
 };
 use ts_rs::TS;
+
+/// the cards each player has revealed this round, the top card last. Ordered by player, so
+/// anything that walks the piles (gathering them at the end of a round) is deterministic.
+pub type RevealedStacks = BTreeMap<PlayerId, Vec<Card>>;
 
 #[derive(Debug)]
 pub struct RoundState {
@@ -20,7 +24,7 @@ pub struct RoundState {
     pub player_actions: Vec<PlayerAction>,
 
     /// the cards each player has revealed this round
-    pub revealed_card_stacks: HashMap<PlayerId, Vec<Card>>,
+    pub revealed_card_stacks: RevealedStacks,
 
     /// the active effects, inverse order, should be evaluated from last to first element
     pub active_effects: Vec<RuleEffect>,
@@ -43,9 +47,6 @@ pub struct RoundState {
     /// cards each player laid out of turn this round; a loser always picks up at least this many
     /// (so dumping cards by spamming wrong moves does not pay)
     pub out_of_turn_cards: HashMap<PlayerId, usize>,
-
-    // for when a round is finished
-    pub round_termination: Option<RoundTerminationType>,
 }
 
 impl RoundState {
@@ -53,7 +54,7 @@ impl RoundState {
         Self {
             starting_player,
             player_actions: Vec::new(),
-            revealed_card_stacks: HashMap::new(),
+            revealed_card_stacks: RevealedStacks::new(),
             active_effects: Vec::new(),
             tempting_hits: Vec::new(),
             misbeliefs: Vec::new(),
@@ -72,7 +73,6 @@ impl RoundState {
                     next_move: None,
                 },
             },
-            round_termination: None,
         }
     }
 
@@ -449,13 +449,6 @@ macro_rules! bail_error {
 
 impl ActionChain {
     /// the most recent error in this chain, if an error is waiting to be reported
-    pub fn latest_error(&self) -> Option<&ActionError> {
-        match self {
-            ActionChain::ReportError { errors, .. } => errors.last(),
-            _ => None,
-        }
-    }
-
     pub fn latest_error_mut(&mut self) -> Option<&mut ActionError> {
         match self {
             ActionChain::ReportError { errors, .. } => errors.last_mut(),
@@ -463,7 +456,9 @@ impl ActionChain {
         }
     }
 
-    // returns Some if the round terminates, with the list of people who made errors
+    /// Judges one action. Returns how the round ends, if it does. A wrong action records an
+    /// error (the chain then waits for a report); within `expected_error_reaction_time` of the
+    /// first error, actions are judged as if it had not happened (they could not have reacted).
     pub fn process_action(
         &mut self,
         player_id: PlayerId,
@@ -472,6 +467,12 @@ impl ActionChain {
         match_players: &MatchPlayers,
         time: DateTime<Utc>,
     ) -> Option<RoundTerminationType> {
+        let error = |reason| ActionError {
+            player: player_id,
+            reason,
+            occured: time,
+            context: None,
+        };
         let chain = if let ActionChain::ReportError {
             errors,
             chain_before_first_error,
@@ -487,28 +488,18 @@ impl ActionChain {
         match action {
             InputPlayerAction::Move(player_move) => {
                 match chain {
-                    // input is move, ActionChain expects a move
+                    // a move was expected
                     ActionChain::Moves {
                         previous_moves,
                         turn_manager,
                         move_manager,
                     } => {
-                        // validate if the player is in turn
-                        let previous_player = previous_moves
-                            .iter()
-                            .last()
-                            .map(|prev_move| &prev_move.player);
+                        let previous_player =
+                            previous_moves.last().map(|prev_move| &prev_move.player);
                         if !turn_manager.process(player_id, previous_player, match_players) {
-                            let error = ActionError {
-                                player: player_id,
-                                reason: ErrorReason::MoveOutOfTurn,
-                                occured: time,
-                                context: None,
-                            };
-                            bail_error!(self, error);
+                            bail_error!(self, error(ErrorReason::MoveOutOfTurn));
                             return None;
                         }
-                        // validate if the move is correct
                         let Some(valid_move_type) = move_manager.process(
                             previous_moves
                                 .iter()
@@ -516,161 +507,88 @@ impl ActionChain {
                                 .map(|prev_move| &prev_move.r#type),
                             player_move,
                         ) else {
-                            let error = ActionError {
-                                player: player_id,
-                                reason: ErrorReason::InvalidMove,
-                                occured: time,
-                                context: None,
-                            };
-                            bail_error!(self, error);
+                            bail_error!(self, error(ErrorReason::InvalidMove));
                             return None;
                         };
-                        // add the move to valid moves
                         previous_moves.push(ValidInputPlayerMove {
                             player: player_id,
                             r#type: valid_move_type,
                         });
                     }
-                    // input is move, ActionChain expects a hit
+                    // a hit was expected
                     ActionChain::Hit { .. } => {
-                        let error = ActionError {
-                            player: player_id,
-                            reason: ErrorReason::MoveOutOfTurn,
-                            occured: time,
-                            context: None,
-                        };
-                        bail_error!(self, error);
+                        bail_error!(self, error(ErrorReason::MoveOutOfTurn));
                     }
-                    // input is move, ActionChain expects a reported error, reaction time has passed
+                    // an error waits to be reported, and the reaction time has passed
                     ActionChain::ReportError { errors, .. } => {
-                        errors.push(ActionError {
-                            player: player_id,
-                            reason: ErrorReason::MoveOutOfTurn,
-                            occured: time,
-                            context: None,
-                        });
+                        errors.push(error(ErrorReason::MoveOutOfTurn));
                     }
                 }
                 None
             }
             InputPlayerAction::Hit(input_hit_type) => {
                 match chain {
-                    // input is hit, ActionChain expects a hit
+                    // a hit was expected
                     ActionChain::Hit { players, hit_type } => {
-                        // validate if the player is expected to hit
                         if !players.contains(&player_id) {
-                            let error = ActionError {
-                                player: player_id,
-                                reason: ErrorReason::InvalidHit,
-                                occured: time,
-                                context: None,
-                            };
-                            bail_error!(self, error);
+                            bail_error!(self, error(ErrorReason::InvalidHit));
                             return None;
                         }
-                        // validate if the hit type is correct
                         if input_hit_type != *hit_type {
-                            let error = ActionError {
-                                player: player_id,
-                                reason: ErrorReason::InvalidHitType,
-                                occured: time,
-                                context: None,
-                            };
-                            bail_error!(self, error);
+                            bail_error!(self, error(ErrorReason::InvalidHitType));
                             return None;
                         }
-
-                        // i dont remove in the first step because the hit type may show to be wrong later,
-                        // and a player can "redeem" themselves later if they hit right the next time,
-                        // though they will still have made the latest error
+                        // removed only on a right hit: a player who hit the wrong way can still
+                        // hit right later (though they keep the latest error)
                         players.remove(&player_id);
-
                         if players.is_empty() {
                             return Some(RoundTerminationType::HitPileLast(player_id));
                         }
                     }
-                    // input is hit, ActionChain expects a move
+                    // a move was expected
                     ActionChain::Moves { .. } => {
-                        let error = ActionError {
-                            player: player_id,
-                            reason: ErrorReason::InvalidHit,
-                            occured: time,
-                            context: None,
-                        };
-                        bail_error!(self, error);
+                        bail_error!(self, error(ErrorReason::InvalidHit));
                     }
-                    // input is move, ActionChain expects a reported error, reaction time has passed
+                    // an error waits to be reported, and the reaction time has passed
                     ActionChain::ReportError { errors, .. } => {
-                        errors.push(ActionError {
-                            player: player_id,
-                            reason: ErrorReason::InvalidHit,
-                            occured: time,
-                            context: None,
-                        });
+                        errors.push(error(ErrorReason::InvalidHit));
                     }
                 }
                 None
             }
-            // should happen during a move where that player is ruled in turn, and also terminates
-            // either way. check card_piles for this
-            InputPlayerAction::DeclareWin => {
-                match chain {
-                    // input is move, ActionChain expects a move
-                    ActionChain::Moves {
-                        previous_moves,
-                        turn_manager,
-                        ..
-                    } => {
-                        // validate if the player is in turn
-                        let previous_player =
-                            previous_moves.last().map(|prev_move| &prev_move.player);
-                        if !turn_manager.process(player_id, previous_player, match_players) {
-                            let error = ActionError {
-                                player: player_id,
-                                reason: ErrorReason::MoveOutOfTurn,
-                                occured: time,
-                                context: None,
-                            };
-                            bail_error!(self, error);
-                            return None;
-                        }
-                        // validate if the win declaration is correct
-                        if match_players
-                            .get_hand(&player_id)
-                            .is_some_and(|hand| !hand.is_empty())
-                        {
-                            Some(RoundTerminationType::FaultyWinDeclaration(player_id))
-                        } else {
-                            Some(RoundTerminationType::PlayerWonMatch(player_id))
-                        }
+            // a win is declared in the player's turn, and ends the round either way
+            InputPlayerAction::DeclareWin => match chain {
+                ActionChain::Moves {
+                    previous_moves,
+                    turn_manager,
+                    ..
+                } => {
+                    let previous_player = previous_moves.last().map(|prev_move| &prev_move.player);
+                    if !turn_manager.process(player_id, previous_player, match_players) {
+                        bail_error!(self, error(ErrorReason::MoveOutOfTurn));
+                        return None;
                     }
-                    // maybe update state, but definitely dont need to add this to the error pile i think
-                    _ => Some(RoundTerminationType::FaultyWinDeclaration(player_id)),
+                    if match_players
+                        .get_hand(&player_id)
+                        .is_some_and(|hand| !hand.is_empty())
+                    {
+                        Some(RoundTerminationType::FaultyWinDeclaration(player_id))
+                    } else {
+                        Some(RoundTerminationType::PlayerWonMatch(player_id))
+                    }
                 }
-            }
-            InputPlayerAction::ReportError => {
-                if let ActionChain::ReportError { errors, .. } = self {
-                    return Some(RoundTerminationType::ErrorReported {
+                _ => Some(RoundTerminationType::FaultyWinDeclaration(player_id)),
+            },
+            InputPlayerAction::ReportError => match self {
+                ActionChain::ReportError { errors, .. } => {
+                    Some(RoundTerminationType::ErrorReported {
                         reporter: player_id,
                         errors: errors.clone(),
-                    });
+                    })
                 }
-                Some(RoundTerminationType::FaultyErrorReport(player_id))
-            }
-        }
-    }
-}
-
-impl RoundState {
-    pub fn previous_move(&self) -> Option<(&PlayerId, &PlayerMove)> {
-        self.player_actions.iter().rev().find_map(
-            |PlayerAction {
-                 player_id, r#type, ..
-             }| match r#type {
-                PlayerActionType::Move(player_move) => Some((player_id, player_move)),
-                _ => None,
+                _ => Some(RoundTerminationType::FaultyErrorReport(player_id)),
             },
-        )
+        }
     }
 }
 
@@ -679,7 +597,7 @@ impl RoundState {
 pub struct RoundInfo {
     pub starting_player: PlayerId,
     player_actions: Vec<PlayerAction>,
-    revealed_card_stacks: HashMap<PlayerId, Vec<Card>>,
+    revealed_card_stacks: RevealedStacks,
 }
 
 /// in half an hour steps
@@ -797,6 +715,11 @@ impl Count {
     ];
 
     /// the spoken time `half_hours` half hours after 00:00, if it exists (00:00 to 19:30)
+    /// half hours after 00:00, for a spoken time (not for the name of the rule)
+    pub fn half_hours(&self) -> Option<usize> {
+        Self::TIMES.iter().position(|count| count == self)
+    }
+
     pub fn from_half_hours(half_hours: isize) -> Option<Count> {
         usize::try_from(half_hours)
             .ok()
@@ -807,32 +730,8 @@ impl Count {
 
 impl From<Time> for Count {
     fn from(value: Time) -> Self {
-        match value {
-            Time::One => Self::One,
-            Time::OneThirty => Self::OneThirty,
-            Time::Two => Self::Two,
-            Time::TwoThirty => Self::TwoThirty,
-            Time::Three => Self::Three,
-            Time::ThreeThirty => Self::ThreeThirty,
-            Time::Four => Self::Four,
-            Time::FourThirty => Self::FourThirty,
-            Time::Five => Self::Five,
-            Time::FiveThirty => Self::FiveThirty,
-            Time::Six => Self::Six,
-            Time::SixThirty => Self::SixThirty,
-            Time::Seven => Self::Seven,
-            Time::SevenThirty => Self::SevenThirty,
-            Time::Eight => Self::Eight,
-            Time::EightThirty => Self::EightThirty,
-            Time::Nine => Self::Nine,
-            Time::NineThirty => Self::NineThirty,
-            Time::Ten => Self::Ten,
-            Time::TenThirty => Self::TenThirty,
-            Time::Eleven => Self::Eleven,
-            Time::ElevenThirty => Self::ElevenThirty,
-            Time::Twelve => Self::Twelve,
-            Time::TwelveThirty => Self::TwelveThirty,
-        }
+        // Count starts at 00:00, Time at 01:00
+        Self::TIMES[value.get_index() + 2]
     }
 }
 
@@ -918,6 +817,34 @@ impl ValidInputPlayerMoveType {
             Self::CountAndLayCard(count) => Some(count),
             Self::Count(count) => Some(count),
             Self::LayCard => None,
+        }
+    }
+}
+
+impl InputPlayerAction {
+    /// the action puts a card on the table
+    pub fn lays_card(&self) -> bool {
+        matches!(
+            self,
+            InputPlayerAction::Move(InputPlayerMove::CountAndLayCard(_) | InputPlayerMove::LayCard)
+        )
+    }
+}
+
+impl PlayerMove {
+    /// the card laid, if any
+    pub fn card(&self) -> Option<Card> {
+        match self {
+            PlayerMove::CountAndLayCard { card, .. } | PlayerMove::LayCard(card) => Some(*card),
+            PlayerMove::Count(_) => None,
+        }
+    }
+
+    /// the time (or phrase) said, if any
+    pub fn count(&self) -> Option<Count> {
+        match self {
+            PlayerMove::CountAndLayCard { count, .. } | PlayerMove::Count(count) => Some(*count),
+            PlayerMove::LayCard(_) => None,
         }
     }
 }

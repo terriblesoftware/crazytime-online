@@ -10,12 +10,14 @@ use crate::{
     ErrorMessage, ServerMessage,
     card::{Card, ClockType, Time},
     game::{
-        r#match::{MatchInfo, MatchState, MatchTerminationType, NotEnoughCards, RoundOutcome},
+        r#match::{
+            MatchInfo, MatchPlayers, MatchState, MatchTerminationType, NotEnoughCards, RoundOutcome,
+        },
         round::{
             ActionChain, ActionChainMoves, Count, ErrorContext, ErrorReason, Expectation,
             ExpectedAction, HitType, InputPlayerAction, InputPlayerMove, Misbelief, MisbeliefKind,
-            PlayerAction, PlayerActionType, PlayerMove, RoundState, RoundTerminationType,
-            RuleActivation, RuleCause,
+            PlayerAction, PlayerActionType, PlayerMove, RevealedStacks, RoundState,
+            RoundTerminationType, RuleActivation, RuleCause,
         },
     },
     lobby::{Ctx, PlayerId},
@@ -244,6 +246,9 @@ pub struct GameState {
     pub auto_start_paused: bool,
     /// set while an automatic match start is pending
     pub next_match_at: Option<DateTime<Utc>>,
+    /// someone at the table is played by the server (a bot or an autopilot): work out what a
+    /// confused player might believe after each move (a cost only bots need)
+    pub bots_playing: bool,
 }
 
 impl GameState {
@@ -258,6 +263,7 @@ impl GameState {
             rule_manager: RuleManager::new(rng),
             auto_start_paused: false,
             next_match_at: None,
+            bots_playing: false,
         }
     }
 
@@ -479,82 +485,24 @@ impl GameState {
         Some(round.action_chain.expectation(&current_match.players))
     }
 
+    /// a player acts: refuse what cannot be done, record and broadcast it, judge it, and after a
+    /// valid move apply the rules it triggers
     pub fn handle_action(&mut self, ctx: &mut Ctx, player_id: PlayerId, action: InputPlayerAction) {
-        let lays_card = matches!(
-            action,
-            InputPlayerAction::Move(InputPlayerMove::CountAndLayCard(_) | InputPlayerMove::LayCard)
-        );
-        if lays_card && self.lay_cooldown(&player_id, ctx.now) > std::time::Duration::ZERO {
-            ctx.out.send_to_player(
-                &player_id,
-                ServerMessage::Error(ErrorMessage::LayingTooFast),
-            );
-            return;
-        }
-        let hits = matches!(action, InputPlayerAction::Hit(_));
-        if hits && self.hit_cooldown(&player_id, ctx.now) > std::time::Duration::ZERO {
-            ctx.out.send_to_player(
-                &player_id,
-                ServerMessage::Error(ErrorMessage::HittingTooFast),
-            );
-            return;
-        }
+        let player_action_type = match self.take_action(ctx.now, player_id, &action) {
+            Ok(action_type) => action_type,
+            Err(error) => {
+                ctx.out
+                    .send_to_player(&player_id, ServerMessage::Error(error));
+                return;
+            }
+        };
         let Some(current_match) = self.current_match.as_mut() else {
-            ctx.out
-                .send_to_player(&player_id, ServerMessage::Error(ErrorMessage::NotInMatch));
             return;
         };
-        if !current_match.players.contains(&player_id) {
-            ctx.out
-                .send_to_player(&player_id, ServerMessage::Error(ErrorMessage::NotInMatch));
-            return;
-        }
         let Some(current_round) = current_match.current_round.as_mut() else {
-            ctx.out
-                .send_to_player(&player_id, ServerMessage::Error(ErrorMessage::NotInRound));
             return;
         };
         let time = ctx.now;
-        let player_action_type = match action {
-            InputPlayerAction::Move(input_player_move) => {
-                let lays_card = !matches!(input_player_move, InputPlayerMove::Count(_));
-                let card = if lays_card {
-                    let Some(card) = current_match.players.take_card(&player_id) else {
-                        ctx.out.send_to_player(
-                            &player_id,
-                            ServerMessage::Error(ErrorMessage::NoCards),
-                        );
-                        return;
-                    };
-                    current_round
-                        .revealed_card_stacks
-                        .entry(player_id)
-                        .or_default()
-                        .push(card);
-                    self.last_lay.insert(player_id, time);
-                    Some(card)
-                } else {
-                    None
-                };
-                PlayerActionType::Move(match (input_player_move, card) {
-                    (InputPlayerMove::CountAndLayCard(count), Some(card)) => {
-                        PlayerMove::CountAndLayCard { card, count }
-                    }
-                    (InputPlayerMove::LayCard, Some(card)) => PlayerMove::LayCard(card),
-                    (InputPlayerMove::Count(count), _) => PlayerMove::Count(count),
-                    // a card is always taken above when the move lays one
-                    (InputPlayerMove::CountAndLayCard(_) | InputPlayerMove::LayCard, None) => {
-                        return;
-                    }
-                })
-            }
-            InputPlayerAction::Hit(hit_type) => {
-                self.last_hit.insert(player_id, time);
-                PlayerActionType::Hit(hit_type)
-            }
-            InputPlayerAction::ReportError => PlayerActionType::ReportError,
-            InputPlayerAction::DeclareWin => PlayerActionType::DeclareWin,
-        };
         let player_action = PlayerAction {
             player_id,
             time,
@@ -572,6 +520,7 @@ impl GameState {
         let causes_before = current_round.expectation_causes.clone();
 
         // server-side judging of the action
+        let lays_card = action.lays_card();
         let round_termination = current_round.action_chain.process_action(
             player_id,
             action,
@@ -579,33 +528,27 @@ impl GameState {
             &current_match.players,
             time,
         );
-        if let Some(error) = current_round.action_chain.latest_error_mut()
-            && error.player == player_id
-            && error.occured == time
-            && error.context.is_none()
-        {
-            error.context = Some(ErrorContext {
-                action: player_action_type.clone(),
-                action_number,
-                expected: expected_before,
-                causes: causes_before,
-            });
-        }
-        // cards laid out of turn always come back to whoever laid them if they lose (anti-dump)
-        if lays_card
-            && current_round
-                .action_chain
-                .latest_error()
-                .is_some_and(|error| {
-                    error.player == player_id
-                        && error.reason == ErrorReason::MoveOutOfTurn
-                        && error.occured == time
-                })
-        {
-            *current_round
-                .out_of_turn_cards
-                .entry(player_id)
-                .or_default() += 1;
+        // the error this action just made, if any
+        let made_error = current_round
+            .action_chain
+            .latest_error_mut()
+            .filter(|error| error.player == player_id && error.occured == time);
+        if let Some(error) = made_error {
+            if error.context.is_none() {
+                error.context = Some(ErrorContext {
+                    action: player_action_type.clone(),
+                    action_number,
+                    expected: expected_before,
+                    causes: causes_before,
+                });
+            }
+            // cards laid out of turn always come back to whoever laid them if they lose (anti-dump)
+            if lays_card && error.reason == ErrorReason::MoveOutOfTurn {
+                *current_round
+                    .out_of_turn_cards
+                    .entry(player_id)
+                    .or_default() += 1;
+            }
         }
         if let Some(round_termination) = round_termination {
             self.finish_round(ctx, round_termination);
@@ -613,160 +556,236 @@ impl GameState {
         }
 
         // a valid move may activate rule effects
-        if let PlayerActionType::Move(_) = player_action_type
+        if let PlayerActionType::Move(player_move) = player_action_type
             && let ActionChain::Moves { .. } = current_round.action_chain
         {
-            let previous_moves = current_round.get_previous_moves();
-            let game_ctx = GameContext {
-                players: current_match.players.get_player_vec(),
-                n_cards_in_pool: current_match.card_pool.n_cards(),
-                previous_match_winner: self.last_match_winner,
-                previous_moves: &previous_moves,
-                revealed_card_stacks: &current_round.revealed_card_stacks,
-            };
-            // what confused players might believe now (bots only; dry runs before the real
-            // effects run): the new rule overlooked, or a wrong effect applied
-            let chain_before = current_round.action_chain.clone();
-            let old_effects = current_round.active_effects.clone();
-            let mut beliefs: Vec<(MisbeliefKind, ActionChain)> = Vec::new();
-            if self.rule_manager.get_new_active_effect(&game_ctx).is_some() {
-                beliefs.push((
-                    MisbeliefKind::Overlooked,
-                    dry_run(&chain_before, &old_effects, &game_ctx),
-                ));
-            }
-            {
-                let readings = misreadings(&previous_moves, &current_round.revealed_card_stacks);
-                let misread: Vec<GameContext> = readings
-                    .iter()
-                    .map(|(moves, stacks)| GameContext {
-                        previous_moves: moves,
-                        revealed_card_stacks: stacks,
-                        ..game_ctx
-                    })
-                    .collect();
-                for (kind, effect) in self.rule_manager.tempting_effects(&game_ctx, &misread) {
-                    let mut effects = old_effects.clone();
-                    effects.push(effect);
-                    beliefs.push((kind, dry_run(&chain_before, &effects, &game_ctx)));
-                }
-            }
-            // the rule this move activates, noted with what triggered it (for tracebacks)
-            let (card, said) = match player_action_type {
-                PlayerActionType::Move(PlayerMove::CountAndLayCard { card, count }) => {
-                    (Some(card), Some(count))
-                }
-                PlayerActionType::Move(PlayerMove::LayCard(card)) => (Some(card), None),
-                PlayerActionType::Move(PlayerMove::Count(count)) => (None, Some(count)),
-                _ => (None, None),
-            };
             let trigger = RuleActivation {
                 player: player_id,
                 action_number,
-                card,
-                said,
+                card: player_move.card(),
+                said: player_move.count(),
             };
-            let note = |id: usize, cancelled: bool| {
-                self.rule_manager
-                    .describe(&id)
-                    .map(|(criteria, effect)| RuleCause {
-                        rule_id: id,
-                        criteria,
-                        effect,
-                        activated_by: trigger.clone(),
-                        cancelled,
-                    })
-            };
-            let mut cancelled_now: Vec<RuleCause> = Vec::new();
-            match self.rule_manager.activation(&game_ctx) {
-                Activation::One(id, effect) => {
-                    if let Some(note) = note(id, false) {
-                        current_round.active_effects.push(effect);
-                        current_round.effect_notes.push(note);
-                    }
-                }
-                Activation::Double(ids) => {
-                    cancelled_now = ids.into_iter().filter_map(|id| note(id, true)).collect();
-                }
-                Activation::None => {}
-            }
-            let notes = std::mem::take(&mut current_round.effect_notes);
-            let mut kept_notes: Vec<RuleCause> = Vec::new();
-            let mut ran_notes: Vec<RuleCause> = Vec::new();
-            replace_with_or_abort(&mut current_round.active_effects, |active_effects| {
-                let mut kept_effects = Vec::with_capacity(active_effects.len());
-                replace_with_or_abort(&mut current_round.action_chain, |mut action_chain| {
-                    for (mut effect, note) in active_effects.into_iter().zip(notes).rev() {
-                        // if a prior effect changed this to a hit pile or whatever, don't run any further effects
-                        if let ActionChain::Moves {
-                            previous_moves,
-                            turn_manager,
-                            move_manager,
-                        } = action_chain
-                        {
-                            action_chain = (*effect.handler)(
-                                ActionChainMoves {
-                                    previous_moves,
-                                    turn_manager,
-                                    move_manager,
-                                },
-                                &game_ctx,
-                            );
-                            ran_notes.push(note.clone());
-                            if !effect.duration.decrease() {
-                                kept_effects.push(effect);
-                                kept_notes.push(note);
-                            }
-                        }
-                    }
-                    action_chain
-                });
-                // effects are evaluated last-to-first, so restore the original order
-                kept_effects.reverse();
-                kept_effects
-            });
-            kept_notes.reverse();
-            current_round.effect_notes = kept_notes;
-            // why the table now expects what it expects: the rules that just ran (newest first),
-            // and any double rule that cancelled out on this card
-            ran_notes.extend(cancelled_now);
-            current_round.expectation_causes = ran_notes;
-            // keep the beliefs that differ from the truth
-            let truth = current_round
-                .action_chain
-                .expectation(&current_match.players);
-            let mut tempting_hits: Vec<(HitType, MisbeliefKind)> = Vec::new();
-            let mut misbeliefs: Vec<Misbelief> = Vec::new();
-            for (kind, chain) in beliefs {
-                match chain.expectation(&current_match.players) {
-                    Expectation::Hit { hit_type, .. } => {
-                        if !tempting_hits.contains(&(hit_type, kind)) {
-                            tempting_hits.push((hit_type, kind));
-                        }
-                    }
-                    Expectation::Move { players, moves, .. } => {
-                        let same = matches!(&truth, Expectation::Move { players: p, moves: m, .. }
-                            if *p == players && *m == moves);
-                        let belief = Misbelief {
-                            kind,
-                            players,
-                            moves,
-                        };
-                        if !same && !misbeliefs.contains(&belief) {
-                            misbeliefs.push(belief);
-                        }
-                    }
-                    Expectation::Report => {}
-                }
-            }
-            current_round.tempting_hits = tempting_hits;
-            current_round.misbeliefs = misbeliefs;
+            apply_rules(
+                current_round,
+                &current_match.players,
+                current_match.card_pool.n_cards(),
+                self.last_match_winner,
+                &self.rule_manager,
+                trigger,
+                self.bots_playing,
+            );
         }
 
         // every action restarts the clock for the next one
         ctx.timers
             .set(TimerKey::ActionTimeout, self.settings.action_timeout_rate);
     }
+
+    /// Checks that `player` can do `action` now (not too fast, seated in a running round, a card
+    /// to lay) and takes the card it lays onto their revealed pile. Nothing changes on refusal.
+    fn take_action(
+        &mut self,
+        now: DateTime<Utc>,
+        player: PlayerId,
+        action: &InputPlayerAction,
+    ) -> Result<PlayerActionType, ErrorMessage> {
+        if action.lays_card() && self.lay_cooldown(&player, now) > std::time::Duration::ZERO {
+            return Err(ErrorMessage::LayingTooFast);
+        }
+        let hits = matches!(action, InputPlayerAction::Hit(_));
+        if hits && self.hit_cooldown(&player, now) > std::time::Duration::ZERO {
+            return Err(ErrorMessage::HittingTooFast);
+        }
+        let current_match = self
+            .current_match
+            .as_mut()
+            .filter(|current_match| current_match.players.contains(&player))
+            .ok_or(ErrorMessage::NotInMatch)?;
+        let current_round = current_match
+            .current_round
+            .as_mut()
+            .ok_or(ErrorMessage::NotInRound)?;
+        Ok(match *action {
+            InputPlayerAction::Move(InputPlayerMove::Count(count)) => {
+                PlayerActionType::Move(PlayerMove::Count(count))
+            }
+            InputPlayerAction::Move(
+                lay @ (InputPlayerMove::CountAndLayCard(_) | InputPlayerMove::LayCard),
+            ) => {
+                let card = current_match
+                    .players
+                    .take_card(&player)
+                    .ok_or(ErrorMessage::NoCards)?;
+                current_round
+                    .revealed_card_stacks
+                    .entry(player)
+                    .or_default()
+                    .push(card);
+                self.last_lay.insert(player, now);
+                PlayerActionType::Move(match lay {
+                    InputPlayerMove::CountAndLayCard(count) => {
+                        PlayerMove::CountAndLayCard { card, count }
+                    }
+                    _ => PlayerMove::LayCard(card),
+                })
+            }
+            InputPlayerAction::Hit(hit_type) => {
+                self.last_hit.insert(player, now);
+                PlayerActionType::Hit(hit_type)
+            }
+            InputPlayerAction::ReportError => PlayerActionType::ReportError,
+            InputPlayerAction::DeclareWin => PlayerActionType::DeclareWin,
+        })
+    }
+}
+
+/// After a valid move: notes the rule it activates (if any), runs the active effects on the
+/// action chain (last to first), keeps the effects that last, records why the table now expects
+/// what it does, and works out what a confused player might believe instead (for the bots).
+fn apply_rules(
+    round: &mut RoundState,
+    players: &MatchPlayers,
+    n_cards_in_pool: usize,
+    previous_match_winner: Option<PlayerId>,
+    rules: &RuleManager,
+    trigger: RuleActivation,
+    with_beliefs: bool,
+) {
+    let previous_moves = round.get_previous_moves();
+    let game_ctx = GameContext {
+        players: players.get_player_vec(),
+        n_cards_in_pool,
+        previous_match_winner,
+        previous_moves: &previous_moves,
+        revealed_card_stacks: &round.revealed_card_stacks,
+    };
+    let activation = rules.activation(&game_ctx);
+    // what confused players might believe (dry runs on the chain before the real effects run)
+    let beliefs = if with_beliefs {
+        beliefs(round, rules, &activation, &game_ctx)
+    } else {
+        Vec::new()
+    };
+
+    // the rule this move activates, noted with what triggered it (for tracebacks)
+    let note = |id: usize, cancelled: bool| {
+        rules.describe(&id).map(|(criteria, effect)| RuleCause {
+            rule_id: id,
+            criteria,
+            effect,
+            activated_by: trigger.clone(),
+            cancelled,
+        })
+    };
+    let mut cancelled_now: Vec<RuleCause> = Vec::new();
+    match activation {
+        Activation::One(id, effect) => {
+            if let Some(note) = note(id, false) {
+                round.active_effects.push(effect);
+                round.effect_notes.push(note);
+            }
+        }
+        Activation::Double(ids) => {
+            cancelled_now = ids.into_iter().filter_map(|id| note(id, true)).collect();
+        }
+        Activation::None => {}
+    }
+
+    // run the effects, newest first; one that ends the moves (a hit pile) stops the rest
+    let effects = std::mem::take(&mut round.active_effects);
+    let notes = std::mem::take(&mut round.effect_notes);
+    let mut kept: Vec<(RuleEffect, RuleCause)> = Vec::with_capacity(effects.len());
+    let mut ran_notes: Vec<RuleCause> = Vec::new();
+    replace_with_or_abort(&mut round.action_chain, |mut action_chain| {
+        for (mut effect, note) in effects.into_iter().zip(notes).rev() {
+            let ActionChain::Moves {
+                previous_moves,
+                turn_manager,
+                move_manager,
+            } = action_chain
+            else {
+                break;
+            };
+            action_chain = (*effect.handler)(
+                ActionChainMoves {
+                    previous_moves,
+                    turn_manager,
+                    move_manager,
+                },
+                &game_ctx,
+            );
+            ran_notes.push(note.clone());
+            if !effect.duration.decrease() {
+                kept.push((effect, note));
+            }
+        }
+        action_chain
+    });
+    // (effects are kept oldest first)
+    (round.active_effects, round.effect_notes) = kept.into_iter().rev().unzip();
+    // why the table now expects what it expects: the rules that just ran (newest first), and
+    // any double rule that cancelled out on this card
+    ran_notes.extend(cancelled_now);
+    round.expectation_causes = ran_notes;
+
+    // keep the beliefs that differ from the truth
+    let truth = round.action_chain.expectation(players);
+    round.tempting_hits.clear();
+    round.misbeliefs.clear();
+    for (kind, chain) in beliefs {
+        match chain.expectation(players) {
+            Expectation::Hit { hit_type, .. } => {
+                if !round.tempting_hits.contains(&(hit_type, kind)) {
+                    round.tempting_hits.push((hit_type, kind));
+                }
+            }
+            Expectation::Move { players, moves, .. } => {
+                let same = matches!(&truth, Expectation::Move { players: p, moves: m, .. }
+                    if *p == players && *m == moves);
+                let belief = Misbelief {
+                    kind,
+                    players,
+                    moves,
+                };
+                if !same && !round.misbeliefs.contains(&belief) {
+                    round.misbeliefs.push(belief);
+                }
+            }
+            Expectation::Report => {}
+        }
+    }
+}
+
+/// The action chains confused players might believe in after this move (bots only): the rule
+/// that just triggered overlooked, one half of a double rule, a mixed-up effect, a misread card.
+fn beliefs(
+    round: &RoundState,
+    rules: &RuleManager,
+    activation: &Activation,
+    game_ctx: &GameContext,
+) -> Vec<(MisbeliefKind, ActionChain)> {
+    let mut beliefs: Vec<(MisbeliefKind, ActionChain)> = Vec::new();
+    if let Activation::One(..) = activation {
+        beliefs.push((
+            MisbeliefKind::Overlooked,
+            dry_run(&round.action_chain, &round.active_effects, game_ctx),
+        ));
+    }
+    let readings = misreadings(game_ctx.previous_moves, game_ctx.revealed_card_stacks);
+    let misread: Vec<GameContext> = readings
+        .iter()
+        .map(|(moves, stacks)| GameContext {
+            previous_moves: moves,
+            revealed_card_stacks: stacks,
+            ..*game_ctx
+        })
+        .collect();
+    for (kind, effect) in rules.tempting_effects(game_ctx, &misread) {
+        let mut effects = round.active_effects.clone();
+        effects.push(effect);
+        beliefs.push((kind, dry_run(&round.action_chain, &effects, game_ctx)));
+    }
+    beliefs
 }
 
 /// runs `effects` on a copy of `chain` the way a move does (last to first), for dry runs
@@ -794,15 +813,12 @@ fn dry_run(chain: &ActionChain, effects: &[RuleEffect], ctx: &GameContext) -> Ac
 }
 
 /// the moves and revealed piles of one way of (mis)reading the table
-type Reading = (Vec<(PlayerId, PlayerMove)>, HashMap<PlayerId, Vec<Card>>);
+type Reading = (Vec<(PlayerId, PlayerMove)>, RevealedStacks);
 
 /// The table as a person might misread it right after a move: an hour digit that looks like
 /// another one (6/9 on a turned card, 3/8, 1/7), or the clock taken for a look-alike type.
 /// Feeds the bots' plausible mistakes; never used for judging.
-fn misreadings(
-    previous_moves: &[(PlayerId, PlayerMove)],
-    stacks: &HashMap<PlayerId, Vec<Card>>,
-) -> Vec<Reading> {
+fn misreadings(previous_moves: &[(PlayerId, PlayerMove)], stacks: &RevealedStacks) -> Vec<Reading> {
     let Some(&(player, last)) = previous_moves.last() else {
         return Vec::new();
     };
@@ -942,7 +958,7 @@ pub struct GameContext<'a> {
     /// every move/hit that is made is pushed onto this stack, including the last one
     pub previous_moves: &'a Vec<(PlayerId, PlayerMove)>,
     /// the cards each player has revealed this round
-    pub revealed_card_stacks: &'a HashMap<PlayerId, Vec<Card>>,
+    pub revealed_card_stacks: &'a RevealedStacks,
 }
 
 impl<'a> GameContext<'a> {
@@ -1048,7 +1064,7 @@ mod last_turns_tests {
     #[test]
     fn a_turn_without_a_card_breaks_the_last_cards() {
         let players = vec![PlayerId::from(0), PlayerId::from(1)];
-        let stacks = HashMap::new();
+        let stacks = RevealedStacks::new();
         let card = Card {
             clock: ClockType::Yellow,
             time: Time::Two,
@@ -1088,7 +1104,7 @@ mod misreading_tests {
         let player = PlayerId::from(0);
         let read = |card: Card| {
             let moves = vec![(player, PlayerMove::LayCard(card))];
-            let stacks = HashMap::from([(player, vec![card])]);
+            let stacks = RevealedStacks::from([(player, vec![card])]);
             misreadings(&moves, &stacks)
                 .into_iter()
                 .map(|(_, stacks)| stacks[&player][0])

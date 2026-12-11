@@ -594,3 +594,45 @@ fn reported_errors_explain_what_was_expected() {
     );
     assert!(context["causes"].as_array().is_some_and(Vec::is_empty));
 }
+
+/// a lobby full of bots plays `seed`'s matches; everything the host saw
+fn bot_matches(seed: u64) -> String {
+    let mut sim = Sim::new(seed);
+    sim.send(
+        "host",
+        LobbyMessage::SetAutopilot(Some(BotDifficulty::Rookie)),
+    );
+    for level in [
+        BotDifficulty::Rookie,
+        BotDifficulty::Casual,
+        BotDifficulty::Sharp,
+        BotDifficulty::Ace,
+    ] {
+        sim.host(HostMessage::AddBot(level));
+    }
+    sim.host(HostMessage::SetSettings(LobbySettings {
+        n_cards_per_player: Some(6),
+        auto_start_match: Some(Duration::from_secs(2)),
+        cards_removed_at_correct_error_report: 1,
+        ..LobbySettings::default()
+    }));
+    for _ in 0..6 {
+        sim.host(HostMessage::AddNewRule);
+    }
+    sim.host(HostMessage::StartMatch);
+    sim.run_until(4000, |_| false);
+    sim.log("host")
+        .iter()
+        .map(|message| format!("{message:?}\n"))
+        .collect()
+}
+
+#[test]
+fn the_same_seed_plays_the_same_game() {
+    // the lobby is a deterministic state machine: nothing may depend on hash order or the clock
+    for seed in 0..4 {
+        let first = bot_matches(seed);
+        assert!(first.contains("RoundEnded"), "the bots played");
+        assert_eq!(first, bot_matches(seed), "seed {seed}");
+    }
+}

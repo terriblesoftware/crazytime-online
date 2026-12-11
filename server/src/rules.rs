@@ -13,8 +13,9 @@ use crate::{
             ValidInputPlayerMoveType,
         },
     },
+    lobby::PlayerId,
 };
-use rand::{Rng, seq::SliceRandom};
+use rand::{Rng, SeedableRng, seq::SliceRandom};
 use serde::Serialize;
 
 pub type CriteriaFn = Box<dyn Fn(&GameContext) -> bool + Send>;
@@ -22,6 +23,48 @@ pub type CriteriaFn = Box<dyn Fn(&GameContext) -> bool + Send>;
 pub struct Criteria {
     description: Description,
     handler: CriteriaFn,
+}
+
+impl Criteria {
+    fn new(description: &str, handler: impl Fn(&GameContext) -> bool + Send + 'static) -> Self {
+        Self {
+            description: Description::new(description),
+            handler: Box::new(handler),
+        }
+    }
+
+    /// a test on the card that was just revealed (never met by a move without a card)
+    fn card(description: &str, test: impl Fn(Card) -> bool + Send + 'static) -> Self {
+        Self::new(description, move |ctx| {
+            ctx.get_just_revealed_card().is_some_and(&test)
+        })
+    }
+
+    fn clock(clock: ClockType) -> Self {
+        Self::card(
+            &format!("When the revealed card is of type {clock:?}"),
+            move |card| card.clock == clock,
+        )
+    }
+
+    /// (`label` is the time as printed in the rule's text)
+    fn time(time: Time, label: &str) -> Self {
+        Self::card(
+            &format!("When the revealed cards shows {label}"),
+            move |card| card.time == time,
+        )
+    }
+
+    /// the cards of the last two turns compare equal by `key`
+    fn same_as_previous<K: PartialEq>(
+        description: &str,
+        key: impl Fn(&Card) -> K + Send + 'static,
+    ) -> Self {
+        Self::new(description, move |ctx| {
+            ctx.get_cards_of_last_n_turns(2)
+                .is_some_and(|cards| key(&cards[0]) == key(&cards[1]))
+        })
+    }
 }
 
 pub type RuleEffectFn = Arc<dyn Fn(ActionChainMoves, &GameContext) -> ActionChain + Send + Sync>;
@@ -34,7 +77,7 @@ pub struct RuleEffect {
 
 impl std::fmt::Debug for Criteria {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RuleEffect")
+        f.debug_struct("Criteria")
             .field("description", &self.description)
             .finish()
     }
@@ -51,6 +94,45 @@ impl RuleEffect {
     pub fn new(handler: RuleEffectFn, duration: RuleEffectDuration) -> Self {
         Self { handler, duration }
     }
+
+    /// changes who moves next or what they must say, for the next move only
+    fn on_moves(
+        change: impl Fn(&mut ActionChainMoves, &GameContext) + Send + Sync + 'static,
+    ) -> Self {
+        Self::on_moves_for(RuleEffectDuration::ONCE, change)
+    }
+
+    fn on_moves_for(
+        duration: RuleEffectDuration,
+        change: impl Fn(&mut ActionChainMoves, &GameContext) + Send + Sync + 'static,
+    ) -> Self {
+        Self::new(
+            Arc::new(move |mut moves, ctx| {
+                change(&mut moves, ctx);
+                moves.into_chain()
+            }),
+            duration,
+        )
+    }
+
+    /// turns the round into a hit pile: `players` (given the table) must hit with `hit_type`
+    fn hit(
+        hit_type: HitType,
+        players: impl Fn(&GameContext) -> Option<HashSet<PlayerId>> + Send + Sync + 'static,
+    ) -> Self {
+        Self::new(
+            Arc::new(move |moves, ctx| match players(ctx) {
+                Some(players) => ActionChain::Hit { players, hit_type },
+                None => moves.into_chain(),
+            }),
+            RuleEffectDuration::ONCE,
+        )
+    }
+
+    /// everyone hits with `hit_type`
+    fn everyone_hits(hit_type: HitType) -> Self {
+        Self::hit(hit_type, |ctx| Some(ctx.players.iter().copied().collect()))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -62,15 +144,15 @@ pub enum RuleEffectDuration {
 impl RuleEffectDuration {
     pub const ONCE: Self = Self::NTimes(1);
 
-    /// returns true if it has reached zero
+    /// counts one use; returns true once it is used up
     pub fn decrease(&mut self) -> bool {
-        if let RuleEffectDuration::NTimes(n) = self {
-            *n -= 1;
-            if *n == 0 {
-                return true;
+        match self {
+            RuleEffectDuration::NTimes(n) => {
+                *n = n.saturating_sub(1);
+                *n == 0
             }
+            RuleEffectDuration::RestOfRound => false,
         }
-        false
     }
 }
 
@@ -78,6 +160,15 @@ impl RuleEffectDuration {
 pub struct Rule {
     description: Description,
     effect: RuleEffect,
+}
+
+impl Rule {
+    fn new(description: &str, effect: RuleEffect) -> Self {
+        Self {
+            description: Description::new(description),
+            effect,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -123,949 +214,278 @@ pub struct RuleManager {
     rule_pool: Vec<Rule>,
 }
 
+/// the time plain counting expects next (ignoring any special rule)
+fn counted_next(moves: &ActionChainMoves) -> Time {
+    moves
+        .move_manager
+        .get_next_expected_time(moves.previous_moves.iter().rev().map(|m| &m.r#type))
+}
+
+/// the next move must say `time` (and lay a card)
+fn say(moves: &mut ActionChainMoves, time: Time) {
+    moves
+        .move_manager
+        .set_next_move(ValidInputPlayerMoveType::CountAndLayCard(ValidCount::Time(
+            time,
+        )));
+}
+
+/// any time but the one counting expects (and lay a card)
+fn anything_but_counted(moves: &mut ActionChainMoves, _: &GameContext) {
+    let expected = counted_next(moves);
+    moves.move_manager.set_next_moves(
+        Time::ALL
+            .into_iter()
+            .filter(|time| *time != expected)
+            .map(|time| ValidInputPlayerMoveType::CountAndLayCard(ValidCount::Time(time)))
+            .collect(),
+    );
+}
+
+/// the last time someone said, shifted by `interval`
+fn said_plus(interval: TimeInterval) -> impl Fn(&mut ActionChainMoves, &GameContext) {
+    move |moves, ctx| {
+        if let Some(last) = ctx
+            .get_previous_counts()
+            .find_map(|count| Time::try_from(&count).ok())
+        {
+            say(moves, last.plus(&interval));
+        }
+    }
+}
+
+/// the top card of each revealed pile
+fn visible_tops<'a>(ctx: &'a GameContext) -> impl Iterator<Item = (PlayerId, Card)> + 'a {
+    ctx.revealed_card_stacks
+        .iter()
+        .filter_map(|(player, stack)| stack.last().map(|card| (*player, *card)))
+}
+
 impl RuleManager {
     pub fn new(rng: &mut impl Rng) -> Self {
-        let mut game_rules: BTreeMap<usize, (Criteria, Rule)> = BTreeMap::new();
-        game_rules.insert(0,
+        // the two rules every game starts with
+        let game_rules = BTreeMap::from([
             (
-                Criteria {
-                    description: Description::new(
+                0,
+                (
+                    Criteria::new(
                         "When the current player says the same time as the card they revealed",
+                        |ctx| {
+                            ctx.get_just_said_count()
+                                .zip(ctx.get_just_revealed_card())
+                                .is_some_and(|(count, card)| {
+                                    Time::try_from(&count).is_ok_and(|said| said == card.time)
+                                })
+                        },
                     ),
-                    handler: Box::new(|game_ctx: &GameContext| {
-                        if let Some(count) = game_ctx.get_just_said_count()
-                            && let Some(Card { time, .. }) = game_ctx.get_just_revealed_card()
-                            && TryInto::<Time>::try_into(&count).is_ok_and(|count| count == time)
-                        {
-                            true
-                        } else {
-                            false
-                        }
-                    }),
-                },
-                Rule {
-                    description: Description::new(
+                    Rule::new(
                         "everyone should hit in the middle with one hand. the latest player loses the round",
+                        RuleEffect::everyone_hits(HitType::Single),
                     ),
-                    effect: RuleEffect::new(
-                        Arc::new(|_, game_ctx: &GameContext| ActionChain::Hit {
-                            players: game_ctx.players.iter().copied().collect(),
-                            hit_type: HitType::Single,
-                        }),
-                        RuleEffectDuration::ONCE,
-                    ),
-                },
-            ));
-        game_rules.insert(
-            1,
-            (
-                Criteria {
-                    description: Description::new("When the revealed card is of type TimeMachine"),
-                    handler: Box::new(|game_ctx: &GameContext| {
-                        if let Some(Card { clock, .. }) = game_ctx.get_just_revealed_card()
-                            && clock == ClockType::TimeMachine
-                        {
-                            true
-                        } else {
-                            false
-                        }
-                    }),
-                },
-                Rule {
-                    description: Description::new("from now on the count direction should reverse"),
-                    effect: RuleEffect::new(
-                        Arc::new(|action_chain_moves: ActionChainMoves, _| {
-                            let mut move_manager = action_chain_moves.move_manager;
-                            move_manager.count_interval.toggle_direction();
-                            ActionChain::Moves {
-                                previous_moves: action_chain_moves.previous_moves,
-                                turn_manager: action_chain_moves.turn_manager,
-                                move_manager,
-                            }
-                        }),
-                        RuleEffectDuration::ONCE,
-                    ),
-                },
+                ),
             ),
-        );
+            (
+                1,
+                (
+                    Criteria::clock(ClockType::TimeMachine),
+                    Rule::new(
+                        "from now on the count direction should reverse",
+                        RuleEffect::on_moves(|moves, _| {
+                            moves.move_manager.count_interval.toggle_direction();
+                        }),
+                    ),
+                ),
+            ),
+        ]);
+
+        // what new rules are made of: one criteria and one effect each, drawn at random
         let mut criteria_pool: Vec<Criteria> = vec![
-            Criteria {
-                description: Description::new("When the revealed card is of type Atomic"),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(Card { clock, .. }) = game_ctx.get_just_revealed_card()
-                        && clock == ClockType::Atomic
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
-            Criteria {
-                description: Description::new("When the revealed card is of type Watch"),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(Card { clock, .. }) = game_ctx.get_just_revealed_card()
-                        && clock == ClockType::Watch
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
-            Criteria {
-                description: Description::new("When the revealed card is of type Hourglass"),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(Card { clock, .. }) = game_ctx.get_just_revealed_card()
-                        && clock == ClockType::Hourglass
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
-            Criteria {
-                description: Description::new("When the revealed card is of type Sun"),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(Card { clock, .. }) = game_ctx.get_just_revealed_card()
-                        && clock == ClockType::Sun
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
-            Criteria {
-                description: Description::new("When the revealed card is of type Chinese"),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(Card { clock, .. }) = game_ctx.get_just_revealed_card()
-                        && clock == ClockType::Chinese
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
-            Criteria {
-                description: Description::new("When the revealed card is of type Yellow"),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(Card { clock, .. }) = game_ctx.get_just_revealed_card()
-                        && clock == ClockType::Yellow
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
-            Criteria {
-                description: Description::new("When the revealed card is of type Purple"),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(Card { clock, .. }) = game_ctx.get_just_revealed_card()
-                        && clock == ClockType::Purple
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
-            Criteria {
-                description: Description::new("When the revealed cards shows 01:00"),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(Card { time, .. }) = game_ctx.get_just_revealed_card()
-                        && time == Time::One
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
-            Criteria {
-                description: Description::new("When the revealed cards shows 02:00"),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(Card { time, .. }) = game_ctx.get_just_revealed_card()
-                        && time == Time::Two
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
-            Criteria {
-                description: Description::new("When the revealed cards shows 04:00"),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(Card { time, .. }) = game_ctx.get_just_revealed_card()
-                        && time == Time::Four
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
-            Criteria {
-                description: Description::new("When the revealed cards shows 05:00"),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(Card { time, .. }) = game_ctx.get_just_revealed_card()
-                        && time == Time::Five
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
-            Criteria {
-                description: Description::new("When the revealed cards shows 07:00"),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(Card { time, .. }) = game_ctx.get_just_revealed_card()
-                        && time == Time::Seven
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
-            Criteria {
-                description: Description::new("When the revealed cards shows 11:00"),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(Card { time, .. }) = game_ctx.get_just_revealed_card()
-                        && time == Time::Eleven
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
-            Criteria {
-                description: Description::new("When the revealed cards shows 12:00"),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(Card { time, .. }) = game_ctx.get_just_revealed_card()
-                        && time == Time::Twelve
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
-            Criteria {
-                description: Description::new("When the revealed cards shows xx:30"),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(Card { time, .. }) = game_ctx.get_just_revealed_card()
-                        && time.is_thirty()
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
-            Criteria {
-                description: Description::new(
-                    "When the revealed card has the same time as the previously revealed card",
-                ),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(last_cards) = game_ctx.get_cards_of_last_n_turns(2)
-                        && last_cards[0].time == last_cards[1].time
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
-            Criteria {
-                description: Description::new(
-                    "When the revealed card's clock's hands are in a right angle",
-                ),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(card) = game_ctx.get_just_revealed_card()
-                        && card.is_right_angle()
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
-            Criteria {
-                description: Description::new(
-                    "When the revealed card has the same clock as the previously revealed card",
-                ),
-                handler: Box::new(|game_ctx: &GameContext| {
-                    if let Some(last_cards) = game_ctx.get_cards_of_last_n_turns(2)
-                        && last_cards[0].clock == last_cards[1].clock
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }),
-            },
+            Criteria::clock(ClockType::Atomic),
+            Criteria::clock(ClockType::Watch),
+            Criteria::clock(ClockType::Hourglass),
+            Criteria::clock(ClockType::Sun),
+            Criteria::clock(ClockType::Chinese),
+            Criteria::clock(ClockType::Yellow),
+            Criteria::clock(ClockType::Purple),
+            Criteria::time(Time::One, "01:00"),
+            Criteria::time(Time::Two, "02:00"),
+            Criteria::time(Time::Four, "04:00"),
+            Criteria::time(Time::Five, "05:00"),
+            Criteria::time(Time::Seven, "07:00"),
+            Criteria::time(Time::Eleven, "11:00"),
+            Criteria::time(Time::Twelve, "12:00"),
+            Criteria::card("When the revealed cards shows xx:30", |card| {
+                card.time.is_thirty()
+            }),
+            Criteria::same_as_previous(
+                "When the revealed card has the same time as the previously revealed card",
+                |card| card.time,
+            ),
+            Criteria::card(
+                "When the revealed card's clock's hands are in a right angle",
+                |card| card.is_right_angle(),
+            ),
+            Criteria::same_as_previous(
+                "When the revealed card has the same clock as the previously revealed card",
+                |card| card.clock,
+            ),
         ];
         let mut rule_pool: Vec<Rule> = vec![
-            // todo make this the vec macro again, just doing this for better lsp support
-            Rule {
-                description: Description::new("next player should count 01:00"),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             turn_manager,
-                             mut move_manager,
-                         },
-                         _| {
-                            move_manager.set_next_move(ValidInputPlayerMoveType::CountAndLayCard(
-                                ValidCount::Time(Time::One),
-                            ));
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new("next player is skipped in turn"),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             mut turn_manager,
-                             move_manager,
-                         },
-                         game_ctx| {
-                            let Some(current_index) = game_ctx.current_player_index() else {
-                                return ActionChain::Moves {
-                                    previous_moves,
-                                    turn_manager,
-                                    move_manager,
-                                };
-                            };
-                            let new_index = (current_index as isize + 2 * turn_manager.direction.0)
-                                .rem_euclid(game_ctx.players.len() as isize);
-
-                            turn_manager.set_next_player(game_ctx.players[new_index as usize]);
-
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new(
-                    "next player should count the same time as the current player just did",
-                ),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             turn_manager,
-                             mut move_manager,
-                         },
-                         game_ctx| {
-                            if let Some(Ok(last_count)) =
-                                game_ctx.get_just_said_count().map(ValidCount::try_from)
-                            {
-                                move_manager.set_next_move(
-                                    ValidInputPlayerMoveType::CountAndLayCard(last_count),
-                                );
-                            } else {
-                                move_manager.set_next_move(ValidInputPlayerMoveType::LayCard);
-                            }
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new(
-                    "next player should count the highest/latest time seen on the currently visible revealed cards",
-                ),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             turn_manager,
-                             mut move_manager,
-                         },
-                         game_ctx| {
-                            let Some(highest_time) = game_ctx
-                                .revealed_card_stacks
-                                .values()
-                                .flat_map(|stack| stack.last())
-                                .map(|card| card.time)
-                                .max()
-                            else {
-                                return ActionChain::Moves {
-                                    previous_moves,
-                                    turn_manager,
-                                    move_manager,
-                                };
-                            };
-
-                            move_manager.set_next_move(ValidInputPlayerMoveType::CountAndLayCard(
-                                ValidCount::Time(highest_time),
-                            ));
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new("next player should say the name of this rule"),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             turn_manager,
-                             mut move_manager,
-                         },
-                         _| {
-                            move_manager.set_next_move(ValidInputPlayerMoveType::CountAndLayCard(
-                                ValidCount::NameOfThisRule,
-                            ));
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new(
-                    "next player should count the same time that was on the latest revealed card",
-                ),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             turn_manager,
-                             mut move_manager,
-                         },
-                         game_ctx| {
-                            let Some(card) = game_ctx.get_previous_cards().last() else {
-                                return ActionChain::Moves {
-                                    previous_moves,
-                                    turn_manager,
-                                    move_manager,
-                                };
-                            };
-                            move_manager.set_next_move(ValidInputPlayerMoveType::CountAndLayCard(
-                                ValidCount::Time(card.time),
-                            ));
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new("the current player should play again"),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             mut turn_manager,
-                             move_manager,
-                         },
-                         game_ctx| {
-                            if let Some(current_player) = game_ctx.current_player() {
-                                turn_manager.set_next_player(current_player);
-                            }
-
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new("next player should not reveal a card"),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             turn_manager,
-                             mut move_manager,
-                         },
-                         _| {
-                            let expected_time = move_manager.get_next_expected_time(
-                                previous_moves
-                                    .iter()
-                                    .rev()
-                                    .map(|prev_move| &prev_move.r#type),
-                            );
-                            move_manager.set_next_move(ValidInputPlayerMoveType::Count(
-                                ValidCount::Time(expected_time),
-                            ));
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new(
-                    "next player should say what they were supposed to say plus 30 minutes",
-                ),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             turn_manager,
-                             mut move_manager,
-                         },
-                         _| {
-                            let expected_time = move_manager.get_next_expected_time(
-                                previous_moves
-                                    .iter()
-                                    .rev()
-                                    .map(|prev_move| &prev_move.r#type),
-                            );
-                            move_manager.set_next_move(ValidInputPlayerMoveType::CountAndLayCard(
-                                ValidCount::Time(expected_time.plus(&TimeInterval::THIRTYMINUTES)),
-                            ));
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new(
-                    "next player should say what the last player said minus 3 hours",
-                ),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             turn_manager,
-                             mut move_manager,
-                         },
-                         game_ctx| {
-                            let Some(last_time) = game_ctx
-                                .get_previous_counts()
-                                .find_map(|count| Time::try_from(&count).ok())
-                            else {
-                                return ActionChain::Moves {
-                                    previous_moves,
-                                    turn_manager,
-                                    move_manager,
-                                };
-                            };
-
-                            move_manager.set_next_move(ValidInputPlayerMoveType::CountAndLayCard(
-                                ValidCount::Time(last_time.plus(&TimeInterval::MINUSTHREEHOURS)),
-                            ));
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new(
-                    "next player should say what the last player said plus 2 hours",
-                ),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             turn_manager,
-                             mut move_manager,
-                         },
-                         game_ctx| {
-                            let Some(last_time) = game_ctx
-                                .get_previous_counts()
-                                .find_map(|count| Time::try_from(&count).ok())
-                            else {
-                                return ActionChain::Moves {
-                                    previous_moves,
-                                    turn_manager,
-                                    move_manager,
-                                };
-                            };
-                            move_manager.set_next_move(ValidInputPlayerMoveType::CountAndLayCard(
-                                ValidCount::Time(last_time.plus(&TimeInterval::TWOHOURS)),
-                            ));
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new("from now on the player direction is reversed"),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             mut turn_manager,
-                             move_manager,
-                         },
-                         _| {
-                            turn_manager.direction.toggle_direction();
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new(
-                    "from now on the count interval is in steps of 2 hours at a time",
-                ),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             turn_manager,
-                             mut move_manager,
-                         },
-                         _| {
-                            move_manager
-                                .count_interval
-                                .set_step_size(TimeInterval::TWOHOURS);
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new(
-                    "from now on the count interval is in steps of 30 minutes at a time",
-                ),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             turn_manager,
-                             mut move_manager,
-                         },
-                         _| {
-                            move_manager
-                                .count_interval
-                                .set_step_size(TimeInterval::THIRTYMINUTES);
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            // Rule {
-            //     description: Description::new(
-            //         "from now on, everyone should count in another language or dialect than their own",
-            //     ),
-            //     handler: Box::new(|round_state: &mut MutableRoundState, _| {}),
-            // },
-            Rule {
-                description: Description::new(
-                    "everyone should hit in the middle with both hands. the latest player loses the round",
-                ),
-                effect: RuleEffect::new(
-                    Arc::new(|_, game_ctx| ActionChain::Hit {
-                        players: game_ctx.players.iter().copied().collect(),
-                        hit_type: HitType::Double,
-                    }),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new(
-                    "everyone should hit in the middle with the palm up. the latest player loses the round",
-                ),
-                effect: RuleEffect::new(
-                    Arc::new(|_, game_ctx| ActionChain::Hit {
-                        players: game_ctx.players.iter().copied().collect(),
-                        hit_type: HitType::UpsideDown,
-                    }),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new(
-                    "the winner of the previous match should do the next move",
-                ),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             mut turn_manager,
-                             move_manager,
-                         },
-                         game_ctx| {
-                            let Some(winner) = game_ctx.previous_match_winner else {
-                                return ActionChain::Moves {
-                                    previous_moves,
-                                    turn_manager,
-                                    move_manager,
-                                };
-                            };
-                            turn_manager.set_next_player(winner);
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new(
-                    "the player with the highest/latest time seen on top of their currently visible revealed card stack should do the next move",
-                ),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             mut turn_manager,
-                             move_manager,
-                         },
-                         game_ctx| {
-                            let Some((highest_time_players, _)) = game_ctx
-                                .revealed_card_stacks
-                                .iter()
-                                .flat_map(|(player, stack)| stack.last().map(|card| (player, card)))
-                                .fold(None, |acc, candidate| {
-                                    if acc
-                                        .as_ref()
-                                        .is_some_and(|(_, best_time)| candidate.1.time > *best_time)
-                                        || acc.is_none()
-                                    {
-                                        Some((HashSet::from([*candidate.0]), candidate.1.time))
-                                    } else if acc
-                                        .as_ref()
-                                        .is_some_and(|(_, best_time)| candidate.1.time < *best_time)
-                                    {
-                                        acc
-                                    } else {
-                                        acc.map(|(mut players, best_time)| {
-                                            players.insert(*candidate.0);
-                                            (players, best_time)
-                                        })
-                                    }
-                                })
-                            else {
-                                return ActionChain::Moves {
-                                    previous_moves,
-                                    turn_manager,
-                                    move_manager,
-                                };
-                            };
-                            turn_manager.set_next_players(highest_time_players);
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new(
-                    "next player should say any valid time except the time they're supposed to count",
-                ),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             turn_manager,
-                             mut move_manager,
-                         },
-                         _| {
-                            let expected_time = move_manager.get_next_expected_time(
-                                previous_moves
-                                    .iter()
-                                    .rev()
-                                    .map(|prev_move| &prev_move.r#type),
-                            );
-                            move_manager.set_next_moves(
-                                Time::ALL
-                                    .into_iter()
-                                    .filter(|time| *time != expected_time)
-                                    .map(|time| {
-                                        ValidInputPlayerMoveType::CountAndLayCard(ValidCount::Time(
-                                            time,
-                                        ))
-                                    })
-                                    .collect(),
-                            );
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new(
-                    "the players left and right of the current player should hit in the middle. the latest player loses the round",
-                ),
-                effect: RuleEffect::new(
-                    Arc::new(|moves: ActionChainMoves, game_ctx| {
-                        let Some(index) = game_ctx.current_player_index() else {
-                            return moves.into_chain();
-                        };
-                        let (player_1, player_2) = (
-                            game_ctx.players[(index as isize - 1)
-                                .rem_euclid(game_ctx.players.len() as isize)
-                                as usize],
-                            game_ctx.players[(index as isize + 1)
-                                .rem_euclid(game_ctx.players.len() as isize)
-                                as usize],
+            Rule::new(
+                "next player should count 01:00",
+                RuleEffect::on_moves(|moves, _| say(moves, Time::One)),
+            ),
+            Rule::new(
+                "next player is skipped in turn",
+                RuleEffect::on_moves(|moves, ctx| {
+                    if let Some(current) = ctx.current_player_index() {
+                        let seats = ctx.players.len() as isize;
+                        let next = (current as isize + 2 * moves.turn_manager.direction.0)
+                            .rem_euclid(seats);
+                        moves
+                            .turn_manager
+                            .set_next_player(ctx.players[next as usize]);
+                    }
+                }),
+            ),
+            Rule::new(
+                "next player should count the same time as the current player just did",
+                RuleEffect::on_moves(|moves, ctx| {
+                    let next = match ctx.get_just_said_count().map(ValidCount::try_from) {
+                        Some(Ok(said)) => ValidInputPlayerMoveType::CountAndLayCard(said),
+                        _ => ValidInputPlayerMoveType::LayCard,
+                    };
+                    moves.move_manager.set_next_move(next);
+                }),
+            ),
+            Rule::new(
+                "next player should count the highest/latest time seen on the currently visible revealed cards",
+                RuleEffect::on_moves(|moves, ctx| {
+                    if let Some(highest) = visible_tops(ctx).map(|(_, card)| card.time).max() {
+                        say(moves, highest);
+                    }
+                }),
+            ),
+            Rule::new(
+                "next player should say the name of this rule",
+                RuleEffect::on_moves(|moves, _| {
+                    moves
+                        .move_manager
+                        .set_next_move(ValidInputPlayerMoveType::CountAndLayCard(
+                            ValidCount::NameOfThisRule,
+                        ));
+                }),
+            ),
+            Rule::new(
+                "next player should count the same time that was on the latest revealed card",
+                RuleEffect::on_moves(|moves, ctx| {
+                    if let Some(card) = ctx.get_previous_cards().last() {
+                        say(moves, card.time);
+                    }
+                }),
+            ),
+            Rule::new(
+                "the current player should play again",
+                RuleEffect::on_moves(|moves, ctx| {
+                    if let Some(current) = ctx.current_player() {
+                        moves.turn_manager.set_next_player(current);
+                    }
+                }),
+            ),
+            Rule::new(
+                "next player should not reveal a card",
+                RuleEffect::on_moves(|moves, _| {
+                    let expected = counted_next(moves);
+                    moves
+                        .move_manager
+                        .set_next_move(ValidInputPlayerMoveType::Count(ValidCount::Time(expected)));
+                }),
+            ),
+            Rule::new(
+                "next player should say what they were supposed to say plus 30 minutes",
+                RuleEffect::on_moves(|moves, _| {
+                    let expected = counted_next(moves);
+                    say(moves, expected.plus(&TimeInterval::THIRTYMINUTES));
+                }),
+            ),
+            Rule::new(
+                "next player should say what the last player said minus 3 hours",
+                RuleEffect::on_moves(said_plus(TimeInterval::MINUSTHREEHOURS)),
+            ),
+            Rule::new(
+                "next player should say what the last player said plus 2 hours",
+                RuleEffect::on_moves(said_plus(TimeInterval::TWOHOURS)),
+            ),
+            Rule::new(
+                "from now on the player direction is reversed",
+                RuleEffect::on_moves(|moves, _| moves.turn_manager.direction.toggle_direction()),
+            ),
+            Rule::new(
+                "from now on the count interval is in steps of 2 hours at a time",
+                RuleEffect::on_moves(|moves, _| {
+                    moves
+                        .move_manager
+                        .count_interval
+                        .set_step_size(TimeInterval::TWOHOURS);
+                }),
+            ),
+            Rule::new(
+                "from now on the count interval is in steps of 30 minutes at a time",
+                RuleEffect::on_moves(|moves, _| {
+                    moves
+                        .move_manager
+                        .count_interval
+                        .set_step_size(TimeInterval::THIRTYMINUTES);
+                }),
+            ),
+            Rule::new(
+                "everyone should hit in the middle with both hands. the latest player loses the round",
+                RuleEffect::everyone_hits(HitType::Double),
+            ),
+            Rule::new(
+                "everyone should hit in the middle with the palm up. the latest player loses the round",
+                RuleEffect::everyone_hits(HitType::UpsideDown),
+            ),
+            Rule::new(
+                "the winner of the previous match should do the next move",
+                RuleEffect::on_moves(|moves, ctx| {
+                    if let Some(winner) = ctx.previous_match_winner {
+                        moves.turn_manager.set_next_player(winner);
+                    }
+                }),
+            ),
+            Rule::new(
+                "the player with the highest/latest time seen on top of their currently visible revealed card stack should do the next move",
+                RuleEffect::on_moves(|moves, ctx| {
+                    // everyone tied for the highest time may move
+                    if let Some(highest) = visible_tops(ctx).map(|(_, card)| card.time).max() {
+                        moves.turn_manager.set_next_players(
+                            visible_tops(ctx)
+                                .filter(|(_, card)| card.time == highest)
+                                .map(|(player, _)| player)
+                                .collect(),
                         );
-
-                        ActionChain::Hit {
-                            players: HashSet::from([player_1, player_2]),
-                            hit_type: HitType::Single,
-                        }
-                    }),
-                    RuleEffectDuration::ONCE,
-                ),
-            },
-            Rule {
-                description: Description::new(
-                    "from now on all players should say any valid time except the time they're supposed to count",
-                ),
-                effect: RuleEffect::new(
-                    Arc::new(
-                        |ActionChainMoves {
-                             previous_moves,
-                             turn_manager,
-                             mut move_manager,
-                         },
-                         _| {
-                            let expected_time = move_manager.get_next_expected_time(
-                                previous_moves
-                                    .iter()
-                                    .rev()
-                                    .map(|prev_move| &prev_move.r#type),
-                            );
-                            move_manager.set_next_moves(
-                                Time::ALL
-                                    .into_iter()
-                                    .filter(|time| *time != expected_time)
-                                    .map(|time| {
-                                        ValidInputPlayerMoveType::CountAndLayCard(ValidCount::Time(
-                                            time,
-                                        ))
-                                    })
-                                    .collect(),
-                            );
-                            ActionChain::Moves {
-                                previous_moves,
-                                turn_manager,
-                                move_manager,
-                            }
-                        },
-                    ),
-                    RuleEffectDuration::RestOfRound,
-                ),
-            },
-            // Rule {
-            //     description: Description::new(
-            //         "all players with even time on the top of their card stack should hit in the middle. the latest player loses the round",
-            //     ),
-            //     effect: RuleEffect::new(
-            //         Arc::new(|_, game_ctx| {
-            // //             let current_player = game_ctx.previous_moves.last().unwrap().0;
-            // //             let index = game_ctx
-            // //                 .players
-            // //                 .iter()
-            // //                 .position(|player| *player == current_player)
-            // //                 .unwrap();
-            // //             let (player_1, player_2) = (
-            // //                 game_ctx.players[(index as isize - 1)
-            // //                     .rem_euclid(game_ctx.players.len() as isize)
-            // //                     as usize],
-            // //                 game_ctx.players[(index as isize + 1)
-            // //                     .rem_euclid(game_ctx.players.len() as isize)
-            // //                     as usize],
-            // //             );
-
-            // //             ActionChain::Hit {
-            // //                 players: HashSet::from([player_1, player_2]),
-            // //                 hit_type: HitType::Single,
-            // //             }
-            //         }),
-            //         RuleEffectDuration::ONCE,
-            //     ),
-            // },
+                    }
+                }),
+            ),
+            Rule::new(
+                "next player should say any valid time except the time they're supposed to count",
+                RuleEffect::on_moves(anything_but_counted),
+            ),
+            Rule::new(
+                "the players left and right of the current player should hit in the middle. the latest player loses the round",
+                RuleEffect::hit(HitType::Single, |ctx| {
+                    let index = ctx.current_player_index()? as isize;
+                    let seats = ctx.players.len() as isize;
+                    let seat =
+                        |offset: isize| ctx.players[(index + offset).rem_euclid(seats) as usize];
+                    Some(HashSet::from([seat(-1), seat(1)]))
+                }),
+            ),
+            Rule::new(
+                "from now on all players should say any valid time except the time they're supposed to count",
+                RuleEffect::on_moves_for(RuleEffectDuration::RestOfRound, anything_but_counted),
+            ),
         ];
 
         criteria_pool.shuffle(rng);
@@ -1107,25 +527,6 @@ impl RuleManager {
                 rule.description.english.clone(),
             )
         })
-    }
-
-    pub fn get_new_active_effect(&self, game_ctx: &GameContext) -> Option<RuleEffect> {
-        let mut new_rule_effect = None;
-        for (criteria, rule_effect) in self
-            .game_rules
-            .iter()
-            .map(|(_id, (criteria, rule))| (&criteria.handler, &rule.effect))
-        {
-            if criteria(game_ctx) {
-                if new_rule_effect.is_some() {
-                    // double rule, no rules apply
-                    return None;
-                }
-                new_rule_effect = Some(rule_effect.clone());
-            }
-        }
-
-        new_rule_effect
     }
 
     /// Effects a confused player might apply after this move, for bots (never the real outcome):
@@ -1208,6 +609,30 @@ impl RuleManager {
         }
     }
 
+    /// every criteria and effect text a rule can have (the defaults' and the pools'), in order
+    pub fn all_texts() -> Vec<String> {
+        let manager = Self::new(&mut rand::rngs::StdRng::seed_from_u64(0));
+        let criteria = manager
+            .game_rules
+            .values()
+            .map(|(criteria, _)| criteria)
+            .chain(&manager.criteria_pool)
+            .map(|criteria| criteria.description.english.clone());
+        let effects = manager
+            .game_rules
+            .values()
+            .map(|(_, rule)| rule)
+            .chain(&manager.rule_pool)
+            .map(|rule| rule.description.english.clone());
+        let mut texts: Vec<String> = criteria.chain(effects).collect();
+        texts.sort();
+        texts
+    }
+
+    pub fn n_active_rules(&self) -> usize {
+        self.game_rules.len()
+    }
+
     pub fn active_rules_info(&self) -> Vec<RuleInfo> {
         self.game_rules
             .iter()
@@ -1217,5 +642,29 @@ impl RuleManager {
                 rule: rule.description.clone(),
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// writes every rule text for the web client (run by `just gen`, like the ts-rs bindings),
+    /// so its rule-card wording is checked against what the server can really send
+    #[test]
+    fn export_bindings_rule_texts() {
+        let texts = RuleManager::all_texts();
+        let lines: String = texts.iter().map(|text| format!("  {text:?},\n")).collect();
+        let source = format!(
+            "// Generated by server/src/rules.rs (export_bindings_rule_texts). Do not edit.\n\
+             /** every criteria and effect text a rule can have */\n\
+             export const RULE_TEXTS = [\n{lines}] as const;\n"
+        );
+        let dir = std::env::var("TS_RS_EXPORT_DIR").unwrap_or_else(|_| "bindings".into());
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(dir)
+            .join("ruleTexts.ts");
+        std::fs::write(path, source).unwrap();
+        assert!(texts.len() > 30);
     }
 }

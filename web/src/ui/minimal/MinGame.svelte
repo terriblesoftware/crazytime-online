@@ -34,7 +34,8 @@
   const roomy = $derived(wide && width >= 1100);
   // short landscape phones put the keypad beside the table, not under it
   const short = $derived(wide && height < 560);
-  const keyScale = $derived(Math.max(0.62, Math.min(1, (height - 140) / 640)));
+  // the keypad and error button grow with the screen as the table does (up to 1.6× on big screens)
+  const keyScale = $derived(Math.max(0.62, Math.min(1.6, (height - 140) / 640)));
 
   let menu = $state(false);
   /** the invite is open over the table (before a match) */

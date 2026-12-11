@@ -44,7 +44,7 @@
           <span class="word">{L.classic}</span>
           <img class="shot" src={LOOK_PREVIEW_URL.classic} alt="" />
         </button>
-        <span class="tape" aria-hidden="true">{L.recommended}</span>
+        <span class="tape" aria-hidden="true"><span>{L.recommended}</span></span>
       </div>
       <button
         class="minimal"
@@ -203,41 +203,48 @@
       transform: scale(0.6);
     }
   }
-  /* "Recommended" on a strip of tape stuck over the top corner */
+  /* "Recommended" on a strip of tape stuck diagonally over the corner (over the picture too) */
   .tape {
     position: absolute;
-    right: -14px;
-    top: -12px;
+    right: -10px;
+    top: -6px;
     z-index: 2;
-    padding: 4px 16px 5px;
-    transform: rotate(9deg);
-    background: rgb(240 226 178 / 92%);
+    transform: rotate(17deg);
+    /* the shadow on the wrapper: the torn shape below would clip it off */
+    filter: drop-shadow(0 2px 3px rgb(0 0 0 / 45%));
+    pointer-events: none;
+  }
+  .tape span {
+    display: block;
+    padding: 5px 24px 6px;
+    background: rgb(240 226 178 / 94%);
     color: #4a3b1c;
     font:
       400 15px "Gochi Hand",
       "Comic Sans MS",
       cursive;
-    box-shadow: 0 2px 6px rgb(0 0 0 / 40%);
-    /* torn ends */
+    white-space: nowrap;
+    /* ripped at both ends, straight along its sides */
     clip-path: polygon(
-      0 8%,
-      4% 0,
-      8% 10%,
-      12% 2%,
-      88% 0,
-      92% 9%,
-      96% 1%,
-      100% 10%,
-      100% 90%,
-      96% 100%,
-      92% 91%,
-      88% 99%,
-      12% 100%,
-      8% 90%,
-      4% 99%,
-      0 92%
+      7% 0,
+      93% 0,
+      99% 11%,
+      94% 23%,
+      100% 37%,
+      95% 50%,
+      99% 63%,
+      93% 77%,
+      98% 90%,
+      92% 100%,
+      8% 100%,
+      2% 88%,
+      6% 75%,
+      0 61%,
+      5% 49%,
+      1% 35%,
+      6% 22%,
+      0 10%
     );
-    pointer-events: none;
   }
 
   /* ---- Minimal: a flat pill */
@@ -247,7 +254,8 @@
     z-index: 1;
     flex: none;
     width: min(42%, 180px);
-    aspect-ratio: 16 / 10;
+    /* a big desktop screen's proportions (e2e/previews.mjs) */
+    aspect-ratio: 2489 / 1484;
     display: block;
   }
   .classic .shot {

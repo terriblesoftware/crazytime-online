@@ -252,6 +252,8 @@
   .card.add {
     display: flex;
     flex-direction: column;
+    align-items: center;
+    justify-content: center;
     gap: 4px;
     color: var(--m-accent);
     font: 700 12px var(--m-font);

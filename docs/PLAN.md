@@ -330,7 +330,8 @@ the classic pixel-art one, and the base for phones (src/ui/minimal, theme/minima
 Same card scans and backs; everything else flat, soft and rounded, one violet accent, dark by
 default with a System / Dark / Light switch (user, 2026-12-11), flat background (no 3D space, no
 arrival cutscene). Phones (coarse pointer,
-small screen) start in it; a setting switches looks in place (both read the same session, so the
+small screen) start in it; the first start asks "Choose the look" (Classic, skeuomorphic and
+recommended; Minimal, for mobile), and a "switch theme" button in either look's settings asks again; the minimal look's colours switch sits where classic has its background switch. Switching looks happens in place (both read the same session, so the
 game carries on). Layout by aspect, not device: tall = rules bar on top (only the green "when" cards,
 as in the classic rack; opening one shows both cards and a plain sentence), round table with the seats
 in a ring (top card + hidden count + name; the starter marked until the first card, never whose turn

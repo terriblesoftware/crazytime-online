@@ -47,6 +47,8 @@ export interface ClientSettings {
   look: Look;
   /** the minimal look's colours (the classic look is always dark) */
   theme: Theme;
+  /** the player has picked a look (the first start asks) */
+  lookChosen: boolean;
 }
 
 export interface LogEntry {
@@ -77,6 +79,7 @@ function loadSettings(): ClientSettings {
     animations: !matchMedia("(prefers-reduced-motion: reduce)").matches,
     look: defaultLook(),
     theme: "dark",
+    lookChosen: false,
   };
   try {
     const stored = localStorage.getItem(SETTINGS_KEY);

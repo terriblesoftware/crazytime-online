@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { BACKDROPS, LOOKS, THEMES, session } from "$app/session.svelte";
+  import { THEMES, session } from "$app/session.svelte";
+  import { lookChooser } from "$ui/lookChooser.svelte";
   import type { LobbyModel } from "$model/model";
   import { t } from "$i18n/en";
   import { panel } from "$ui/panel.svelte";
@@ -7,12 +8,13 @@
 
   /**
    * This device's settings (the Client tab, and the start screen's settings sheet), in the classic
-   * sidebar's order: your name, the volumes, the server, the performance switches (background,
-   * animations, look, and the minimal look's colours), the controls.
+   * sidebar's order: your name, the volumes, the server, the performance switches (the colours in
+   * the classic background's place, animations, switching the look), the controls.
    */
   let { lobby }: { lobby: LobbyModel | null } = $props();
   let server = $state(session.settings.endpoint);
   const M = t.min;
+  // (the controls list leaves out clicking your pile: in this look a seat is not a control)
   const me = $derived(lobby?.players.find((p) => p.id === lobby.you));
   const VOLUMES = [
     ["masterVolume", M.master],
@@ -72,50 +74,7 @@
 
 <div class="m-group">
   <span class="m-label">{t.sidebar.performance}</span>
-  <span class="m-label small">{t.settings.backdrop}</span>
-  <div class="m-seg" role="radiogroup" aria-label={t.settings.backdrop}>
-    {#each BACKDROPS as backdrop, i (backdrop)}
-      <button
-        role="radio"
-        aria-checked={session.settings.backdrop === backdrop}
-        title={t.settings.backdropNames[i]}
-        onclick={() => {
-          session.saveSettings({ backdrop });
-        }}
-      >
-        {t.settings.backdropMarks[i]}
-      </button>
-    {/each}
-  </div>
-  <p class="m-note">{M.backdropNote}</p>
-  <label class="row">
-    <span>{M.animations}</span>
-    <input
-      class="switch"
-      type="checkbox"
-      role="switch"
-      checked={session.settings.animations}
-      title={t.settings.animationsHint}
-      onchange={(e) => {
-        session.saveSettings({ animations: e.currentTarget.checked });
-      }}
-    />
-  </label>
-  <span class="m-label small">{M.look}</span>
-  <div class="m-seg" role="radiogroup" aria-label={M.look}>
-    {#each LOOKS as look (look)}
-      <button
-        role="radio"
-        aria-checked={session.settings.look === look}
-        onclick={() => {
-          session.saveSettings({ look });
-        }}
-      >
-        {M.looks[look]}
-      </button>
-    {/each}
-  </div>
-  <p class="m-note">{M.lookNote}</p>
+  <!-- the minimal look's colours, where the classic look has its background -->
   <span class="m-label small">{M.theme}</span>
   <div class="m-seg" role="radiogroup" aria-label={M.theme}>
     {#each THEMES as theme (theme)}
@@ -130,13 +89,30 @@
       </button>
     {/each}
   </div>
-  <p class="m-note">{M.themeNote}</p>
+  <label class="row">
+    <span>{M.animations}</span>
+    <input
+      class="switch"
+      type="checkbox"
+      role="switch"
+      checked={session.settings.animations}
+      title={t.settings.animationsHint}
+      onchange={(e) => {
+        session.saveSettings({ animations: e.currentTarget.checked });
+      }}
+    />
+  </label>
+  <span class="m-label small">{M.look}</span>
+  <button class="m-btn" onclick={() => lookChooser.ask()}>{M.switchLook}</button>
+  <p class="m-note">{M.lookNote}</p>
 </div>
 
 <div class="m-group keys">
   <span class="m-label">{t.sidebar.controls}</span>
   <div class="grid">
-    {#each t.controls as [key, what] (key)}<kbd>{key}</kbd><span>{what}</span>{/each}
+    {#each t.controls.filter(([key]) => key !== "CLICK PILE") as [key, what] (key)}<kbd>{key}</kbd><span>
+        {what}
+      </span>{/each}
   </div>
 </div>
 

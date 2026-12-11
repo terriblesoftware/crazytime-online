@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { BACKDROPS, LOOKS, session, type Backdrop, type Look } from "$app/session.svelte";
+  import { BACKDROPS, session, type Backdrop } from "$app/session.svelte";
+  import { lookChooser } from "$ui/lookChooser.svelte";
   import { t } from "$i18n/en";
   import Lever from "$ui/Lever.svelte";
   import SlideSwitch from "$ui/SlideSwitch.svelte";
@@ -7,13 +8,10 @@
   /**
    * Performance controls, on the start screen's corner panel and in the sidebar: the background on
    * a three-position slide switch (3D space, moving painted art, still picture) and animations on
-   * a rocker switch, and which look (this pixel-art one or the flat minimal one, D89) on a
-   * two-position slide switch. Switching looks happens in place; the game carries on.
+   * a rocker switch, and a key to switch the look (this pixel-art one or the flat minimal one,
+   * D89), which asks again. Switching looks happens in place; the game carries on.
    */
-  function pickLook(look: Look) {
-    session.sfx("click");
-    session.saveSettings({ look });
-  }
+
   function pickBackdrop(backdrop: Backdrop) {
     session.saveSettings({ backdrop });
     session.sfx("click");
@@ -44,15 +42,7 @@
     toggle={flipAnimations}
   />
   <div class="backdrop">
-    <SlideSwitch
-      value={session.settings.look}
-      options={LOOKS}
-      marks={t.settings.lookMarks}
-      names={t.settings.lookNames}
-      pick={pickLook}
-      label={t.settings.look}
-      cell={17}
-    />
+    <button class="pbtn small look" onclick={() => lookChooser.ask()}>{t.settings.switchLook}</button>
     <span class="name">{t.settings.look}</span>
   </div>
 </div>
@@ -70,6 +60,11 @@
     justify-items: center;
     gap: 8px;
     padding-bottom: 1px;
+  }
+  .look {
+    font-size: 8px;
+    line-height: 1.3;
+    padding: 4px 6px;
   }
   .name {
     font: 8px var(--font-pix);

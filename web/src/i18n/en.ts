@@ -168,9 +168,8 @@ export const en = {
     ],
     backdropLocked: "Still while animations are off",
     animations: "ANIMATIONS",
-    look: "LOOK",
-    lookMarks: ["PIX", "FLAT"],
-    lookNames: ["Classic: the pixel-art machines", "Minimal: flat and simple, made for phones"],
+    look: "THEME",
+    switchLook: "SWITCH THEME",
     animationsHint:
       "Off: things jump straight to where they end up (the background is still too); what the table shows stays up just as long",
     on: "ON",
@@ -352,17 +351,26 @@ export const en = {
     backToStart: "BACK TO START",
     retry: "RETRY",
   },
+  /** the first start's choice of look, and switching later (D89) */
+  looks: {
+    title: "Choose the look",
+    note: "You can switch any time in the settings.",
+    classic: "Classic",
+    classicNote: "Skeuomorphic stylized UI, recommended",
+    minimal: "Minimal",
+    minimalNote: "Minimalist UI, for mobile devices",
+    close: "Keep the current look",
+  },
   /** the minimal look (D89): flat UI, also the phone UI */
   min: {
     or: "or",
     close: "Close",
-    look: "Look",
-    looks: { classic: "Classic", minimal: "Minimal" },
-    lookNote: "Switches straight away; the game carries on. Phones start in Minimal.",
+    look: "Theme",
+    switchLook: "Switch theme",
+    lookNote: "Classic or Minimal; switching keeps the game going.",
     theme: "Colours",
     themes: { system: "System", dark: "Dark", light: "Light" },
-    themeNote: "Minimal only; the classic look is always dark.",
-    backdropNote: "The classic look's background; Minimal keeps a plain one.",
+
     animations: "Animations",
     master: "Volume",
     music: "Music",

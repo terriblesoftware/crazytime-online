@@ -7,6 +7,8 @@
   import Arrival from "$ui/Arrival.svelte";
   import MinStart from "$ui/minimal/MinStart.svelte";
   import MinGame from "$ui/minimal/MinGame.svelte";
+  import LookChooser from "$ui/LookChooser.svelte";
+  import { lookChooser } from "$ui/lookChooser.svelte";
   import { warmTable } from "$app/table.svelte";
   import { bayDoorUrl } from "$theme/art/bayDoor";
   import { warmFonts } from "$theme/warmFonts";
@@ -62,6 +64,7 @@
   {/if}
 </div>
 {#if arrival}<Arrival {abduct} done={() => (arrival = false)} />{/if}
+{#if lookChooser.open}<LookChooser />{/if}
 <NetBanner />
 <Toasts />
 

@@ -102,7 +102,8 @@ async function switchLooks(page, name) {
   if (name !== "desktop") return;
   const inMatch = () => page.evaluate(() => globalThis.__session.model.lobby?.game?.match !== null);
   await page.getByRole("tab", { name: "CLIENT" }).click();
-  await page.getByRole("radio", { name: "Classic" }).click();
+  await page.getByRole("button", { name: "Switch theme" }).click();
+  await page.locator("button.classic").click();
   // the classic table's first mount sets up its renderer: give it time under load
   await page.locator(".square").waitFor({ timeout: 10000 });
   await page.waitForTimeout(1200);

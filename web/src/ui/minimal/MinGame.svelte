@@ -115,12 +115,7 @@
 
 {#snippet table()}
   <div class="table-area">
-    <MinTable
-      {lobby}
-      urgency={play.urgency}
-      pulse={play.pulse}
-      ownPile={() => play.apply({ type: "pile" })}
-    />
+    <MinTable {lobby} urgency={play.urgency} pulse={play.pulse} />
 
     {#if !match}
       <div class="center-box">
@@ -163,7 +158,7 @@
 
     {#if play.bannerUp}
       {#key play.roundBanner}
-        <div class="banner" aria-hidden="true">{t.game.newRound}</div>
+        <div class="banner timed" style:--hold="1100ms" aria-hidden="true">{t.game.newRound}</div>
       {/key}
     {/if}
   </div>
@@ -205,7 +200,7 @@
   {#if play.splash}
     {@const splash = play.splash}
     {#key splash.key}
-      <div class="splash" aria-live="assertive">
+      <div class="splash timed" style:--hold="1100ms" aria-live="assertive">
         <b>{t.game.errorSplash}</b>
         <small>{t.game.reportedBy(name(splash.reporter))}</small>
       </div>
@@ -396,20 +391,33 @@
     left: 50%;
     top: 50%;
     z-index: 6;
+    /* inside the table's inner ring, clear of the seats on the rim (sized with the table) */
     transform: translate(-50%, -50%);
-    width: min(260px, 52%);
-    min-width: 196px;
+    width: clamp(150px, 44cqmin, 250px);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
-    padding: 14px 12px;
+    gap: clamp(5px, 1.6cqmin, 10px);
+    padding: clamp(9px, 2.4cqmin, 14px) clamp(8px, 2cqmin, 12px);
     border-radius: 24px;
     background: var(--m-surface);
     box-shadow:
       inset 0 0 0 1.5px var(--m-line),
       0 10px 30px var(--m-shade);
     text-align: center;
+  }
+  .center-box :global(.m-btn) {
+    min-height: clamp(32px, 9cqmin, 44px);
+    font-size: clamp(11px, 3.2cqmin, 14px);
+  }
+  .center-box :global(.m-label) {
+    font-size: clamp(10px, 2.8cqmin, 12px);
+  }
+  .center-box .sub {
+    font-size: clamp(11px, 3cqmin, 13px);
+  }
+  .center-box h2 {
+    font-size: clamp(14px, 4.4cqmin, 20px);
   }
   .center-box h2,
   .verdict h2 {
@@ -463,7 +471,7 @@
     position: absolute;
     left: 50%;
     top: 50%;
-    z-index: 7;
+    z-index: 9;
     padding: 10px 22px;
     border-radius: 24px;
     background: var(--m-accent);

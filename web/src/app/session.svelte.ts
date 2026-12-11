@@ -94,6 +94,9 @@ function loadSettings(): ClientSettings {
   }
 }
 
+/** sounds of the interface itself, not of the game (silent in the minimal look) */
+const INTERFACE_SOUNDS: ReadonlySet<Sfx> = new Set(["click", "beep", "deny"]);
+
 const CUE_SOUNDS: Partial<Record<Cue["kind"], Sfx>> = {
   reveal: "flip",
   hit: "hit",
@@ -217,7 +220,12 @@ export class Session {
     this.send({ SetName: name });
   }
 
+  /**
+   * A sound. The minimal look has no interface sounds (clicks, key beeps, refusals): they belong to
+   * the classic look's machines; the game's own sounds (cards, hits, the buzzer…) play in both.
+   */
   sfx(name: Sfx): void {
+    if (this.settings.look === "minimal" && INTERFACE_SOUNDS.has(name)) return;
     this.audio.play(name);
   }
 
@@ -327,7 +335,7 @@ export class Session {
         this.audio.play("chime");
         break;
       case "Error":
-        this.audio.play("deny");
+        this.sfx("deny");
         break;
       case "LobbySettingsUpdated":
       case "PlayerRenamed":

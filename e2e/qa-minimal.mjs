@@ -112,8 +112,13 @@ await page.getByRole("button", { name: "START MATCH" }).click();
 await page.waitForFunction(() => globalThis.__session.model.lobby.game?.match?.round);
 await page.waitForTimeout(1300);
 await shot(page, "round-start");
-// lay your own card by tapping your pile, and by the LAY key
+// tapping your pile does nothing in the minimal look; LAY lays
 await page.locator(".seat.you .slot").click();
+await page.waitForTimeout(300);
+note((await page.evaluate(() => globalThis.__session.log.filter((e) => e.text.startsWith("Tester: laid")).length)) === 0, "tapping the pile laid a card");
+await page.getByRole("button", { name: "Lay a card only" }).click();
+await page.waitForTimeout(250);
+await shot(page, "card-popped-up");
 await page.waitForTimeout(600);
 await shot(page, "laid-by-pile");
 await page.getByRole("button", { name: "RULE NAME" }).click();

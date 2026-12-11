@@ -43,7 +43,7 @@
   </div>
   <div class="row">
     <button class="m-btn copy" class:small={compact} onclick={copyLink}>
-      {copied ? t.lobby.copied : t.lobby.copyLink}
+      {copied ? t.lobby.copied : compact ? t.min.copyLink : t.lobby.copyLink}
     </button>
     <button class="m-btn" class:small={compact} aria-expanded={showQr} onclick={() => (showQr = !showQr)}>
       {t.lobby.qr}
@@ -79,13 +79,16 @@
     font: 700 22px var(--m-mono);
   }
   .compact .code {
-    gap: 4px;
+    gap: 3px;
+  }
+  .compact .row {
+    gap: 5px;
   }
   .compact .code span {
-    width: 24px;
-    height: 32px;
-    border-radius: 8px;
-    font-size: 15px;
+    width: clamp(18px, 5.4cqmin, 26px);
+    height: clamp(25px, 7.4cqmin, 34px);
+    border-radius: 7px;
+    font-size: clamp(12px, 3.6cqmin, 16px);
   }
   .row {
     display: flex;

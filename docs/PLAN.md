@@ -367,7 +367,10 @@ starship) flying nose first; the abducting saucer stays the classic blue one · 
 2026-12-12) "the next player says the time on the card revealed last" expects the newest card's
 time (the server took the round's first card, also in the original server); and kept as is: when a
 hit pile completes within the error reaction time of a mistaken hit, the round ends on the pile
-(the mistake is judged as if it had not happened, like every action inside the reaction time) · D81 performance switches
+(the mistake is judged as if it had not happened, like every action inside the reaction time) · D94
+(user, 2026-12-12) bots never mix up the two base rules with another rule, either way round (no
+reasonable player takes another rule for "hit with one hand" or "count backwards"); they can still
+miss a base rule (count on after a time machine), half-notice a double rule, or misread a card · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

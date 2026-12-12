@@ -214,6 +214,11 @@ pub struct RuleManager {
     rule_pool: Vec<Rule>,
 }
 
+/// the two rules every game starts with (ids 0 and 1): they stay, and everyone knows them
+pub fn is_base_rule(id: usize) -> bool {
+    id <= 1
+}
+
 /// the time plain counting expects next (ignoring any special rule)
 fn counted_next(moves: &ActionChainMoves) -> Time {
     moves
@@ -533,7 +538,9 @@ impl RuleManager {
 
     /// Effects a confused player might apply after this move, for bots (never the real outcome):
     /// - two or more criteria match (they cancel out), but someone notices only one of them;
-    /// - one criteria matches, but someone mixes up which effect belongs to it;
+    /// - one added rule matches, but someone mixes up which effect belongs to it (never the two
+    ///   base rules: everyone knows those, so nobody takes another rule for one of them or the
+    ///   other way round; missing one, like counting on after a time machine, is `Overlooked`);
     /// - someone misreads the card or the call (`misread`), and a criteria matches the misreading.
     pub fn tempting_effects(
         &self,
@@ -552,12 +559,13 @@ impl RuleManager {
         let mut tempting: Vec<(MisbeliefKind, RuleEffect)> = Vec::new();
         match really.as_slice() {
             [] => {}
-            [only] => tempting.extend(
+            [only] if !is_base_rule(*only) => tempting.extend(
                 self.game_rules
                     .iter()
-                    .filter(|(id, _)| *id != only)
+                    .filter(|(id, _)| *id != only && !is_base_rule(**id))
                     .map(|(_, (_, rule))| (MisbeliefKind::MixedUp, rule.effect.clone())),
             ),
+            [_] => {}
             several => tempting.extend(
                 several
                     .iter()
@@ -599,7 +607,7 @@ impl RuleManager {
     /// will reinsert the criteria and rule to the pool
     pub fn remove_rule(&mut self, id: &usize) -> bool {
         // dont allow removing default rules
-        if *id <= 1 {
+        if is_base_rule(*id) {
             return false;
         }
         if let Some((criteria, rule)) = self.game_rules.remove(id) {
@@ -669,6 +677,64 @@ mod tests {
         std::fs::write(path, source).unwrap();
         assert!(texts.len() > 30);
     }
+    /// nobody mixes up the base rules with another rule, either way round
+    #[test]
+    fn base_rules_are_never_mixed_up() {
+        use crate::game::round::{Count, PlayerMove, RevealedStacks};
+        let mut rng = rand::rngs::StdRng::seed_from_u64(3);
+        let mut manager = RuleManager::new(&mut rng);
+        while manager.add_rule().is_ok() {}
+        let added = manager.n_active_rules() - 2;
+        let players: Vec<PlayerId> = (0..3).map(PlayerId::from).collect();
+        let mixed_up = |card: Card, count: Count| {
+            let moves = vec![(players[0], PlayerMove::CountAndLayCard { card, count })];
+            let stacks = RevealedStacks::from([(players[0], vec![card])]);
+            let ctx = GameContext {
+                players: &players,
+                n_cards_in_pool: 0,
+                previous_match_winner: None,
+                previous_moves: &moves,
+                revealed_card_stacks: &stacks,
+            };
+            let tempting = manager.tempting_effects(&ctx, &[]);
+            let n = tempting
+                .iter()
+                .filter(|(kind, _)| *kind == MisbeliefKind::MixedUp)
+                .count();
+            (manager.activation(&ctx), n)
+        };
+        let (mut base, mut other) = (0, 0);
+        for clock in [
+            ClockType::Sun,
+            ClockType::Hourglass,
+            ClockType::Chinese,
+            ClockType::Yellow,
+            ClockType::Purple,
+            ClockType::Watch,
+            ClockType::Atomic,
+            ClockType::TimeMachine,
+        ] {
+            for time in Time::ALL {
+                for count in [Count::from(time), Count::Thirteen] {
+                    match mixed_up(Card { clock, time }, count) {
+                        // a base rule alone: nothing to mix it up with
+                        (Activation::One(id, _), n) if is_base_rule(id) => {
+                            assert_eq!(n, 0);
+                            base += 1;
+                        }
+                        // an added rule alone: the other added rules, never a base rule's effect
+                        (Activation::One(_, _), n) => {
+                            assert_eq!(n, added - 1);
+                            other += 1;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        assert!(base > 0 && other > 0, "both cases came up");
+    }
+
     /// "the next player says the time on the card revealed last": the newest card, not the first
     #[test]
     fn the_latest_revealed_card_is_the_newest() {

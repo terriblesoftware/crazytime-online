@@ -4,7 +4,7 @@
   import { LOOK_PREVIEW_URL } from "$theme/art/brand";
   import { t } from "$i18n/en";
   import { lookChooser } from "$ui/lookChooser.svelte";
-  import { placeArrows, type Arrow } from "$ui/lookArrows";
+  import { placeArrows, placeLabel, type Arrow, type Label, type Rect } from "$ui/lookArrows";
 
   /**
    * "Choose a theme" (D89): the first start asks, and the settings' "switch theme" buttons ask
@@ -21,6 +21,11 @@
   let panel: HTMLDivElement | undefined = $state();
   let classic: HTMLButtonElement | undefined = $state();
   let arrows: Arrow[] = $state([]);
+  /** "pick this", at the tail of one of them */
+  let label: Label | null = $state(null);
+  /** the scribbled words' size (Gochi Hand, 30px) */
+  const LABEL_W = 130;
+  const LABEL_H = 44;
   $effect(() => {
     if (!back || !panel || !classic) return;
     const [b, p, c] = [back, panel, classic];
@@ -34,11 +39,32 @@
         w: r.width / k,
         h: r.height / k,
       });
-      arrows = placeArrows(
-        { w: b.clientWidth, h: b.clientHeight },
-        local(p.getBoundingClientRect()),
-        local(c.getBoundingClientRect()),
-      );
+      // the words on the popup, by their text (a word's box can be wider than its letters)
+      const words = [...p.querySelectorAll("h2, .tape span, .word, .close")].map((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return local(range.getBoundingClientRect());
+      });
+      // the empty space in the minimal option, between its name and its picture
+      const minimal = p.querySelector<HTMLElement>(".minimal");
+      const word = p.querySelector(".minimal .word");
+      const shot = p.querySelector(".minimal .shot");
+      let gap: Rect | null = null;
+      if (minimal && word && shot) {
+        const range = document.createRange();
+        range.selectNodeContents(word);
+        const [box, text, picture] = [
+          local(minimal.getBoundingClientRect()),
+          local(range.getBoundingClientRect()),
+          local(shot.getBoundingClientRect()),
+        ];
+        gap = { x: text.x + text.w + 10, y: box.y + 6, w: picture.x - (text.x + text.w) - 20, h: box.h - 12 };
+      }
+      const room = { w: b.clientWidth, h: b.clientHeight };
+      // (a local first: reading the state back here would make this effect depend on it)
+      const placed = placeArrows(room, local(c.getBoundingClientRect()), words, gap);
+      arrows = placed;
+      label = placeLabel(placed, room, LABEL_W, LABEL_H);
     };
     place();
     const observer = new ResizeObserver(place);
@@ -77,6 +103,15 @@
         {/each}
       </svg>
     {/each}
+    {#if label}
+      <span class="pick" style:left="{label.x}px" style:top="{label.y}px" style:--tilt="{label.tilt}deg">
+        {L.pickThis}
+        <!-- underlined in one quick, wobbly stroke -->
+        <svg viewBox="0 0 100 10" preserveAspectRatio="none">
+          <path d="M2 6 C 20 3, 45 9, 70 5 S 92 4, 98 7" />
+        </svg>
+      </span>
+    {/if}
   </div>
   <div class="panel" bind:this={panel}>
     <h2 id="look-title">{L.title}</h2>
@@ -140,6 +175,32 @@
     position: absolute;
     overflow: visible;
     transform: translate(-50%, -50%) rotate(var(--angle));
+  }
+  /* "pick this": scribbled in the same red, right-aligned to an arrow's tail */
+  .pick {
+    position: absolute;
+    transform: translate(-100%, -50%) rotate(var(--tilt));
+    transform-origin: right center;
+    color: #ed1c24;
+    font:
+      400 30px "Gochi Hand",
+      "Comic Sans MS",
+      cursive;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .pick svg {
+    display: block;
+    width: 100%;
+    height: 10px;
+    overflow: visible;
+  }
+  .pick path {
+    fill: none;
+    stroke: #ed1c24;
+    stroke-width: 3;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
   }
   /* Paint red, no glow: scribbled on top afterwards */
   .chalk {

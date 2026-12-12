@@ -390,6 +390,8 @@ export const en = {
     title: "Choose a theme",
     classic: "Classic",
     recommended: "Recommended",
+    /** scribbled in red at the tail of an arrow pointing at Classic */
+    pickThis: "pick this",
     /** the minimal look's strip of tape */
     slop: "Slop",
     minimal: "Minimal",

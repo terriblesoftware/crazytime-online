@@ -71,9 +71,12 @@
   {/if}
 </div>
 {#if arrival}<Arrival {abduct} done={() => (arrival = false)} />{/if}
-{#if lookChooser.open}<LookChooser />{/if}
-<NetBanner />
-<Toasts />
+<!-- the popups over everything, scaled like the app (ui/zoom); they place themselves (fixed) -->
+<div class="overlays" style:zoom={zoom.overlay}>
+  {#if lookChooser.open}<LookChooser />{/if}
+  <NetBanner />
+  <Toasts />
+</div>
 
 <style>
   .app {

@@ -34,12 +34,11 @@
         w: r.width / k,
         h: r.height / k,
       });
-      const box = local(p.getBoundingClientRect());
-      const target = local(c.getBoundingClientRect());
-      arrows = placeArrows({ w: b.clientWidth, h: b.clientHeight }, box, {
-        x: target.x + target.w * 0.3,
-        y: target.y + target.h / 2,
-      });
+      arrows = placeArrows(
+        { w: b.clientWidth, h: b.clientHeight },
+        local(p.getBoundingClientRect()),
+        local(c.getBoundingClientRect()),
+      );
     };
     place();
     const observer = new ResizeObserver(place);
@@ -72,12 +71,7 @@
     }
     return out;
   })();
-  /** the scribbled arrows: a few hand-drawn shapes, pointing right (100 × 34) */
-  const SCRIBBLES = [
-    ["M4 18 C 30 13, 60 22, 91 16", "M73 5 L93 16 L75 28"],
-    ["M2 12 L87 16", "M6 23 L85 19", "M70 4 L94 17 L72 30"],
-    ["M12 17 C 40 15, 66 19, 90 17", "M72 6 L92 17 L73 29", "M2 9 L15 10", "M0 26 L13 25"],
-  ] as const;
+
   const current = $derived(session.settings.lookChosen ? session.settings.look : null);
   /** a few stars on the classic plate, at fixed places */
   const STARS = [
@@ -100,7 +94,7 @@
         style:width="{arrow.length}px"
         style:--angle="{arrow.angle}deg"
         style:animation-delay="{arrow.delay}s"
-        viewBox={arrow.kind === "marquee" ? "0 0 240 100" : "0 0 100 34"}
+        viewBox={arrow.kind === "marquee" ? "0 0 240 100" : "0 0 100 40"}
       >
         {#if arrow.kind === "marquee"}
           <polygon class="sign" points={MARQUEE.map((p) => p.join(",")).join(" ")} />
@@ -108,9 +102,8 @@
             <circle class="bulb" class:odd={j % 2 === 1} cx={bulb.x} cy={bulb.y} r="4.2" />
           {/each}
         {:else}
-          {#each SCRIBBLES[arrow.variant] ?? [] as d (d)}
-            <path class="chalk" {d} />
-            <path class="chalk ghost" {d} />
+          {#each arrow.strokes as d, j (j)}
+            <path class="chalk" {d} style:stroke-width={arrow.pen} />
           {/each}
         {/if}
       </svg>
@@ -191,13 +184,6 @@
     stroke-linecap: round;
     stroke-linejoin: round;
     filter: drop-shadow(0 0 3px rgb(224 38 44 / 55%));
-  }
-  /* a second, fainter stroke a little off: drawn in a hurry, chalk on a wall */
-  .chalk.ghost {
-    stroke-width: 1.6;
-    opacity: 0.45;
-    transform: translate(1.5px, 1.2px);
-    filter: none;
   }
   .marquee {
     animation-duration: 1.4s;

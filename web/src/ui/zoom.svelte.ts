@@ -29,6 +29,13 @@ class Zoom {
     if (this.#height > this.#width) return 1;
     return Math.max(1, fit);
   }
+  /**
+   * how much the popups over everything are scaled (the theme chooser, toasts, the connection
+   * banner): like the app, but never down (they must stay readable on a phone, whatever look)
+   */
+  get overlay(): number {
+    return Math.max(1, this.value);
+  }
   /** the screen in the UI's own (unscaled) pixels */
   get width(): number {
     return this.#width / this.value;

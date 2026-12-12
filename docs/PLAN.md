@@ -388,7 +388,12 @@ and beside the Classic option, their tips at its edge, and a fifth straight up f
 space in the Minimal option; drawn over the popup but never over a word (the title, the tapes, the
 names); and "pick this", underlined, scribbled before an arrow's tail. Plain arrows, each its own
 scrawl, still (ui/lookArrows.ts places them from the screen, the button, the words and the gap).
-The chooser, toasts and connection banner scale with the app, never below their size · D81 performance switches
+The chooser, toasts and connection banner scale with the app, never below their size · D97 (user, 2026-12-12) running a server
+needs neither NixOS nor a service: the server can serve the web client itself (CRAZYTIME_WEB_DIR;
+the client built with VITE_SERVER_URL=/ talks to the server it came from), so one process and one
+address is the whole game; `nix run github:terriblesoftware/crazytime-online` starts it in the
+foreground, plain cargo + pnpm build it without Nix, and the NixOS module's serveWeb does the same
+as a service (README; e2e/selfhost.mjs) · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

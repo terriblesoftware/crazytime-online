@@ -1,9 +1,9 @@
 /**
- * The theme chooser's arrows (D96): a handful of red arrows scrawled close round the classic
- * option (outside the popup), every one pointing at it, each drawn in its own hurried way, like
- * arrows chalked on a wall round the right door; and beside the popup the big marquee arrow with
- * light bulbs. Pure: placed from the screen, the popup and the button, the same every time for
- * the same layout (a fixed seed). Unit-tested (lookArrows.test.ts).
+ * The theme chooser's arrows (D96): five red arrows scrawled round the classic option (outside
+ * the popup), one from each direction above and beside it, every one pointing at it, each drawn
+ * in its own poor, hurried way, like arrows chalked on a wall round the right door. Still, for
+ * now. Pure: placed from the screen, the popup and the button, the same every time for the same
+ * layout (a fixed seed). Unit-tested (lookArrows.test.ts).
  */
 
 export interface Rect {
@@ -21,13 +21,10 @@ export interface Arrow {
   readonly length: number;
   /** degrees, clockwise from pointing right; the tip points at the target */
   readonly angle: number;
-  readonly kind: "scribble" | "marquee";
   /** a scribble's strokes, pointing right in a 100 × 40 box (each one drawn differently) */
   readonly strokes: readonly string[];
   /** a scribble's pen, thicker or thinner */
   readonly pen: number;
-  /** seconds, so they do not all wiggle in step */
-  readonly delay: number;
 }
 
 /** a small seeded random generator (mulberry32) */
@@ -112,57 +109,34 @@ export function placeArrows(
   const rand = random(seed);
   const arrows: Arrow[] = [];
   const taken: Rect[] = [];
-  const aim = { x: target.x + target.w * 0.3, y: target.y + target.h / 2 };
+  const aim = { x: target.x + target.w / 2, y: target.y + target.h / 2 };
   const angleTo = (x: number, y: number) => (Math.atan2(aim.y - y, aim.x - x) * 180) / Math.PI;
-
-  // the big marquee arrow, level with the target, on whichever side has room (right first)
-  const room = Math.max(screen.w - (panel.x + panel.w), panel.x) - 24;
-  const big = Math.min(240, room);
-  if (big >= 120) {
-    const right = screen.w - (panel.x + panel.w) >= panel.x;
-    const x = right ? panel.x + panel.w + 16 + big / 2 : panel.x - 16 - big / 2;
-    const y = Math.min(Math.max(aim.y, big / 6 + 8), screen.h - big / 6 - 8);
-    arrows.push({ x, y, length: big, angle: angleTo(x, y), kind: "marquee", strokes: [], pen: 0, delay: 0 });
-    // its own box is long and flat
-    taken.push({ x: x - big / 2, y: y - big / 5, w: big, h: (big * 2) / 5 });
-  }
-
-  // the scrawls: SCRAWLS of them, as close round the button as they fit (outside the popup)
-  const cx = target.x + target.w / 2;
-  const cy = target.y + target.h / 2;
-  const candidates: { x: number; y: number; length: number; distance: number }[] = [];
-  for (let i = 0; i < 600; i++) {
-    const around = rand() * Math.PI * 2;
-    const length = 84 + rand() * 50;
-    // from just outside the button's reach to a couple of hundred pixels further
-    const distance = Math.hypot(target.w, target.h) / 2 + 40 + rand() * 280;
-    candidates.push({
-      x: cx + Math.cos(around) * distance,
-      y: cy + Math.sin(around) * distance,
-      length,
-      distance,
-    });
-  }
-  candidates.sort((a, b) => a.distance - b.distance);
-  for (const c of candidates) {
-    if (arrows.length - (big >= 120 ? 1 : 0) >= SCRAWLS) break;
-    const box = boxOf(c.x, c.y, c.length);
-    if (!inside(box, screen) || overlaps(box, panel, 8) || taken.some((t) => overlaps(box, t, 10))) continue;
-    taken.push(box);
-    arrows.push({
-      x: c.x,
-      y: c.y,
-      length: c.length,
-      // a little off, as if drawn quickly by hand
-      angle: angleTo(c.x, c.y) + (rand() - 0.5) * 8,
-      kind: "scribble",
-      strokes: scrawl(rand),
-      pen: 3.6 + rand() * 2.8,
-      delay: rand() * 1.2,
-    });
+  // one from each direction, never from below the button (an arrow there would cross the other
+  // option on its way and seem to point at it): left, up-left, up, up-right, right
+  for (const direction of DIRECTIONS) {
+    const length = 90 + rand() * 40;
+    for (let out = Math.hypot(target.w, target.h) / 2 + 30; out < 520; out += 12) {
+      const around = ((direction + (rand() - 0.5) * 24) * Math.PI) / 180;
+      const x = aim.x + Math.cos(around) * out;
+      const y = Math.min(aim.y + Math.sin(around) * out, target.y + target.h - length / 2);
+      const box = boxOf(x, y, length);
+      if (!inside(box, screen) || overlaps(box, panel, 10) || taken.some((t) => overlaps(box, t, 16)))
+        continue;
+      taken.push(box);
+      arrows.push({
+        x,
+        y,
+        length,
+        // a little off, as if drawn quickly by hand
+        angle: angleTo(x, y) + (rand() - 0.5) * 8,
+        strokes: scrawl(rand),
+        pen: 3.6 + rand() * 2.8,
+      });
+      break;
+    }
   }
   return arrows;
 }
 
-/** how many scrawled arrows there are round the button (when they fit) */
-export const SCRAWLS = 7;
+/** where the arrows come from (degrees from the button, clockwise from the right; up is -90) */
+const DIRECTIONS = [180, -140, -90, -40, 0];

@@ -381,9 +381,10 @@ first; watching then gives up the seat as if the player had left (cards to the p
 voided, the match cancelled below three). Playing again deals you in from the next match. A
 spectator has no error button, clock or keypad, and the table seats only the players
 (e2e/spectate.mjs) · D96 (user, 2026-12-12) the theme chooser recommends Classic, exaggeratedly:
-red arrows scribbled all round the popup (outside it, never over it, all jabbing at the Classic
-option) and a big marquee arrow with blinking bulbs beside it (ui/lookArrows.ts places them from
-the screen, the popup and the target; fewer on a phone) · D81 performance switches
+five poorly hand-drawn red arrows round the Classic option, one from each direction above and
+beside it (never from below, where they would cross Minimal), each scrawled its own way, still
+(ui/lookArrows.ts places them from the screen, the popup and the button; a phone has room for
+fewer). The chooser, toasts and connection banner scale with the app, never below their size · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

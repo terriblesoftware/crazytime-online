@@ -49,29 +49,6 @@
     };
   });
 
-  /** the marquee arrow's outline (pointing right, 240 × 100) and its bulbs along it */
-  const MARQUEE = [
-    [10, 30],
-    [150, 30],
-    [150, 5],
-    [235, 50],
-    [150, 95],
-    [150, 70],
-    [10, 70],
-  ] as const;
-  const BULBS = (() => {
-    const out: { x: number; y: number }[] = [];
-    const ring = [...MARQUEE, MARQUEE[0]];
-    for (let i = 0; i + 1 < ring.length; i++) {
-      const [x0, y0] = ring[i] ?? [0, 0];
-      const [x1, y1] = ring[i + 1] ?? [0, 0];
-      const steps = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 17));
-      for (let s = 0; s < steps; s++)
-        out.push({ x: x0 + ((x1 - x0) * s) / steps, y: y0 + ((y1 - y0) * s) / steps });
-    }
-    return out;
-  })();
-
   const current = $derived(session.settings.lookChosen ? session.settings.look : null);
   /** a few stars on the classic plate, at fixed places */
   const STARS = [
@@ -88,24 +65,16 @@
   <div class="arrows" aria-hidden="true">
     {#each arrows as arrow, i (i)}
       <svg
-        class="arrow {arrow.kind}"
+        class="arrow"
         style:left="{arrow.x}px"
         style:top="{arrow.y}px"
         style:width="{arrow.length}px"
         style:--angle="{arrow.angle}deg"
-        style:animation-delay="{arrow.delay}s"
-        viewBox={arrow.kind === "marquee" ? "0 0 240 100" : "0 0 100 40"}
+        viewBox="0 0 100 40"
       >
-        {#if arrow.kind === "marquee"}
-          <polygon class="sign" points={MARQUEE.map((p) => p.join(",")).join(" ")} />
-          {#each BULBS as bulb, j (j)}
-            <circle class="bulb" class:odd={j % 2 === 1} cx={bulb.x} cy={bulb.y} r="4.2" />
-          {/each}
-        {:else}
-          {#each arrow.strokes as d, j (j)}
-            <path class="chalk" {d} style:stroke-width={arrow.pen} />
-          {/each}
-        {/if}
+        {#each arrow.strokes as d, j (j)}
+          <path class="chalk" {d} style:stroke-width={arrow.pen} />
+        {/each}
       </svg>
     {/each}
   </div>
@@ -169,13 +138,6 @@
     position: absolute;
     overflow: visible;
     transform: translate(-50%, -50%) rotate(var(--angle));
-    animation: nudge 0.9s ease-in-out infinite;
-  }
-  /* each one keeps jabbing toward the classic option */
-  @keyframes nudge {
-    50% {
-      transform: translate(-50%, -50%) rotate(var(--angle)) translateX(9px);
-    }
   }
   .chalk {
     fill: none;
@@ -185,31 +147,6 @@
     stroke-linejoin: round;
     filter: drop-shadow(0 0 3px rgb(224 38 44 / 55%));
   }
-  .marquee {
-    animation-duration: 1.4s;
-    filter: drop-shadow(0 6px 14px rgb(0 0 0 / 55%)) drop-shadow(0 0 16px rgb(255 60 60 / 35%));
-  }
-  .sign {
-    fill: #b3161b;
-    stroke: #5c0a0e;
-    stroke-width: 4;
-    stroke-linejoin: round;
-  }
-  .bulb {
-    fill: #fff3c4;
-    filter: drop-shadow(0 0 3px #ffd36a);
-    animation: bulbs 0.7s steps(1) infinite;
-  }
-  .bulb.odd {
-    animation-delay: 0.35s;
-  }
-  @keyframes bulbs {
-    50% {
-      fill: #7a3a1a;
-      filter: none;
-    }
-  }
-
   .panel {
     position: relative;
     z-index: 1;

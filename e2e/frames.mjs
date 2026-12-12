@@ -18,7 +18,7 @@ await page.waitForTimeout(800);
 await page.getByRole("button", { name: /HOST GAME/i }).click();
 await page.waitForFunction(() => globalThis.__session.model.lobby !== null);
 for (let i = 0; i < 3; i++) {
-  await page.evaluate(() => globalThis.__session.addBot("Casual"));
+  await page.evaluate(() => globalThis.__session.addBot("Level2"));
   await page.waitForTimeout(120);
 }
 const lobby = await page.evaluate(() => globalThis.__session.model.lobby);

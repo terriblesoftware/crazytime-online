@@ -37,11 +37,11 @@ use crate::{
 #[ts(export)]
 pub enum BotDifficulty {
     /// slow, forgetful, often misses errors
-    Rookie,
-    Casual,
-    Sharp,
+    Level1,
+    Level2,
+    Level3,
     /// fast and nearly flawless
-    Ace,
+    Level4,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -73,7 +73,7 @@ pub struct BotPolicy {
 impl BotPolicy {
     pub const fn for_difficulty(difficulty: BotDifficulty) -> Self {
         match difficulty {
-            BotDifficulty::Rookie => Self {
+            BotDifficulty::Level1 => Self {
                 difficulty,
                 move_ms: 1900.0,
                 hit_ms: 1800.0,
@@ -87,7 +87,7 @@ impl BotPolicy {
                 vigilance: 0.35,
                 confusion: 0.08,
             },
-            BotDifficulty::Casual => Self {
+            BotDifficulty::Level2 => Self {
                 difficulty,
                 move_ms: 1300.0,
                 hit_ms: 1300.0,
@@ -101,7 +101,7 @@ impl BotPolicy {
                 vigilance: 0.55,
                 confusion: 0.03,
             },
-            BotDifficulty::Sharp => Self {
+            BotDifficulty::Level3 => Self {
                 difficulty,
                 move_ms: 900.0,
                 hit_ms: 950.0,
@@ -115,7 +115,7 @@ impl BotPolicy {
                 vigilance: 0.8,
                 confusion: 0.012,
             },
-            BotDifficulty::Ace => Self {
+            BotDifficulty::Level4 => Self {
                 difficulty,
                 move_ms: 650.0,
                 hit_ms: 700.0,
@@ -455,7 +455,7 @@ mod tests {
         notice: 1.0,
         vigilance: 1.0,
         confusion: 0.0,
-        ..BotPolicy::for_difficulty(BotDifficulty::Ace)
+        ..BotPolicy::for_difficulty(BotDifficulty::Level4)
     };
 
     #[test]
@@ -595,8 +595,8 @@ mod tests {
                 .sum::<u128>()
                 / 500
         };
-        let rookie = mean(BotDifficulty::Rookie, &mut rng);
-        let ace = mean(BotDifficulty::Ace, &mut rng);
+        let rookie = mean(BotDifficulty::Level1, &mut rng);
+        let ace = mean(BotDifficulty::Level4, &mut rng);
         assert!(rookie > ace * 2, "rookie {rookie}ms vs ace {ace}ms");
         assert!(ace >= 150);
     }
@@ -604,7 +604,7 @@ mod tests {
     #[test]
     fn followers_are_much_quicker_than_the_first_hand() {
         let mut rng = StdRng::seed_from_u64(3);
-        let policy = BotPolicy::for_difficulty(BotDifficulty::Casual);
+        let policy = BotPolicy::for_difficulty(BotDifficulty::Level2);
         let first = exp_hit(&[0, 1, 2, 3], HitType::Single);
         let last = exp_hit(&[3], HitType::Single);
         let mean = |expectation: &Expectation, rng: &mut StdRng| {
@@ -627,7 +627,7 @@ mod tests {
     #[test]
     fn a_waiting_bot_hurries_up_when_others_hit() {
         let mut rng = StdRng::seed_from_u64(4);
-        let policy = BotPolicy::for_difficulty(BotDifficulty::Rookie);
+        let policy = BotPolicy::for_difficulty(BotDifficulty::Level1);
         let three_down = exp_hit(&[3], HitType::Single);
         let sooner = follow_sooner(
             &view(3, &three_down),

@@ -87,7 +87,7 @@ await page.waitForFunction(() => globalThis.__session.model.lobby !== null);
 await page.waitForTimeout(500);
 await audit("lobby-alone");
 for (let i = 0; i < 3; i++) {
-  await page.evaluate(() => globalThis.__session.addBot("Casual"));
+  await page.evaluate(() => globalThis.__session.addBot("Level2"));
   await page.waitForTimeout(150);
 }
 await page.waitForTimeout(400);

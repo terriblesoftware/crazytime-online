@@ -4,7 +4,7 @@ import { launch, hostWithBots, send, outDir } from "./lib.mjs";
 
 const out = outDir(process.argv[2] ?? "mistakes");
 const seconds = Number(process.argv[3] ?? 120);
-const level = process.argv[4] ?? "Casual";
+const level = process.argv[4] ?? "Level2";
 const extraRules = Number(process.argv[5] ?? 4);
 const { browser, page, problems } = await launch();
 await hostWithBots(page, "http://localhost:5173/", [level, level, level, level, level]);

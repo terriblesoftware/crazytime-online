@@ -38,7 +38,7 @@ await page.waitForFunction(() => globalThis.__session.model.lobby !== null);
 await wait(700);
 await shot("lobby-alone");
 for (let i = 0; i < 4; i++) {
-  await page.evaluate(() => globalThis.__session.addBot("Casual"));
+  await page.evaluate(() => globalThis.__session.addBot("Level2"));
   await wait(150);
 }
 await wait(400);
@@ -88,7 +88,7 @@ await wait(350);
 await shot("hit-palm-up");
 
 // the server plays for you until the match ends
-await send(page, { SetAutopilot: "Casual" });
+await send(page, { SetAutopilot: "Level2" });
 let shotVerdict = false;
 let shotReveal = false;
 for (let i = 0; i < 80; i++) {

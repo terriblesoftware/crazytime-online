@@ -3,7 +3,7 @@ import { launch, hostWithBots, send, outDir } from "./lib.mjs";
 
 const out = outDir(process.argv[2] ?? "trace");
 const { browser, page, problems } = await launch({ width: 1600, height: 1000 });
-await hostWithBots(page, "http://localhost:5173/", ["Rookie", "Rookie", "Rookie", "Casual"]);
+await hostWithBots(page, "http://localhost:5173/", ["Level1", "Level1", "Level1", "Level2"]);
 await page.waitForTimeout(500);
 for (let i = 0; i < 4; i++) await send(page, "AddNewRule");
 await page.waitForTimeout(300);
@@ -14,7 +14,7 @@ await page.evaluate(() => {
   const s = globalThis.__session.model.lobby.settings;
   globalThis.__session.send({ SetSettings: { ...s, auto_start_round: null } });
 });
-await send(page, { SetAutopilot: "Rookie" });
+await send(page, { SetAutopilot: "Level1" });
 await send(page, "StartMatch");
 let found = false;
 for (let k = 0; k < 40 && !found; k++) {

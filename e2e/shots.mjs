@@ -35,7 +35,7 @@ await page.locator(".square").waitFor();
 await wait(500);
 await shot("02-lobby-empty");
 
-await page.locator("select").first().selectOption("Sharp");
+await page.locator("select").first().selectOption("Level3");
 for (let i = 0; i < 5; i++) {
   await page.getByRole("button", { name: "ADD BOT" }).click();
   await wait(150);

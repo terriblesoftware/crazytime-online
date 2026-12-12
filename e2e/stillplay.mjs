@@ -19,10 +19,10 @@ const rocker = await page.locator(".perf [role=switch]").getAttribute("aria-chec
 if (rocker !== "false") fail(`animations switch should show off: ${rocker}`);
 if (await page.evaluate(() => document.querySelector(".space canvas")?.classList.contains("live"))) fail("background should be still");
 
-await hostWithBots(page, "http://localhost:5173/", ["Casual", "Casual", "Casual"]);
+await hostWithBots(page, "http://localhost:5173/", ["Level2", "Level2", "Level2"]);
 await page.waitForTimeout(800);
 await page.screenshot({ path: `${out}/2-lobby.png` });
-await send(page, { SetAutopilot: "Casual" });
+await send(page, { SetAutopilot: "Level2" });
 await send(page, "StartMatch");
 await page.waitForFunction(() => globalThis.__session.model.lobby?.game?.match?.round, null, { timeout: 15000 });
 // the round banner stays up about a second

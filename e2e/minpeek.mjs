@@ -13,7 +13,7 @@ await page.waitForTimeout(800);
 await page.getByRole("button", { name: /HOST GAME/i }).click();
 await page.waitForFunction(() => globalThis.__session.model.lobby !== null);
 for (let i = 0; i < 3; i++) {
-  await page.evaluate(() => globalThis.__session.addBot("Casual"));
+  await page.evaluate(() => globalThis.__session.addBot("Level2"));
   await page.waitForTimeout(120);
 }
 const lobby = await page.evaluate(() => globalThis.__session.model.lobby);
@@ -21,7 +21,7 @@ const lobby = await page.evaluate(() => globalThis.__session.model.lobby);
 await send(page, { SetSettings: { ...lobby.settings, action_timeout_rate: 60000 } });
 await send(page, "StartMatch");
 // the server plays your seat too (if you start the round, nobody else may reveal)
-await send(page, { SetAutopilot: "Casual" });
+await send(page, { SetAutopilot: "Level2" });
 const held = () => page.locator(".held").count();
 let read = null;
 for (let attempt = 0; attempt < 8 && !read; attempt++) {

@@ -14,14 +14,14 @@ for (const look of ["classic", "minimal"]) {
   await page.getByRole("button", { name: /HOST GAME/i }).click();
   await page.waitForFunction(() => globalThis.__session.model.lobby !== null);
   for (let i = 0; i < 4; i++) {
-    await page.evaluate(() => globalThis.__session.addBot("Casual"));
+    await page.evaluate(() => globalThis.__session.addBot("Level2"));
     await page.waitForTimeout(150);
   }
   const lobby = await page.evaluate(() => globalThis.__session.model.lobby);
   await send(page, { SetSettings: { ...lobby.settings, action_timeout_rate: 60000 } });
   await send(page, "StartMatch");
   await page.waitForFunction(() => globalThis.__session.model.lobby.game?.match?.round);
-  await send(page, { SetAutopilot: "Casual" });
+  await send(page, { SetAutopilot: "Level2" });
   // a few cards in, with something happening on the table
   await page.waitForFunction(
     () => Object.values(globalThis.__session.model.lobby.game?.match?.round?.revealed ?? {}).flat().length >= 5,

@@ -21,7 +21,7 @@ async function dragTo(from, to, shot) {
   await page.mouse.up();
 }
 
-await hostWithBots(page, "http://localhost:5173/", ["Casual", "Casual", "Casual"]);
+await hostWithBots(page, "http://localhost:5173/", ["Level2", "Level2", "Level2"]);
 await page.waitForTimeout(800);
 const wall = page.locator(".wall");
 await wall.screenshot({ path: `${out}/1-idle.png` });

@@ -78,7 +78,7 @@ note((await page.evaluate(() => globalThis.__session.model.lobby.players.length)
 await page.locator("[role=option]").nth(1).getByRole("radio", { name: "4" }).click();
 await page.waitForTimeout(300);
 note(
-  (await page.evaluate(() => globalThis.__session.model.lobby.players[1].bot)) === "Ace",
+  (await page.evaluate(() => globalThis.__session.model.lobby.players[1].bot)) === "Level4",
   "a bot's level 4 did not stick",
 );
 await page.locator("[role=option]").nth(4).click();
@@ -136,7 +136,7 @@ await shot(page, "rule-name-typed");
 await page.getByRole("button", { name: "Delete a digit" }).click();
 await page.waitForTimeout(500);
 
-await send(page, { SetAutopilot: "Casual" });
+await send(page, { SetAutopilot: "Level2" });
 const seen = new Set();
 for (let i = 0; i < 40; i++) {
   await page.waitForTimeout(1500);

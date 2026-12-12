@@ -23,7 +23,7 @@
   /** the player picked in the list, for the host's keys beside it (shared with the minimal look) */
   const picked = $derived(panel.picked);
   const pickedPlayer = $derived(lobby.players.find((p) => p.id === picked) ?? null);
-  let newBot: BotDifficulty = $state("Casual");
+  let newBot: BotDifficulty = $state("Level2");
 </script>
 
 <h3 class="label">{t.sidebar.players} · {lobby.players.length}</h3>

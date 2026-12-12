@@ -5,9 +5,9 @@ import { launch, hostWithBots, send, outDir } from "./lib.mjs";
 const out = outDir(process.argv[2] ?? "peek");
 const { browser, page, problems } = await launch({ width: 1600, height: 900 });
 const fail = (m) => problems.push(m);
-await hostWithBots(page, "http://localhost:5173/", ["Casual", "Casual", "Casual"]);
+await hostWithBots(page, "http://localhost:5173/", ["Level2", "Level2", "Level2"]);
 await page.waitForTimeout(600);
-await send(page, { SetAutopilot: "Casual" });
+await send(page, { SetAutopilot: "Level2" });
 await send(page, "StartMatch");
 // the bots keep playing (and rounds end, taking the cards away): hover a pile that is on the
 // table right now, and try again if a round end takes it first

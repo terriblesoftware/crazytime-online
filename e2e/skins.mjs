@@ -3,7 +3,7 @@ import { launch, hostWithBots, outDir } from "./lib.mjs";
 
 const out = outDir(process.argv[2] ?? "skins");
 const { browser, page, problems } = await launch();
-await hostWithBots(page, "http://localhost:5173/", ["Casual"]);
+await hostWithBots(page, "http://localhost:5173/", ["Level2"]);
 await page.getByRole("button", { name: "Skin tone 4" }).click();
 await page.getByRole("button", { name: "Sleeve colour 5" }).click();
 await page.waitForTimeout(400);

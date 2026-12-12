@@ -4,7 +4,7 @@ import { launch, hostWithBots, send, outDir } from "./lib.mjs";
 const out = outDir(process.argv[2] ?? "palm");
 const { browser, page, problems } = await launch();
 const shot = async (name, hit) => {
-  await hostWithBots(page, "http://localhost:5173/", ["Rookie", "Rookie", "Rookie"]);
+  await hostWithBots(page, "http://localhost:5173/", ["Level1", "Level1", "Level1"]);
     await page.waitForTimeout(600);
   await send(page, "StartMatch");
   await page.waitForFunction(() => globalThis.__session.model.lobby?.game?.match?.round, null, { timeout: 15000 });

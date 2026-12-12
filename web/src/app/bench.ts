@@ -52,11 +52,11 @@ export async function runBench(target: string): Promise<void> {
     // a match: host, three bots, you on autopilot
     session.host();
     await wait(2500);
-    for (const level of ["Ace", "Sharp", "Casual"] as const) {
+    for (const level of ["Level4", "Level3", "Level2"] as const) {
       session.addBot(level);
       await wait(200);
     }
-    session.send({ SetAutopilot: "Ace" });
+    session.send({ SetAutopilot: "Level4" });
     session.send("StartMatch");
     await wait(9000); // the arrival cutscene, then the match gets going
     for (const level of ["space", "painted", "still"] as const) {

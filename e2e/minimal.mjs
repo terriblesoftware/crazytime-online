@@ -24,7 +24,7 @@ async function open(viewport, name) {
   await page.waitForFunction(() => globalThis.__session.model.lobby !== null, null, { timeout: 5000 });
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${out}/${name}-2-lobby-alone.png` });
-  for (const level of ["Casual", "Casual", "Casual", "Casual", "Casual"]) {
+  for (const level of ["Level2", "Level2", "Level2", "Level2", "Level2"]) {
     await page.evaluate((l) => globalThis.__session.addBot(l), level);
     await page.waitForTimeout(120);
   }

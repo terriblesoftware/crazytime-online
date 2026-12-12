@@ -13,8 +13,10 @@ import { fromDraft, toDraft, type SettingsDraft } from "$ui/settingsDraft";
  * of what each tab lists, in which order, that both looks draw.
  */
 
-/** the bots' difficulties, easiest first (shown as levels 1-4 in both looks) */
-export const BOT_LEVELS: readonly BotDifficulty[] = ["Rookie", "Casual", "Sharp", "Ace"];
+/** the bots' difficulties, easiest first (shown as difficulty 1-4 in both looks) */
+export const BOT_LEVELS: readonly BotDifficulty[] = ["Level1", "Level2", "Level3", "Level4"];
+/** a bot's difficulty as the number players see, 1-4 */
+export const botLevel = (difficulty: BotDifficulty): number => BOT_LEVELS.indexOf(difficulty) + 1;
 
 /** the two default rules stay; the host can remove the others (a server rule) */
 export const isBuiltInRule = (rule: RuleInfo): boolean => rule.id <= 1;

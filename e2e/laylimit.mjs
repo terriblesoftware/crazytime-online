@@ -15,7 +15,7 @@ const mine = () =>
 const myLays = () =>
   page.evaluate(() => globalThis.__session.log.filter((e) => e.text.startsWith("Player #1: said") || e.text.startsWith("Player #1: laid")).length);
 
-await hostWithBots(page, "http://localhost:5173/", ["Rookie", "Rookie", "Rookie"]);
+await hostWithBots(page, "http://localhost:5173/", ["Level1", "Level1", "Level1"]);
 await page.waitForTimeout(600);
 await send(page, "StartMatch");
 await page.waitForFunction(() => globalThis.__session.model.lobby?.game?.match?.round, null, { timeout: 15000 });

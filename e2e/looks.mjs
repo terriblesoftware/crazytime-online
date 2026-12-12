@@ -45,7 +45,7 @@ await look("classic");
 await page.getByRole("button", { name: "HOST GAME" }).click();
 await page.locator(".square").waitFor();
 for (let i = 0; i < 3; i++) {
-  await page.evaluate(() => globalThis.__session.addBot("Casual"));
+  await page.evaluate(() => globalThis.__session.addBot("Level2"));
   await page.waitForTimeout(120);
 }
 const lobby = await page.evaluate(() => globalThis.__session.model.lobby);

@@ -16,6 +16,7 @@
     type Tab,
     hasAddedRules,
     spectate,
+    botLevel,
   } from "$ui/panel.svelte";
   import { SETTINGS_FIELDS } from "$ui/settingsDraft";
   import FlatHand from "$ui/minimal/FlatHand.svelte";
@@ -52,7 +53,7 @@
     lobbySettings.follow(lobby.settings);
   });
 
-  let newBot: BotDifficulty = $state("Casual");
+  let newBot: BotDifficulty = $state("Level2");
   let confirmLeave = $state(false);
   const watching = $derived(isSpectating(lobby));
 
@@ -102,7 +103,7 @@
                   {seat.name}
                   {#if seat.you}<span class="tag accent">{M.you}</span>{/if}
                   {#if seat.bot}<span class="tag">
-                      {t.lobby.bot} · {BOT_LEVELS.indexOf(seat.bot) + 1}
+                      {t.lobby.botDifficulty(botLevel(seat.bot))}
                     </span>{/if}
                   {#if seat.offline}<span class="tag">{t.lobby.offline}</span>{/if}
                 </span>

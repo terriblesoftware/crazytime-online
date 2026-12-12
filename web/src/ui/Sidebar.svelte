@@ -7,7 +7,7 @@
   import ErrorTrace from "$ui/ErrorTrace.svelte";
   import LobbyPanel from "$ui/LobbyPanel.svelte";
   import NameDialog from "$ui/NameDialog.svelte";
-  import { TABS, lobbySettings, panel, seatRows, hasAddedRules, spectate } from "$ui/panel.svelte";
+  import { TABS, lobbySettings, panel, seatRows, hasAddedRules, spectate, botLevel } from "$ui/panel.svelte";
   import { SETTINGS_FIELDS } from "$ui/settingsDraft";
 
   // which tab, what each tab lists and the settings form are shared with the minimal look (ui/panel.svelte.ts)
@@ -104,7 +104,7 @@
                 {seat.name}
                 {#if seat.you}<em>{t.lobby.you}</em>{/if}
                 {#if seat.bot}<small class="tagline">
-                    {t.lobby.bot} · {seat.bot.toUpperCase()}
+                    {t.lobby.botDifficulty(botLevel(seat.bot))}
                   </small>{/if}
                 {#if seat.offline}<small class="tagline">{t.lobby.offline}</small>{/if}
               </span>

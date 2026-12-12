@@ -7,8 +7,8 @@ const seconds = Number(process.argv[3] ?? 40);
 const extraRules = Number(process.argv[4] ?? 3);
 const { browser, page, problems } = await launch({ width: Number(process.env.VW ?? 1600), height: Number(process.env.VH ?? 900) });
 
-await hostWithBots(page, "http://localhost:5173/", ["Ace", "Sharp", "Casual", "Rookie", "Sharp"]);
-await send(page, { SetAutopilot: "Ace" });
+await hostWithBots(page, "http://localhost:5173/", ["Level4", "Level3", "Level2", "Level1", "Level3"]);
+await send(page, { SetAutopilot: "Level4" });
 await send(page, { SetSettings: { max_players: 12, expected_error_reaction_time: 2000, cards_removed_at_correct_error_report: 1, max_cards_picked_up_when_losing: { Finite: 5 }, n_cards_per_player: 4, action_timeout_rate: 10000, auto_start_match: 4000, auto_start_round: 2500 } });
 await page.waitForTimeout(300);
 await page.waitForTimeout(700);

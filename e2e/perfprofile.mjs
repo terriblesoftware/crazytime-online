@@ -10,9 +10,9 @@ await cdp.send("Performance.enable");
 await cdp.send("Profiler.enable");
 await cdp.send("Profiler.setSamplingInterval", { interval: 200 });
 
-await hostWithBots(page, "http://localhost:5173/", ["Casual", "Casual", "Casual", "Casual", "Casual"]);
+await hostWithBots(page, "http://localhost:5173/", ["Level2", "Level2", "Level2", "Level2", "Level2"]);
 await page.waitForTimeout(800);
-await send(page, { SetAutopilot: "Casual" });
+await send(page, { SetAutopilot: "Level2" });
 await send(page, "StartMatch");
 await page.waitForFunction(() => globalThis.__session.model.lobby?.game?.match?.round, null, { timeout: 15000 });
 await page.waitForTimeout(1500);

@@ -7,9 +7,9 @@ const out = outDir(process.argv[2] ?? "holdreveal");
 const { browser, page, problems } = await launch({ width: 1600, height: 900 });
 const fail = (m) => problems.push(m);
 const table = (fn, arg) => page.evaluate(([f, a]) => globalThis.__table[f](a), [fn, arg]);
-await hostWithBots(page, "http://localhost:5173/", ["Ace", "Ace", "Ace"]);
+await hostWithBots(page, "http://localhost:5173/", ["Level4", "Level4", "Level4"]);
 await page.waitForTimeout(600);
-await send(page, { SetAutopilot: "Ace" });
+await send(page, { SetAutopilot: "Level4" });
 await send(page, "StartMatch");
 // a bot with a card on the table
 const bot = await page

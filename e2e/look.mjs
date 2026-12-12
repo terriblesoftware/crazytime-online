@@ -3,14 +3,14 @@ import { launch, hostWithBots, send, outDir } from "./lib.mjs";
 
 const out = outDir(process.argv[2] ?? "look");
 const { browser, page, problems } = await launch({ width: Number(process.env.VW ?? 1600), height: Number(process.env.VH ?? 900) });
-await hostWithBots(page, "http://localhost:5173/", ["Casual", "Casual", "Casual", "Casual", "Casual"]);
+await hostWithBots(page, "http://localhost:5173/", ["Level2", "Level2", "Level2", "Level2", "Level2"]);
 await page.waitForTimeout(800);
 await send(page, "AddNewRule");
 await send(page, "AddNewRule");
 await page.waitForTimeout(300);
 await page.mouse.click(5, 5);
 await page.waitForTimeout(800);
-await send(page, { SetAutopilot: "Casual" });
+await send(page, { SetAutopilot: "Level2" });
 await send(page, "StartMatch");
 await page.waitForFunction(() => globalThis.__session.model.lobby?.game?.match?.round, null, { timeout: 15000 });
 await page.waitForTimeout(5200);

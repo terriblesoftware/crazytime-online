@@ -25,6 +25,7 @@ function snapshot(players = 3): LobbyInfo {
       online: true,
       bot: null,
       skin: { Human: { tone: 1, sleeve: id } },
+      spectating: false,
     })),
     host: 0,
     settings,
@@ -143,6 +144,31 @@ describe("reduce", () => {
     expect(totalCards(model)).toBe(63);
   });
 
+  it("a player who starts watching gives up their seat, and stays in the lobby", () => {
+    const model = run(
+      { ConnectedToLobby: snapshot(4) },
+      roundStarted,
+      say(0),
+      say(1),
+      say(2),
+      say(3),
+      { SpectatingChanged: { player_id: 3, spectating: true } },
+      { RoundEnded: { Voided: { player_left: 3 } } },
+    );
+    expect(model.lobby?.game.match?.seats.map((s) => s.id)).toEqual([0, 1, 2]);
+    expect(model.lobby?.players.map((p) => [p.id, p.spectating])).toEqual([
+      [0, false],
+      [1, false],
+      [2, false],
+      [3, true],
+    ]);
+    expect(totalCards(model)).toBe(63);
+    // playing again changes nothing in the running match (they are dealt in next match)
+    const again = reduce(model, { SpectatingChanged: { player_id: 3, spectating: false } });
+    expect(again.lobby?.game.match?.seats.map((s) => s.id)).toEqual([0, 1, 2]);
+    expect(again.lobby?.players.find((p) => p.id === 3)?.spectating).toBe(false);
+  });
+
   it("tracks scheduling and pausing", () => {
     let model = run(
       { ConnectedToLobby: snapshot() },
@@ -166,7 +192,16 @@ describe("reduce", () => {
   it("renames, joins, leaves and changes host", () => {
     const model = run(
       { ConnectedToLobby: snapshot() },
-      { PlayerJoined: { id: 3, name: "Player #4", online: true, bot: "Sharp", skin: "Robot" } },
+      {
+        PlayerJoined: {
+          id: 3,
+          name: "Player #4",
+          online: true,
+          bot: "Sharp",
+          skin: "Robot",
+          spectating: false,
+        },
+      },
       { PlayerRenamed: { player_id: 1, name: "Bea" } },
       { PlayerOffline: 2 },
       { HostChanged: 1 },

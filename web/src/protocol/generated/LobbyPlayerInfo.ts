@@ -7,4 +7,8 @@ export type LobbyPlayerInfo = { id: PlayerId, name: string, online: boolean,
 /**
  * set for computer players
  */
-bot: BotDifficulty | null, skin: HandSkin, };
+bot: BotDifficulty | null, skin: HandSkin, 
+/**
+ * watching: not dealt into matches
+ */
+spectating: boolean, };

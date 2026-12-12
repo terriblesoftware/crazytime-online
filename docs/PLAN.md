@@ -372,7 +372,15 @@ hit pile completes within the error reaction time of a mistaken hit, the round e
 reasonable player takes another rule for "hit with one hand" or "count backwards"), and a misread
 card never seems to trigger a base rule (the atomic clock no longer passes for the time machine:
 bots reversed the count on atomic clocks); they can still miss a base rule (count on after a time
-machine, not hit), half-notice a double rule, or misread a card into an added rule · D81 performance switches
+machine, not hit), half-notice a double rule, or misread a card into an added rule · D95 (user, 2026-12-12)
+spectating: SPECTATE / JOIN NEXT MATCH above LEAVE LOBBY in both looks (ui/panel.svelte.ts
+spectate). A spectator is not dealt into matches and does not count towards the three a match
+needs (server: LobbyPlayers::seat_order; ClientMessage::SetSpectating, ServerMessage::
+SpectatingChanged). Seated in the running match (in a round or between rounds), a warning asks
+first; watching then gives up the seat as if the player had left (cards to the pool, the round
+voided, the match cancelled below three). Playing again deals you in from the next match. A
+spectator has no error button, clock or keypad, and the table seats only the players
+(e2e/spectate.mjs) · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

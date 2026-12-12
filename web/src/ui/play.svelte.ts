@@ -1,5 +1,5 @@
 import { session } from "$app/session.svelte";
-import { fallbackName, isHost, mySeat, playerName, type LobbyModel } from "$model/model";
+import { fallbackName, isHost, mySeat, playerName, playing, type LobbyModel } from "$model/model";
 import { CLOCK_OFF, clockStep, type ClockEvent, type ClockState } from "$input/clock";
 import { commandForKey } from "$input/keymap";
 import type { HitType } from "$protocol/generated/HitType";
@@ -243,7 +243,9 @@ class Play {
     const paused = game.autoStartPaused;
     const end = game.lastMatchEnd;
     const next = this.secondsUntil(game.nextMatchAt);
-    const few = lobby.players.length < 3;
+    // spectators do not play: they do not count towards the three a match needs
+    const players = playing(lobby).length;
+    const few = players < 3;
     return {
       title:
         end && typeof end === "object"
@@ -254,7 +256,7 @@ class Play {
       /** a match was won (the title is the winner) */
       won: end !== null && typeof end === "object",
       text: few
-        ? t.game.tooFew(lobby.players.length)
+        ? t.game.tooFew(players)
         : paused
           ? t.game.paused
           : next !== null

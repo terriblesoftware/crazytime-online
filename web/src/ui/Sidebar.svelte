@@ -2,18 +2,19 @@
   import PerfToggles from "$ui/PerfToggles.svelte";
   import Knob from "$ui/Knob.svelte";
   import { session } from "$app/session.svelte";
-  import { isHost, playerName, type LobbyModel } from "$model/model";
+  import { isHost, isSpectating, playerName, type LobbyModel } from "$model/model";
   import { t } from "$i18n/en";
   import ErrorTrace from "$ui/ErrorTrace.svelte";
   import LobbyPanel from "$ui/LobbyPanel.svelte";
   import NameDialog from "$ui/NameDialog.svelte";
-  import { TABS, lobbySettings, panel, seatRows, hasAddedRules } from "$ui/panel.svelte";
+  import { TABS, lobbySettings, panel, seatRows, hasAddedRules, spectate } from "$ui/panel.svelte";
   import { SETTINGS_FIELDS } from "$ui/settingsDraft";
 
   // which tab, what each tab lists and the settings form are shared with the minimal look (ui/panel.svelte.ts)
   let { lobby }: { lobby: LobbyModel } = $props();
 
   let confirmLeave = $state(false);
+  const watching = $derived(isSpectating(lobby));
 
   const tab = $derived(panel.tab(lobby));
   const collapsed = $derived(panel.collapsed);
@@ -243,6 +244,12 @@
     {/if}
   </div>
   <footer class="leave">
+    {#if !confirmLeave}
+      <!-- watch instead of playing, or play again from the next match -->
+      <button class="pbtn small watch" class:on={watching} onclick={() => spectate.toggle(lobby)}>
+        <span>{watching ? t.sidebar.play : t.sidebar.spectate}</span>
+      </button>
+    {/if}
     {#if confirmLeave}
       <span class="ask">{t.sidebar.leaveAsk}</span>
       <button class="pbtn small danger" onclick={() => session.send("LeaveLobby")}>
@@ -330,6 +337,10 @@
   .collapsed .leave span {
     display: none;
   }
+  /* folded away: only the way out stays */
+  .collapsed .leave .watch {
+    display: none;
+  }
   .leave {
     display: flex;
     flex-wrap: wrap;
@@ -337,6 +348,13 @@
     align-items: center;
     padding: 8px;
     border-top: 2px solid var(--frame-lo);
+  }
+  /* SPECTATE / JOIN NEXT MATCH, a row of its own above LEAVE LOBBY */
+  .leave .watch {
+    width: 100%;
+  }
+  .leave .watch.on {
+    color: var(--accent);
   }
   .leave .exit {
     display: flex;

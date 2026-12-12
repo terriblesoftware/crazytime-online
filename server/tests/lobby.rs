@@ -636,3 +636,72 @@ fn the_same_seed_plays_the_same_game() {
         assert_eq!(first, bot_matches(seed), "seed {seed}");
     }
 }
+
+#[test]
+fn a_spectator_is_not_dealt_in_and_does_not_count() {
+    let mut sim = three_players();
+    sim.join("dan");
+    let dan = sim.id("dan");
+    sim.send("dan", LobbyMessage::SetSpectating(true));
+    assert!(has(sim.log("host"), |m| matches!(
+        m,
+        ServerMessage::SpectatingChanged { player_id, spectating: true } if *player_id == dan
+    )));
+    start_round(&mut sim);
+    let seated = |sim: &Sim, id| {
+        sim.lobby
+            .game()
+            .current_match
+            .as_ref()
+            .is_some_and(|m| m.players.contains(&id))
+    };
+    assert!(!seated(&sim, dan), "a spectator is not dealt in");
+    assert_eq!(
+        sim.lobby
+            .game()
+            .current_match
+            .as_ref()
+            .map(|m| m.players.n_players()),
+        Some(3)
+    );
+    // playing again: dealt into the next match, not this one
+    sim.send("dan", LobbyMessage::SetSpectating(false));
+    assert!(!seated(&sim, dan));
+    sim.host(HostMessage::CancelMatch);
+    sim.host(HostMessage::StartMatch);
+    assert!(seated(&sim, dan));
+}
+
+#[test]
+fn watching_mid_round_gives_up_the_seat_like_leaving() {
+    let mut sim = three_players();
+    sim.join("dan");
+    start_round(&mut sim);
+    let dan = sim.id("dan");
+    sim.send("dan", LobbyMessage::SetSpectating(true));
+    // the round is voided and the seat is gone, but dan is still in the lobby, watching
+    assert!(has(
+        sim.log("host"),
+        |m| matches!(m, ServerMessage::RoundEnded(RoundTerminationType::Voided { player_left }) if *player_left == dan)
+    ));
+    let current = sim
+        .lobby
+        .game()
+        .current_match
+        .as_ref()
+        .expect("three still play");
+    assert!(!current.players.contains(&dan));
+    assert_eq!(current.total_cards(), crazytime_server::card::TOTAL_CARDS);
+    assert!(sim.lobby.player_of(&sim.clients["dan"].session).is_some());
+    // spectators do not count: down to two players, the next match cannot start
+    sim.send("cid", LobbyMessage::SetSpectating(true));
+    assert!(has(sim.log("host"), |m| matches!(
+        m,
+        ServerMessage::MatchEnded(MatchTerminationType::MatchCancelled)
+    )));
+    sim.host(HostMessage::StartMatch);
+    assert!(has(sim.log("host"), |m| matches!(
+        m,
+        ServerMessage::Error(ErrorMessage::TooFewPlayers)
+    )));
+}

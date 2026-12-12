@@ -1,6 +1,6 @@
 <script lang="ts">
   import { session } from "$app/session.svelte";
-  import { isHost, playerName, type LobbyModel } from "$model/model";
+  import { isHost, isSpectating, playerName, type LobbyModel } from "$model/model";
   import type { BotDifficulty } from "$protocol/generated/BotDifficulty";
   import { DEFAULT_SKIN, SKIN_TONES, SLEEVES } from "$theme/art/hands";
   import { t } from "$i18n/en";
@@ -15,6 +15,7 @@
     skinParts,
     type Tab,
     hasAddedRules,
+    spectate,
   } from "$ui/panel.svelte";
   import { SETTINGS_FIELDS } from "$ui/settingsDraft";
   import FlatHand from "$ui/minimal/FlatHand.svelte";
@@ -53,6 +54,7 @@
 
   let newBot: BotDifficulty = $state("Casual");
   let confirmLeave = $state(false);
+  const watching = $derived(isSpectating(lobby));
 
   const pick = (id: number) => (panel.picked = panel.picked === id ? null : id);
 
@@ -157,6 +159,7 @@
                 {#if player.id === lobby.you}<span class="tag accent">{M.you}</span>{/if}
                 {#if player.id === lobby.host}<span class="tag">{t.lobby.host}</span>{/if}
                 {#if !player.online}<span class="tag">{t.lobby.offline}</span>{/if}
+                {#if player.spectating}<span class="tag">{t.lobby.watching}</span>{/if}
               </span>
               {#if player.bot}
                 <div class="m-seg levels" role="radiogroup" aria-label={t.lobby.botLevel(player.name)}>
@@ -328,6 +331,12 @@
     {/if}
 
     <div class="leave">
+      {#if !confirmLeave}
+        <!-- watch instead of playing, or play again from the next match -->
+        <button class="m-btn wide watch" class:primary={watching} onclick={() => spectate.toggle(lobby)}>
+          <Icon name={watching ? "play" : "eye"} size={18} />{watching ? t.sidebar.play : t.sidebar.spectate}
+        </button>
+      {/if}
       {#if confirmLeave}
         <span>{t.sidebar.leaveAsk}</span>
         <button class="m-btn danger" onclick={() => session.send("LeaveLobby")}>{t.sidebar.leaveYes}</button>
@@ -566,6 +575,10 @@
     flex-wrap: wrap;
     margin-top: auto;
     padding-top: 6px;
+  }
+  /* SPECTATE / JOIN NEXT MATCH, a row of its own above LEAVE LOBBY */
+  .leave .watch {
+    flex-basis: 100%;
   }
   .leave span {
     flex: 1;

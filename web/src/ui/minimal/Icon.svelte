@@ -17,6 +17,7 @@
     | "bot"
     | "exit"
     | "pause"
+    | "eye"
     | "play";
 </script>
 
@@ -95,6 +96,8 @@
     <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" /><path d="M10 16l-4-4 4-4" /><path d="M6 12h10" />
   {:else if name === "pause"}
     <path d="M9 5v14" /><path d="M15 5v14" />
+  {:else if name === "eye"}
+    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />
   {:else}
     <path d="M7 5l12 7-12 7z" />
   {/if}

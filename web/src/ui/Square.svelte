@@ -1,7 +1,7 @@
 <script lang="ts">
   import { session } from "$app/session.svelte";
   import { mountTable, type TableHandle } from "$app/table.svelte";
-  import { mySeat, playerName, type LobbyModel } from "$model/model";
+  import { isSpectating, mySeat, playerName, type LobbyModel } from "$model/model";
   import { CLOCK_OFF, type ClockEvent } from "$input/clock";
   import { HANDS_CLOSED, handsOnClick, handsOnMove, type HandMenu as HandMenuState } from "$input/hands";
   import type { HitType } from "$protocol/generated/HitType";
@@ -29,6 +29,7 @@
   $effect(() => play.attach());
   const game = $derived(lobby.game);
   const match = $derived(game.match);
+  const watching = $derived(isSpectating(lobby));
   const round = $derived(match?.round ?? null);
   const seat = $derived(mySeat(lobby));
   const canAct = $derived(round !== null && seat !== null);
@@ -191,8 +192,9 @@
       won={play.canWin ? () => play.declareWin() : undefined}
     />
     <HandMenu menu={hands} skin={lobby.players.find((p) => p.id === lobby.you)?.skin} />
-  {:else if match}
-    <div class="banner pix">{t.game.spectating}</div>
+  {:else if match || watching}
+    <!-- watching (by choice, or dealt in from the next match): no error button, no clock -->
+    <div class="banner pix">{watching ? t.game.watching : t.game.spectating}</div>
   {:else}
     <!-- in the lobby the same controls are already there, just inert, so nothing pops up later -->
     <ErrorButton bind:root={errorButton} disabled={true} press={report} {slams} />

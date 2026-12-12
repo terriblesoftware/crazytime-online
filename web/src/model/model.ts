@@ -84,6 +84,16 @@ export function isHost(lobby: LobbyModel): boolean {
   return lobby.host === lobby.you;
 }
 
+/** you chose to watch (not dealt into matches) */
+export function isSpectating(lobby: LobbyModel): boolean {
+  return lobby.players.find((player) => player.id === lobby.you)?.spectating ?? false;
+}
+
+/** the players who play (everyone but the spectators) */
+export function playing(lobby: LobbyModel): readonly LobbyModel["players"][number][] {
+  return lobby.players.filter((player) => !player.spectating);
+}
+
 /** your own seat, if you play in the current match */
 export function mySeat(lobby: LobbyModel): Seat | null {
   return lobby.game.match?.seats.find((seat) => seat.id === lobby.you) ?? null;

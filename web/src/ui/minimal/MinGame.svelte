@@ -1,7 +1,9 @@
 <script lang="ts">
   import { tableHeight } from "$ui/minimal/tableFit";
+  import MinSpectateDialog from "$ui/minimal/MinSpectateDialog.svelte";
+  import { spectate } from "$ui/panel.svelte";
   import { session } from "$app/session.svelte";
-  import { isHost, mySeat, playerName, type LobbyModel } from "$model/model";
+  import { isHost, isSpectating, mySeat, playerName, type LobbyModel } from "$model/model";
   import type { HitType } from "$protocol/generated/HitType";
   import { t } from "$i18n/en";
   import ErrorTrace from "$ui/ErrorTrace.svelte";
@@ -52,6 +54,7 @@
   const GAP = 12;
   const tableH = $derived.by(() => {
     if (!fits || stageW === 0) return null;
+    if (watching) return stageH;
     const least = stageH - Math.max(errorH, padH) - GAP;
     return tableHeight(stageW, stageH, least, [
       { x: 0, y: stageH - errorH, w: errorW, h: errorH },
@@ -79,6 +82,8 @@
     if (event.key === "Escape" && menu) menu = false;
   }
 
+  /** you chose to watch: no error button, no keypad, and the table has all the room */
+  const watching = $derived(isSpectating(lobby));
   const status = $derived(
     !seat
       ? match
@@ -203,21 +208,23 @@
         </button>
       {/if}
       {@render table()}
-      <div class="under">
-        <button
-          class="error-btn"
-          disabled={!canAct}
-          aria-label={t.game.error}
-          onclick={() => play.report()}
-          bind:clientWidth={errorW}
-          bind:clientHeight={errorH}
-        >
-          <Icon name="alert" size={34} stroke={2.4} />
-          <span>{t.game.error}</span>
-          <kbd>E</kbd>
-        </button>
-        <div class="pad" bind:clientWidth={padW} bind:clientHeight={padH}>{@render controls("panel")}</div>
-      </div>
+      {#if watching}
+        <p class="watching">{t.game.watching}</p>
+      {:else}<div class="under">
+          <button
+            class="error-btn"
+            disabled={!canAct}
+            aria-label={t.game.error}
+            onclick={() => play.report()}
+            bind:clientWidth={errorW}
+            bind:clientHeight={errorH}
+          >
+            <Icon name="alert" size={34} stroke={2.4} />
+            <span>{t.game.error}</span>
+            <kbd>E</kbd>
+          </button>
+          <div class="pad" bind:clientWidth={padW} bind:clientHeight={padH}>{@render controls("panel")}</div>
+        </div>{/if}
     </main>
     {#if roomy}
       <aside class="side"><MinPanels {lobby} /></aside>
@@ -230,8 +237,14 @@
       </button>
     </header>
     {@render table()}
-    <footer class="bottom">{@render controls("phone")}</footer>
+    {#if watching}
+      <p class="watching">{t.game.watching}</p>
+    {:else}
+      <footer class="bottom">{@render controls("phone")}</footer>
+    {/if}
   {/if}
+
+  {#if spectate.asking}<MinSpectateDialog />{/if}
 
   {#if play.splash}
     {@const splash = play.splash}
@@ -369,6 +382,26 @@
      controls laid over the stage's bottom corners */
   .table-area.fitted {
     flex: none;
+  }
+  /* watching: a quiet line where the controls would be */
+  .watching {
+    position: absolute;
+    left: 50%;
+    bottom: 8px;
+    transform: translateX(-50%);
+    margin: 0;
+    padding: 8px 16px;
+    border-radius: 18px;
+    background: var(--m-surface);
+    color: var(--m-muted);
+    font: 600 14px var(--m-font);
+    white-space: nowrap;
+  }
+  .game:not(.wide) .watching {
+    position: static;
+    transform: none;
+    align-self: center;
+    margin: 8px auto 16px;
   }
   .fits .under {
     position: absolute;

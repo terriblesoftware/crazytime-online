@@ -1,5 +1,5 @@
 import { session } from "$app/session.svelte";
-import { fallbackName, type LobbyModel } from "$model/model";
+import { fallbackName, isSpectating, mySeat, type LobbyModel } from "$model/model";
 import type { BotDifficulty } from "$protocol/generated/BotDifficulty";
 import type { HandSkin } from "$protocol/generated/HandSkin";
 import type { LobbySettings } from "$protocol/generated/LobbySettings";
@@ -56,6 +56,31 @@ class Panel {
 }
 
 export const panel = new Panel();
+
+/**
+ * Watching instead of playing (both looks: the button above LEAVE LOBBY, and its warning). A
+ * player seated in the running match is asked first: they give up their seat (server: as if they
+ * left). A spectator who plays again is dealt in from the next match.
+ */
+class Spectate {
+  /** the warning is up */
+  asking = $state(false);
+
+  toggle(lobby: LobbyModel): void {
+    if (isSpectating(lobby)) session.send({ SetSpectating: false });
+    else if (mySeat(lobby) && lobby.game.match) this.asking = true;
+    else session.send({ SetSpectating: true });
+  }
+  confirm(): void {
+    this.asking = false;
+    session.send({ SetSpectating: true });
+  }
+  cancel(): void {
+    this.asking = false;
+  }
+}
+
+export const spectate = new Spectate();
 
 // another lobby starts afresh (a reconnect to the same one keeps what was picked)
 let lastLobby: string | null = null;

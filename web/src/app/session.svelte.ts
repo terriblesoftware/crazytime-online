@@ -355,6 +355,11 @@ export class Session {
       case "MatchEnded":
         if (typeof msg.value === "object") this.audio.play("win");
         break;
+      case "SpectatingChanged": {
+        const who = name(msg.value.player_id);
+        this.#addLog(null, msg.value.spectating ? t.log.watching(who) : t.log.playing(who), "round");
+        break;
+      }
       case "PlayerJoined":
         this.audio.play("chime");
         break;

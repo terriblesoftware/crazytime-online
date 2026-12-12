@@ -64,6 +64,15 @@ export function reduce(model: Model, message: ServerMessage): Model {
     }
     case "HostChanged":
       return lobby(model, (l) => ({ ...l, host: msg.value }));
+    case "SpectatingChanged": {
+      const { player_id, spectating } = msg.value;
+      // a player who starts watching gives up their seat in the match, as if they had left
+      return lobby(model, (l) => ({
+        ...l,
+        players: l.players.map((p) => (p.id === player_id ? { ...p, spectating } : p)),
+        game: spectating ? { ...l.game, match: l.game.match && unseat(l.game.match, player_id) } : l.game,
+      }));
+    }
 
     case "ActiveGameSettingsUpdated":
       return game(model, (g) => ({ ...g, settings: msg.value }));

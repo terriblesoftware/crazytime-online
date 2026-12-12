@@ -66,6 +66,13 @@ pub enum ServerMessage {
         player_id: PlayerId,
         name: String,
     },
+    /// a player started or stopped watching. A spectator is not dealt into matches; one who was
+    /// seated in the current match leaves it first, like a player leaving the lobby (their cards
+    /// go to the pool, a running round is voided: `RoundEnded(Voided)` follows)
+    SpectatingChanged {
+        player_id: PlayerId,
+        spectating: bool,
+    },
     PlayerOffline(PlayerId),
     PlayerBackOnline(PlayerId),
     /// if the player was in the current match: their hand and revealed cards go to the pool and
@@ -174,6 +181,8 @@ pub enum ClientMessage {
     SetName(String),
     /// pick your hand skin (skin tone and sleeve colour)
     SetSkin(HandSkin),
+    /// watch instead of playing (`true`), or play again from the next match (`false`)
+    SetSpectating(bool),
     StartMatch,
     StartRound,
     TransferHost(PlayerId),

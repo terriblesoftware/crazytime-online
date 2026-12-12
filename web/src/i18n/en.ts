@@ -37,6 +37,8 @@ export const en = {
     you: "(you)",
     bot: "BOT",
     offline: "offline",
+    /** a spectator, in the lobby list */
+    watching: "WATCHING",
   },
   name: {
     title: "YOUR NAME",
@@ -64,6 +66,8 @@ export const en = {
     seeErrors: "WHAT WENT WRONG",
     hideErrors: "HIDE DETAILS",
     spectating: "You are watching. You will be dealt in next match.",
+    /** you chose to watch */
+    watching: "You are spectating.",
     tooFew: (n: number) => `${n} of 3 players. Invite or add bots in the Lobby tab.`,
     newRule: "NEW RULE",
     newRound: "NEW ROUND",
@@ -123,6 +127,14 @@ export const en = {
     leave: "LEAVE LOBBY",
     leaveAsk: "LEAVE THIS LOBBY?",
     leaveYes: "LEAVE",
+    /** watch instead of playing, or play again (the button above LEAVE LOBBY) */
+    spectate: "SPECTATE",
+    play: "JOIN NEXT MATCH",
+    spectateTitle: "WATCH INSTEAD?",
+    spectateWarning:
+      "You give up your seat in this match: you can't rejoin this round, and your cards go to the pool. You can play again from the next match.",
+    spectateYes: "WATCH",
+    spectateNo: "KEEP PLAYING",
     leaveNo: "STAY",
     players: "PLAYERS",
     you: "YOU",
@@ -307,6 +319,8 @@ export const en = {
     hit: (who: string, hand: string) => `${who}: hit, ${hand.toLowerCase()}`,
     reported: (who: string) => `${who}: reported an error`,
     declared: (who: string) => `${who}: declared a win`,
+    watching: (who: string) => `${who} is watching`,
+    playing: (who: string) => `${who} plays from the next match`,
     card: (clock: string, time: string) => `${clock} ${time}`,
   },
   /** what a player says out loud at the table (speech bubbles) */

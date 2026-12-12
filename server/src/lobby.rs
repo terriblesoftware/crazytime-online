@@ -64,6 +64,7 @@ pub enum LobbyMessage {
     FetchLobbyInfo,
     SetName(String),
     SetSkin(HandSkin),
+    SetSpectating(bool),
     SetAutopilot(Option<BotDifficulty>),
     Game(GameMessage),
     Host(HostMessage),
@@ -328,6 +329,20 @@ impl Lobby {
                         player_id,
                         name: name.to_string(),
                     });
+                }
+            }
+            LobbyMessage::SetSpectating(spectating) => {
+                if self.players.set_spectating(&player_id, spectating) {
+                    self.broadcaster
+                        .broadcast(ServerMessage::SpectatingChanged {
+                            player_id,
+                            spectating,
+                        });
+                    // a seat in the running match is given up, as if the player had left
+                    if spectating {
+                        let (mut ctx, game, _) = self.ctx(now);
+                        game.handle_player_left(&mut ctx, &player_id);
+                    }
                 }
             }
             LobbyMessage::SetAutopilot(level) => {
@@ -651,6 +666,8 @@ pub struct LobbyPlayerInfo {
     /// set for computer players
     bot: Option<BotDifficulty>,
     skin: HandSkin,
+    /// watching: not dealt into matches
+    spectating: bool,
 }
 
 /// skin tones and sleeve colours a human can pick (the client has the palettes)
@@ -748,6 +765,8 @@ struct LobbyPlayer {
     skin: HandSkin,
     online: bool,
     bot: Option<BotDifficulty>,
+    /// watching: not dealt into matches (see `SetSpectating`)
+    spectating: bool,
     /// set for bots, and for humans whose seat the server plays (dev/testing)
     autopilot: Option<BotPolicy>,
 }
@@ -802,6 +821,7 @@ impl LobbyPlayers {
                 },
                 online: true,
                 bot,
+                spectating: false,
                 autopilot: bot.map(BotPolicy::for_difficulty),
             },
         );
@@ -925,9 +945,24 @@ impl LobbyPlayers {
             .map(|(id, _)| *id)
     }
 
-    /// match seating: join order
+    /// match seating: join order, without the spectators
     pub fn seat_order(&self) -> Vec<PlayerId> {
-        self.players.keys().copied().collect()
+        self.players
+            .iter()
+            .filter(|(_, entry)| !entry.spectating)
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
+    /// a human starts or stops watching; returns true if it changed
+    fn set_spectating(&mut self, id: &PlayerId, spectating: bool) -> bool {
+        match self.players.get_mut(id) {
+            Some(entry) if entry.bot.is_none() && entry.spectating != spectating => {
+                entry.spectating = spectating;
+                true
+            }
+            _ => false,
+        }
     }
 
     fn autopilots(&self) -> impl Iterator<Item = (PlayerId, BotPolicy)> + '_ {
@@ -948,6 +983,7 @@ impl LobbyPlayers {
             online: entry.is_some_and(|entry| entry.online),
             bot: entry.and_then(|entry| entry.bot),
             skin: entry.map_or(HandSkin::Robot, |entry| entry.skin),
+            spectating: entry.is_some_and(|entry| entry.spectating),
         }
     }
 

@@ -6,6 +6,7 @@ const player = (id: number) => ({
   id,
   name: `Player #${id + 1}`,
   online: true,
+  spectating: false,
   bot: null,
   skin: { Human: { tone: 1, sleeve: 0 } },
 });

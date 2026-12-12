@@ -52,6 +52,7 @@
           {player.name}
           {#if player.id === lobby.you}<em>{t.lobby.you}</em>{/if}
           {#if player.id === lobby.host}<small class="tagline star">{t.lobby.host}</small>{/if}
+          {#if player.spectating}<small class="tagline">{t.lobby.watching}</small>{/if}
         </span>
         {#if player.bot}
           {@const bot = player.bot}

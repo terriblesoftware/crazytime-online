@@ -3,6 +3,8 @@
   import Rules from "$ui/Rules.svelte";
   import Sidebar from "$ui/Sidebar.svelte";
   import Square from "$ui/Square.svelte";
+  import SpectateDialog from "$ui/SpectateDialog.svelte";
+  import { spectate } from "$ui/panel.svelte";
 
   let { lobby }: { lobby: LobbyModel } = $props();
   let shell: HTMLElement | undefined = $state();
@@ -35,6 +37,7 @@
   </main>
   <Sidebar {lobby} />
 </div>
+{#if spectate.asking}<SpectateDialog />{/if}
 
 <style>
   .game {

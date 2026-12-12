@@ -38,18 +38,21 @@ export function tableSeats(lobby: LobbyModel | null): TableSeat[] {
   const player = (id: PlayerId) => lobby.players.find((p) => p.id === id);
   let seats: TableSeat[];
   if (!match) {
-    seats = lobby.players.map((p) => ({
-      id: p.id,
-      name: p.name,
-      skin: p.skin,
-      hidden: 0,
-      revealed: [],
-      offline: !p.online,
-      isYou: p.id === lobby.you,
-      starts: false,
-      waiting: true,
-      ghost: false,
-    }));
+    // between matches the players sit down (spectators only watch)
+    seats = lobby.players
+      .filter((p) => !p.spectating)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        skin: p.skin,
+        hidden: 0,
+        revealed: [],
+        offline: !p.online,
+        isYou: p.id === lobby.you,
+        starts: false,
+        waiting: true,
+        ghost: false,
+      }));
     for (let k = seats.length; k < MIN_SEATS; k++) {
       seats.push({
         id: -1 - k,

@@ -174,6 +174,7 @@ fn route(message: ClientMessage) -> Route {
         ClientMessage::FetchLobbyInfo => Route::Lobby(LobbyMessage::FetchLobbyInfo),
         ClientMessage::SetName(name) => Route::Lobby(LobbyMessage::SetName(name)),
         ClientMessage::SetSkin(skin) => Route::Lobby(LobbyMessage::SetSkin(skin)),
+        ClientMessage::SetSpectating(on) => Route::Lobby(LobbyMessage::SetSpectating(on)),
         ClientMessage::ResetRules => host(HostMessage::ResetRules),
         ClientMessage::SetBotDifficulty(bot, difficulty) => {
             host(HostMessage::SetBotDifficulty(bot, difficulty))

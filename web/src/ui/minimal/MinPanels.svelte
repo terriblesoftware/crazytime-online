@@ -175,7 +175,7 @@
                         session.send({ SetBotDifficulty: [player.id, l] });
                       }}
                     >
-                      {i + 1}
+                      {botLevel(l)}
                     </button>
                   {/each}
                 </div>
@@ -213,8 +213,10 @@
           <span class="m-label">{t.lobby.newBot}</span>
           <div class="addbot">
             <div class="m-seg" role="radiogroup" aria-label={t.lobby.newBotLevel}>
-              {#each BOT_LEVELS as l, i (l)}
-                <button role="radio" aria-checked={newBot === l} onclick={() => (newBot = l)}>{i + 1}</button>
+              {#each BOT_LEVELS as l (l)}
+                <button role="radio" aria-checked={newBot === l} onclick={() => (newBot = l)}>
+                  {botLevel(l)}
+                </button>
               {/each}
             </div>
             <button

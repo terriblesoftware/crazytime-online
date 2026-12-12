@@ -61,6 +61,9 @@
     e.stopPropagation();
     choose(index + step);
   }
+
+  /** ∞ (the pixel font has no such glyph): a figure eight on its side, as a stroke */
+  const INFINITY = "M6 3 C4.6 0.9 1 0.9 1 3 C1 5.1 4.6 5.1 6 3 C7.4 0.9 11 0.9 11 3 C11 5.1 7.4 5.1 6 3 Z";
 </script>
 
 <span
@@ -83,7 +86,11 @@
   }}
 >
   <span class="scale" aria-hidden="true">
-    {#each LEVELS as l, i (l)}<span class:on={i === index}>{marks[i] ?? i + 1}</span>{/each}
+    {#each LEVELS as l, i (l)}<span class:on={i === index}>
+        {#if marks[i] === "∞"}<svg class="inf" viewBox="0 0 12 6">
+            <path d={INFINITY} />
+          </svg>{:else}{marks[i] ?? i + 1}{/if}
+      </span>{/each}
   </span>
   <span
     class="slot"
@@ -122,6 +129,16 @@
   }
   .scale .on {
     color: var(--star);
+  }
+  .inf {
+    display: block;
+    width: 11px;
+    height: 6px;
+    margin: 1px auto 0;
+    overflow: visible;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
   }
   /* a recessed slot in the panel, the slider cap in it */
   .slot {

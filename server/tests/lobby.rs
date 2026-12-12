@@ -771,3 +771,49 @@ fn bots_are_bot_n_and_people_are_player_n() {
         |m| matches!(m, ServerMessage::PlayerRenamed { name, .. } if name == "Botanist")
     ));
 }
+
+#[test]
+fn level_infinity_never_makes_a_mistake() {
+    for seed in 0..6 {
+        let mut sim = Sim::new(100 + seed);
+        sim.send(
+            "host",
+            LobbyMessage::SetAutopilot(Some(BotDifficulty::Infinite)),
+        );
+        for _ in 0..4 {
+            sim.host(HostMessage::AddBot(BotDifficulty::Infinite));
+        }
+        sim.host(HostMessage::SetSettings(LobbySettings {
+            n_cards_per_player: Some(8),
+            auto_start_match: Some(Duration::from_secs(2)),
+            ..LobbySettings::default()
+        }));
+        // plenty of rules, so there is plenty to get wrong
+        for _ in 0..10 {
+            sim.host(HostMessage::AddNewRule);
+        }
+        sim.host(HostMessage::StartMatch);
+        sim.run_until(6000, |_| false);
+        let log = sim.log("host");
+        let rounds = log
+            .iter()
+            .filter(|m| matches!(m, ServerMessage::RoundEnded(_)))
+            .count();
+        assert!(
+            rounds > 10,
+            "seed {seed}: the bots played ({rounds} rounds)"
+        );
+        for message in log {
+            match message {
+                ServerMessage::RoundEnded(
+                    end @ (RoundTerminationType::ErrorReported { .. }
+                    | RoundTerminationType::FaultyErrorReport(_)
+                    | RoundTerminationType::FaultyWinDeclaration(_)
+                    | RoundTerminationType::Timeout(_)),
+                ) => panic!("seed {seed}: level ∞ slipped: {end:?}"),
+                ServerMessage::Error(error) => panic!("seed {seed}: refused: {error:?}"),
+                _ => {}
+            }
+        }
+    }
+}

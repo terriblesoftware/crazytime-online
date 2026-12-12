@@ -36,9 +36,9 @@ export const en = {
     host: "HOST",
     you: "(you)",
     bot: "BOT",
-    /** a bot's difficulty, 1 (easiest) to 4 */
-    difficulty: (level: number) => `DIFFICULTY ${level}`,
-    botDifficulty: (level: number) => `BOT · DIFFICULTY ${level}`,
+    /** a bot's difficulty, 1 (easiest) to 4, and ∞ (flawless) */
+    difficulty: (level: string) => `DIFFICULTY ${level}`,
+    botDifficulty: (level: string) => `BOT · DIFFICULTY ${level}`,
     offline: "offline",
     /** a spectator, in the lobby list */
     watching: "WATCHING",

@@ -42,6 +42,8 @@ pub enum BotDifficulty {
     Level3,
     /// fast and nearly flawless
     Level4,
+    /// level ∞: never wrong, and as good as instant
+    Infinite,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -129,17 +131,34 @@ impl BotPolicy {
                 vigilance: 0.95,
                 confusion: 0.004,
             },
+            // flawless: never slips, overlooks, misreads or gets confused, always notices a hit
+            // and an error at once; reacts in well under a tenth of a second
+            BotDifficulty::Infinite => Self {
+                difficulty,
+                move_ms: 80.0,
+                hit_ms: 70.0,
+                follow_ms: 60.0,
+                report_ms: 90.0,
+                sigma: 0.08,
+                mistake: 0.0,
+                pressure: 0.0,
+                rule_blindness: 0.0,
+                notice: 1.0,
+                vigilance: 1.0,
+                confusion: 0.0,
+            },
         }
     }
 
-    /// log-normal around `median_ms`, clamped to a humanly possible range
+    /// log-normal around `median_ms`, clamped to a humanly possible range (level ∞ is not human:
+    /// its floor is its own median, under 120 ms)
     fn reaction(&self, median_ms: f64, rng: &mut impl Rng) -> Duration {
         // Box-Muller standard normal
         let u1: f64 = rng.random_range(f64::EPSILON..1.0);
         let u2: f64 = rng.random_range(0.0..1.0);
         let z = (-2.0 * u1.ln()).sqrt() * (std::f64::consts::TAU * u2).cos();
         let ms = (median_ms * (self.sigma * z).exp()).clamp(median_ms * 0.35, median_ms * 4.0);
-        Duration::from_millis(ms.max(120.0) as u64)
+        Duration::from_millis(ms.max(median_ms.min(120.0)) as u64)
     }
 
     /// following the crowd: quick, tight, and quicker the more hands are already down
@@ -446,6 +465,21 @@ mod tests {
         erred.last_actor = Some(PlayerId::from(1));
         assert!(plan(&erred, &PERFECT, &mut rng).is_none());
         assert!(plan(&view(2, &report), &PERFECT, &mut rng).is_some());
+    }
+
+    #[test]
+    fn level_infinity_reacts_at_once() {
+        let mut rng = StdRng::seed_from_u64(8);
+        let policy = BotPolicy::for_difficulty(BotDifficulty::Infinite);
+        for median in [policy.move_ms, policy.hit_ms, policy.report_ms] {
+            for _ in 0..200 {
+                let ms = policy.reaction(median, &mut rng).as_millis();
+                assert!(ms < 130, "{ms} ms");
+            }
+        }
+        // and the people-like levels never react faster than a person can
+        let level4 = BotPolicy::for_difficulty(BotDifficulty::Level4);
+        assert!((0..200).all(|_| level4.reaction(level4.follow_ms, &mut rng).as_millis() >= 120));
     }
 
     const PERFECT: BotPolicy = BotPolicy {

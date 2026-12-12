@@ -34,6 +34,34 @@ const IDLE: Duration = Duration::from_secs(10);
 /// and counts as dropped if it does not answer within this
 const PONG_WAIT: Duration = Duration::from_secs(5);
 const MAX_CLIENT_MESSAGE: usize = 16 * 1024;
+/// a client may send at most this many messages a second (people and bots send a few); the rest
+/// are dropped, so one connection cannot flood its lobby
+const MAX_MESSAGES_PER_SECOND: u32 = 40;
+
+/// counts a connection's messages per second
+struct RateLimit {
+    window: Instant,
+    count: u32,
+}
+
+impl RateLimit {
+    fn new() -> Self {
+        Self {
+            window: Instant::now(),
+            count: 0,
+        }
+    }
+
+    /// true if one more message is allowed now
+    fn allow(&mut self, now: Instant) -> bool {
+        if now.duration_since(self.window) >= Duration::from_secs(1) {
+            self.window = now;
+            self.count = 0;
+        }
+        self.count += 1;
+        self.count <= MAX_MESSAGES_PER_SECOND
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Keepalive {
@@ -141,6 +169,7 @@ async fn ws_endpoint(
         let timer = sleep(IDLE);
         tokio::pin!(timer);
         let mut sequence_id = 0;
+        let mut rate = RateLimit::new();
 
         coordinator
             .send(LobbyCoordinatorMessage::SessionConnected {
@@ -175,6 +204,7 @@ async fn ws_endpoint(
                     keepalive = Keepalive::Idle;
                     timer.as_mut().reset(Instant::now() + IDLE);
                     match ws_message {
+                        Some(Ok(ws::Message::Text(_))) if !rate.allow(Instant::now()) => {}
                         Some(Ok(ws::Message::Text(text))) => match serde_json::from_str::<ClientMessage>(&text) {
                             Ok(message) => {
                                 coordinator.send(LobbyCoordinatorMessage::ClientMessage { session_id, connection_id, message }).ok();

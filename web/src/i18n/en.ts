@@ -68,7 +68,7 @@ export const en = {
     reportedBy: (name: string) => `${name.toUpperCase()} REPORTED AN ERROR`,
     seeErrors: "WHAT WENT WRONG",
     hideErrors: "HIDE DETAILS",
-    spectating: "You are watching. You will be dealt in next match.",
+    spectating: "You are watching. You will rejoin next match.",
     /** you chose to watch */
     watching: "You are spectating.",
     tooFew: (n: number) => `${n} of 3 players. Invite or add bots in the Lobby tab.`,

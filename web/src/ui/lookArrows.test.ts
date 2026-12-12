@@ -8,35 +8,34 @@ const aim = { x: button.x + button.w / 2, y: button.y + button.h / 2 };
 describe("the theme chooser's arrows", () => {
   const arrows = placeArrows({ w: 1480, h: 900 }, panel, button);
 
-  it("are four or five, from different directions", () => {
-    expect(arrows.length).toBeGreaterThanOrEqual(4);
-    expect(arrows.length).toBeLessThanOrEqual(5);
+  it("are five, from different directions", () => {
+    expect(arrows).toHaveLength(5);
     const sides = new Set(
       arrows.map((a) => Math.round(Math.atan2(a.y - aim.y, a.x - aim.x) / (Math.PI / 4))),
     );
-    expect(sides.size).toBeGreaterThanOrEqual(4);
+    expect(sides.size).toBe(5);
   });
 
-  it("all point at the classic option, none from below it (that would cross the other option)", () => {
+  it("all point at the classic option, their tips at its edge", () => {
     for (const a of arrows) {
       const toward = (Math.atan2(aim.y - a.y, aim.x - a.x) * 180) / Math.PI;
       const off = Math.abs(((a.angle - toward + 540) % 360) - 180);
       expect(off).toBeLessThanOrEqual(4.01);
-      expect(a.y).toBeLessThanOrEqual(button.y + button.h);
+      // the tip: half a length from the middle, toward the button
+      const t = (toward * Math.PI) / 180;
+      const tip = { x: a.x + (Math.cos(t) * a.length) / 2, y: a.y + (Math.sin(t) * a.length) / 2 };
+      const outside = Math.hypot(
+        Math.max(button.x - tip.x, 0, tip.x - (button.x + button.w)),
+        Math.max(button.y - tip.y, 0, tip.y - (button.y + button.h)),
+      );
+      expect(outside).toBeLessThan(30);
     }
   });
 
-  it("stay off the popup and on the screen", () => {
+  it("stay on the screen", () => {
     for (const a of arrows) {
-      const half = a.length / 2;
-      const clear =
-        a.x + half < panel.x ||
-        a.x - half > panel.x + panel.w ||
-        a.y + half < panel.y ||
-        a.y - half > panel.y + panel.h;
-      expect(clear).toBe(true);
-      expect(a.x - half).toBeGreaterThanOrEqual(0);
-      expect(a.y - half).toBeGreaterThanOrEqual(0);
+      expect(a.x - a.length / 2).toBeGreaterThanOrEqual(0);
+      expect(a.y - a.length / 2).toBeGreaterThanOrEqual(0);
     }
   });
 

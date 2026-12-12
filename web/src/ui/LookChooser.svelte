@@ -127,10 +127,12 @@
     overflow: auto;
     background: rgb(6 4 12 / 78%);
   }
-  /* the arrows: over the dimmed screen, never over the popup, never in the way of a click */
+  /* the arrows: over everything, never in the way of a click */
   .arrows {
     position: absolute;
     inset: 0;
+    /* drawn over everything, the popup too, as if added afterwards */
+    z-index: 2;
     pointer-events: none;
     overflow: hidden;
   }
@@ -139,13 +141,12 @@
     overflow: visible;
     transform: translate(-50%, -50%) rotate(var(--angle));
   }
+  /* Paint red, no glow: scribbled on top afterwards */
   .chalk {
     fill: none;
-    stroke: #e0262c;
-    stroke-width: 3.6;
+    stroke: #ed1c24;
     stroke-linecap: round;
     stroke-linejoin: round;
-    filter: drop-shadow(0 0 3px rgb(224 38 44 / 55%));
   }
   .panel {
     position: relative;

@@ -1,9 +1,9 @@
 /**
- * The theme chooser's arrows (D96): five red arrows scrawled round the classic option (outside
- * the popup), one from each direction above and beside it, every one pointing at it, each drawn
- * in its own poor, hurried way, like arrows chalked on a wall round the right door. Still, for
- * now. Pure: placed from the screen, the popup and the button, the same every time for the same
- * layout (a fixed seed). Unit-tested (lookArrows.test.ts).
+ * The theme chooser's arrows (D96): five red arrows scribbled over the screen round the classic
+ * option, as if drawn in Paint on a screenshot afterwards: from different directions, their tips
+ * at the button's edge, their shafts over the popup and the other option if that is where they
+ * fall, each drawn in its own poor, hurried way. Still. Pure: placed from the screen and the
+ * button, the same every time for the same layout (a fixed seed). Unit-tested.
  */
 
 export interface Rect {
@@ -102,7 +102,7 @@ export function scrawl(rand: () => number): string[] {
  */
 export function placeArrows(
   screen: { readonly w: number; readonly h: number },
-  panel: Rect,
+  _panel: Rect,
   target: Rect,
   seed = 7,
 ): Arrow[] {
@@ -111,32 +111,37 @@ export function placeArrows(
   const taken: Rect[] = [];
   const aim = { x: target.x + target.w / 2, y: target.y + target.h / 2 };
   const angleTo = (x: number, y: number) => (Math.atan2(aim.y - y, aim.x - x) * 180) / Math.PI;
-  // one from each direction, never from below the button (an arrow there would cross the other
-  // option on its way and seem to point at it): left, up-left, up, up-right, right
   for (const direction of DIRECTIONS) {
-    const length = 90 + rand() * 40;
-    for (let out = Math.hypot(target.w, target.h) / 2 + 30; out < 520; out += 12) {
-      const around = ((direction + (rand() - 0.5) * 24) * Math.PI) / 180;
-      const x = aim.x + Math.cos(around) * out;
-      const y = Math.min(aim.y + Math.sin(around) * out, target.y + target.h - length / 2);
-      const box = boxOf(x, y, length);
-      if (!inside(box, screen) || overlaps(box, panel, 10) || taken.some((t) => overlaps(box, t, 16)))
-        continue;
-      taken.push(box);
-      arrows.push({
-        x,
-        y,
-        length,
-        // a little off, as if drawn quickly by hand
-        angle: angleTo(x, y) + (rand() - 0.5) * 8,
-        strokes: scrawl(rand),
-        pen: 3.6 + rand() * 2.8,
-      });
-      break;
-    }
+    const length = 100 + rand() * 50;
+    const around = ((direction + (rand() - 0.5) * 20) * Math.PI) / 180;
+    const [dx, dy] = [Math.cos(around), Math.sin(around)];
+    // where a line from the button's middle leaves the button: the tip goes about there (a
+    // little short of it, or a little over it, drawn in a hurry)
+    const edge = Math.min(
+      Math.abs(dx) > 1e-6 ? target.w / 2 / Math.abs(dx) : Infinity,
+      Math.abs(dy) > 1e-6 ? target.h / 2 / Math.abs(dy) : Infinity,
+    );
+    const tip = edge + (rand() - 0.4) * 30;
+    const x = aim.x + dx * (tip + length / 2);
+    const y = aim.y + dy * (tip + length / 2);
+    const box = boxOf(x, y, length);
+    if (!inside(box, screen) || taken.some((t) => overlaps(box, t, -length * 0.3))) continue;
+    taken.push(box);
+    arrows.push({
+      x,
+      y,
+      length,
+      // a little off, as if drawn quickly by hand
+      angle: angleTo(x, y) + (rand() - 0.5) * 8,
+      strokes: scrawl(rand),
+      pen: 4 + rand() * 3,
+    });
   }
   return arrows;
 }
 
-/** where the arrows come from (degrees from the button, clockwise from the right; up is -90) */
-const DIRECTIONS = [180, -140, -90, -40, 0];
+/**
+ * where the arrows come from (degrees from the button, clockwise from the right; up is -90): all
+ * round its top half, and one from the lower right, across the other option
+ */
+const DIRECTIONS = [180, -135, -90, -40, 25];

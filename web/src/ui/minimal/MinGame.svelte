@@ -198,52 +198,9 @@
   </div>
 {/snippet}
 
-<div class="game" class:wide class:roomy class:short style:--k={keyScale}>
-  {#if wide}
-    <aside class="rules-col"><MinRules rules={game.rules} {host} mode="column" /></aside>
-    <main class="stage" class:fits bind:clientWidth={stageW} bind:clientHeight={stageH}>
-      {#if !roomy}
-        <button class="menu-btn floating" aria-label={t.min.menu} onclick={() => (menu = true)}>
-          <Icon name="menu" size={22} />
-        </button>
-      {/if}
-      {@render table()}
-      {#if watching}
-        <p class="watching">{t.game.watching}</p>
-      {:else}<div class="under">
-          <button
-            class="error-btn"
-            disabled={!canAct}
-            aria-label={t.game.error}
-            onclick={() => play.report()}
-            bind:clientWidth={errorW}
-            bind:clientHeight={errorH}
-          >
-            <Icon name="alert" size={34} stroke={2.4} />
-            <span>{t.game.error}</span>
-            <kbd>E</kbd>
-          </button>
-          <div class="pad" bind:clientWidth={padW} bind:clientHeight={padH}>{@render controls("panel")}</div>
-        </div>{/if}
-    </main>
-    {#if roomy}
-      <aside class="side"><MinPanels {lobby} /></aside>
-    {/if}
-  {:else}
-    <header class="top">
-      <MinRules rules={game.rules} {host} mode="bar" />
-      <button class="menu-btn" aria-label={t.min.menu} onclick={() => (menu = true)}>
-        <Icon name="menu" size={22} />
-      </button>
-    </header>
-    {@render table()}
-    {#if watching}
-      <p class="watching">{t.game.watching}</p>
-    {:else}
-      <footer class="bottom">{@render controls("phone")}</footer>
-    {/if}
-  {/if}
-
+{#snippet overlays()}
+  <!-- the popups: over the game view only (on wide screens the stage; the rules column and the
+       menu beside it stay visible and usable), over everything on a phone -->
   {#if spectate.asking}<MinSpectateDialog />{/if}
 
   {#if play.splash}
@@ -271,6 +228,62 @@
     </div>
   {/if}
 
+  {#if play.reveals[0]}
+    {#key play.reveals[0].id}
+      <MinRuleReveal rule={play.reveals[0]} done={() => play.revealed()} />
+    {/key}
+  {/if}
+{/snippet}
+
+<div class="game" class:wide class:roomy class:short style:--k={keyScale}>
+  {#if wide}
+    <aside class="rules-col"><MinRules rules={game.rules} {host} mode="column" /></aside>
+    <main class="stage" class:fits bind:clientWidth={stageW} bind:clientHeight={stageH}>
+      {#if !roomy}
+        <button class="menu-btn floating" aria-label={t.min.menu} onclick={() => (menu = true)}>
+          <Icon name="menu" size={22} />
+        </button>
+      {/if}
+      {@render table()}
+      {#if watching}
+        <p class="watching">{t.game.watching}</p>
+      {:else}<div class="under">
+          <button
+            class="error-btn"
+            disabled={!canAct}
+            aria-label={t.game.error}
+            onclick={() => play.report()}
+            bind:clientWidth={errorW}
+            bind:clientHeight={errorH}
+          >
+            <Icon name="alert" size={34} stroke={2.4} />
+            <span>{t.game.error}</span>
+            <kbd>E</kbd>
+          </button>
+          <div class="pad" bind:clientWidth={padW} bind:clientHeight={padH}>{@render controls("panel")}</div>
+        </div>{/if}
+      {@render overlays()}
+    </main>
+    {#if roomy}
+      <aside class="side"><MinPanels {lobby} /></aside>
+    {/if}
+  {:else}
+    <header class="top">
+      <MinRules rules={game.rules} {host} mode="bar" />
+      <button class="menu-btn" aria-label={t.min.menu} onclick={() => (menu = true)}>
+        <Icon name="menu" size={22} />
+      </button>
+    </header>
+    {@render table()}
+    {#if watching}
+      <p class="watching">{t.game.watching}</p>
+    {:else}
+      <footer class="bottom">{@render controls("phone")}</footer>
+    {/if}
+  {/if}
+
+  {#if !wide}{@render overlays()}{/if}
+
   {#if menu}
     <div class="sheet" role="dialog" aria-label={t.min.menu}>
       <header>
@@ -283,12 +296,6 @@
     </div>
   {/if}
 </div>
-
-{#if play.reveals[0]}
-  {#key play.reveals[0].id}
-    <MinRuleReveal rule={play.reveals[0]} done={() => play.revealed()} />
-  {/key}
-{/if}
 
 <style>
   .game {

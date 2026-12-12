@@ -43,7 +43,9 @@
 
 <style>
   .reveal {
-    position: fixed;
+    /* over the game view (its parent: the stage, or the whole screen on a phone) */
+    position: absolute;
+    container-type: size;
     inset: 0;
     z-index: 60;
     display: flex;
@@ -81,7 +83,7 @@
   .card {
     position: relative;
     display: block;
-    width: min(42vw, 30vh, 240px);
+    width: min(42cqw, 30cqh, 240px);
     aspect-ratio: 1;
     transform-style: preserve-3d;
     transition: transform 420ms cubic-bezier(0.3, 1.3, 0.5, 1);

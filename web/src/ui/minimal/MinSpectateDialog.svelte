@@ -31,7 +31,8 @@
 
 <style>
   .back {
-    position: fixed;
+    /* over the game view (its parent: the stage, or the whole screen on a phone) */
+    position: absolute;
     inset: 0;
     z-index: 70;
     display: grid;

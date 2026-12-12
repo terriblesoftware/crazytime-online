@@ -192,6 +192,9 @@ The server reads environment variables (the NixOS module sets them from its opti
 | `RUST_LOG`            | unset     | Log filter, e.g. `info` or `debug`.                                |
 
 All state is in memory: a lobby ends when its last player leaves, and a restart ends all games.
+If the port is taken (another server, or a second copy of this one), the server says so on start
+and stops: pick another port, e.g. `CRAZYTIME_PORT=1313 nix run github:terriblesoftware/crazytime-online`.
+A setting that does not read (a mistyped port or address) stops it too, naming the variable.
 
 ## Development
 

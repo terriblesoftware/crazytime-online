@@ -6,6 +6,7 @@ use axum::{
     routing::get,
 };
 use chrono::Utc;
+use color_eyre::eyre::eyre;
 use crazytime_server::{
     ClientMessage, ErrorMessage, ServerMessage, ServerPacket, SessionId,
     session::{CoordinatorConfig, LobbyCoordinatorMessage, lobby_coordinator_task},
@@ -79,7 +80,11 @@ enum Keepalive {
 
 #[tokio::main]
 async fn main() -> color_eyre::Result<()> {
-    color_eyre::install()?;
+    // errors are for whoever runs the server: what went wrong and what to do, not where in the code
+    color_eyre::config::HookBuilder::default()
+        .display_location_section(false)
+        .display_env_section(false)
+        .install()?;
     tracing_subscriber::fmt::init();
 
     let config = CoordinatorConfig {
@@ -120,18 +125,27 @@ async fn main() -> color_eyre::Result<()> {
     }
     let app = app.layer(CorsLayer::permissive()).with_state(state);
 
-    let port: u16 = std::env::var("CRAZYTIME_PORT")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(1212);
-
+    // a value that does not read stops the server rather than quietly using the default
+    let port: u16 = match std::env::var("CRAZYTIME_PORT") {
+        Ok(value) => value
+            .trim()
+            .parse()
+            .ok()
+            .filter(|port: &u16| *port != 0)
+            .ok_or_else(|| eyre!("CRAZYTIME_PORT={value:?} is not a port number (1-65535)"))?,
+        Err(_) => 1212,
+    };
     // the address to listen on: all interfaces by default, or e.g. 127.0.0.1 behind a reverse proxy
-    let ip: std::net::IpAddr = std::env::var("CRAZYTIME_ADDRESS")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(std::net::IpAddr::from([0, 0, 0, 0]));
+    let ip: std::net::IpAddr = match std::env::var("CRAZYTIME_ADDRESS") {
+        Ok(value) => value.trim().parse().map_err(|_| {
+            eyre!("CRAZYTIME_ADDRESS={value:?} is not an IP address (e.g. 0.0.0.0 or 127.0.0.1)")
+        })?,
+        Err(_) => std::net::IpAddr::from([0, 0, 0, 0]),
+    };
     let addr = SocketAddr::new(ip, port);
-    let listener = tokio::net::TcpListener::bind(addr).await?;
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .map_err(|error| eyre!(bind_failure(addr, &error)))?;
     tracing::info!(%addr, "listening");
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
@@ -143,6 +157,29 @@ async fn main() -> color_eyre::Result<()> {
         .ok();
     lobby_coordinator.await?;
     Ok(())
+}
+
+/** what went wrong binding the listening address, and what to change */
+fn bind_failure(addr: SocketAddr, error: &std::io::Error) -> String {
+    let fix = "Set CRAZYTIME_PORT (and/or CRAZYTIME_ADDRESS) to change it, e.g. \
+               CRAZYTIME_PORT=1313; on NixOS: services.chaoz-time.port / .address";
+    match error.kind() {
+        std::io::ErrorKind::AddrInUse => format!(
+            "cannot listen on {addr}: port {} is already in use (another server, or another copy \
+             of this one, is running there). {fix}",
+            addr.port()
+        ),
+        std::io::ErrorKind::PermissionDenied => format!(
+            "cannot listen on {addr}: not allowed to use port {} (ports below 1024 need extra \
+             rights). {fix}",
+            addr.port()
+        ),
+        std::io::ErrorKind::AddrNotAvailable => format!(
+            "cannot listen on {addr}: {} is not an address of this machine. {fix}",
+            addr.ip()
+        ),
+        _ => format!("cannot listen on {addr}: {error}. {fix}"),
+    }
 }
 
 async fn shutdown_signal() {

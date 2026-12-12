@@ -51,8 +51,13 @@
         <span class="who">
           {player.name}
           {#if player.id === lobby.you}<em>{t.lobby.you}</em>{/if}
-          {#if player.id === lobby.host}<small class="tagline star">{t.lobby.host}</small>{/if}
-          {#if player.spectating}<small class="tagline">{t.lobby.watching}</small>{/if}
+          <!-- the tags share one line, so a row never grows taller -->
+          {#if player.id === lobby.host || player.spectating}
+            <span class="tags">
+              {#if player.id === lobby.host}<small class="tagline star">{t.lobby.host}</small>{/if}
+              {#if player.spectating}<small class="tagline">{t.lobby.watching}</small>{/if}
+            </span>
+          {/if}
         </span>
         {#if player.bot}
           {@const bot = player.bot}
@@ -205,6 +210,11 @@
   .who em {
     font-style: normal;
     color: var(--muted);
+  }
+  .tags {
+    display: flex;
+    gap: 8px;
+    white-space: nowrap;
   }
   .tagline {
     font: 8px var(--font-pix);

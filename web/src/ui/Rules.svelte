@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rackLayout } from "$ui/rackLayout";
   // pointer positions are screen px; the page may be zoomed to fit the screen (ui/zoom)
   import { zoom } from "$ui/zoom.svelte";
   import { isBuiltInRule, panel } from "$ui/panel.svelte";
@@ -207,6 +208,14 @@
     if (target.closest("button, [data-rule], .shredder, .confirm")) return;
     select(null);
   }
+
+  // the rack's cards: as big as they can be with every rule in view (ui/rackLayout)
+  let rackW = $state(0);
+  let rackH = $state(0);
+  /** the rack's padding and the gap between its cards (as in its style) */
+  const RACK_PAD = 4;
+  const RACK_GAP = 8;
+  const layout = $derived(rackLayout(rackW - RACK_PAD * 2, rackH - RACK_PAD * 2, racked.length, RACK_GAP));
 </script>
 
 <!-- clicking the bare wall ejects the card; Escape does the same from the keyboard -->
@@ -223,7 +232,12 @@
 >
   <header class="plate"><span class="stencil">{t.rules.title}</span></header>
 
-  <div class="rack">
+  <div
+    class="rack"
+    bind:clientWidth={rackW}
+    bind:clientHeight={rackH}
+    style:grid-template-columns="repeat({layout.columns}, {layout.size}px)"
+  >
     {#each racked as rule (rule.id)}
       <div class="cell" data-slot={rule.id}>
         {#if rule.id !== selectedId && !away(rule.id, "rack") && !arriving.has(rule.id)}
@@ -517,14 +531,16 @@
   }
 
   /* ------------------------------------------------------------------ the rack */
+  /* the columns and card size come from ui/rackLayout (set on the element) */
   .rack {
-    flex: 1 1 auto;
+    /* its height is the wall's leftover, never its cards' (they are sized from it) */
+    flex: 1 1 0;
     min-height: 90px;
     overflow: auto;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
     gap: 8px;
     align-content: start;
+    justify-content: center;
     padding: 4px;
   }
   /* every rack spot is a recess in the wall */

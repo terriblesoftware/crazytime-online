@@ -10,14 +10,21 @@
   let shell: HTMLElement | undefined = $state();
   let size = $state(0);
 
-  // the square takes the full height; the rules column gets every remaining pixel (D52)
+  /**
+   * the rules column's narrowest (two rule cards side by side) and widest (wider only grows the
+   * machine under the rack, squeezing the rack); the table gets the rest (D52, D98)
+   */
+  const RULES_MIN = 280;
+  const RULES_MAX = 380;
+
+  // the square takes the full height, as long as the rules column keeps its narrowest
   $effect(() => {
     const element = shell;
     if (!element) return;
     const measure = () => {
       const side = element.querySelector<HTMLElement>(":scope > aside.side");
       const sideWidth = (side?.offsetWidth ?? 0) + 16;
-      size = Math.max(260, Math.min(element.clientHeight - 16, element.clientWidth - sideWidth - 210));
+      size = Math.max(260, Math.min(element.clientHeight - 16, element.clientWidth - sideWidth - RULES_MIN));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -30,7 +37,7 @@
   });
 </script>
 
-<div class="game" bind:this={shell} style:--square="{size}px">
+<div class="game" bind:this={shell} style:--square="{size}px" style:--rules-max="{RULES_MAX}px">
   <Rules rules={lobby.game.rules} host={isHost(lobby)} />
   <main class="stage">
     <Square {lobby} />
@@ -42,7 +49,8 @@
 <style>
   .game {
     display: grid;
-    grid-template-columns: minmax(180px, 1fr) var(--square) auto;
+    /* the rules column up to its widest, then any width left over goes round the table */
+    grid-template-columns: minmax(180px, var(--rules-max)) minmax(var(--square), 1fr) auto;
     height: 100%;
     min-height: 0;
   }

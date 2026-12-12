@@ -393,7 +393,14 @@ needs neither NixOS nor a service: the server can serve the web client itself (C
 the client built with VITE_SERVER_URL=/ talks to the server it came from), so one process and one
 address is the whole game; `nix run github:terriblesoftware/crazytime-online` starts it in the
 foreground, plain cargo + pnpm build it without Nix, and the NixOS module's serveWeb does the same
-as a service (README; e2e/selfhost.mjs) · D81 performance switches
+as a service (README; e2e/selfhost.mjs) · D98 (user, 2026-12-12) every wide screen shape works and
+resizing never breaks anything: the classic table's canvas is fitted to its box whenever the box
+or the window changes (Pixi's resizeTo measured too early and left it stale or spilling under the
+sidebar); the rules column is 260-380 px wide (two cards side by side; any wider only grew the
+machine under the rack), the table taking the rest and sitting centred if its column is wider; the
+rule cards are as big as they can be with all of them in view (ui/rackLayout.ts), scrolling only
+when even the smallest readable size cannot show them all (e2e/resize.mjs: both looks through
+3:2, 16:10, 16:9, 4:3, 5:4, 21:9 and back) · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

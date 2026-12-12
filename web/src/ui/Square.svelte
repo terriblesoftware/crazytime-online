@@ -267,7 +267,8 @@
   }
   .square {
     position: relative;
-    width: 100%;
+    /* the size the game gives it (ui/Game.svelte): its column may be wider, the table centred */
+    width: var(--square, 100%);
     aspect-ratio: 1;
     container-type: size;
     overflow: hidden;

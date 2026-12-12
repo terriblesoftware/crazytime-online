@@ -269,7 +269,6 @@ export class TableScene {
     const spare = TableScene.#spare;
     TableScene.#spare = null;
     const app = await (spare ?? TableScene.#newApp());
-    app.resizeTo = host;
     host.appendChild(app.canvas);
     const scene = new TableScene(app, hooks);
     // the pointer, for holding a revealing card while its pile is hovered (#overRevealedPile)
@@ -282,28 +281,42 @@ export class TableScene {
       const peek = scene.#peek;
       if (peek) scene.#putBack(peek.player);
     });
-    // the page may be scaled (the UI is laid out for one reference screen and zoomed to fit, see
-    // ui/zoom): render at the scaled size, so the table stays as sharp as the rest
-    const sharpen = () => {
+    // The canvas follows its box: the host's size in the page's pixels, drawn at the screen's
+    // density times the page's zoom (the UI is laid out for one reference screen and zoomed to
+    // fit, ui/zoom), so the table stays as sharp as the rest. Re-fitted whenever the box changes
+    // (the layout gives the table a new size) and whenever the window does (the zoom can change
+    // while the box keeps its size). Pixi's own resizeTo is not used: it measured on the window's
+    // resize event, before the layout had given the table its new size, and left it stale.
+    const fit = () => {
       // (older browsers have no currentCSSZoom: no zoom there)
       const zoom = host.currentCSSZoom || 1;
       const resolution = Math.min(2, window.devicePixelRatio || 1) * zoom;
-      if (Math.abs(app.renderer.resolution - resolution) > 0.01) {
-        // through resize(), so the pointer events learn the new resolution too (setting
-        // renderer.resolution alone left them mapping pointers at the old one)
-        app.renderer.resize(app.screen.width, app.screen.height, resolution);
-      }
-    };
-    const observer = new ResizeObserver(() => {
-      sharpen();
+      const [width, height] = [host.clientWidth, host.clientHeight];
+      if (width <= 0 || height <= 0) return;
+      const stale =
+        width !== app.screen.width ||
+        height !== app.screen.height ||
+        Math.abs(app.renderer.resolution - resolution) > 0.01;
+      // through resize(), so the pointer events learn the resolution too (setting
+      // renderer.resolution alone left them mapping pointers at the old one)
+      if (stale) app.renderer.resize(width, height, resolution);
       scene.#layout();
-    });
+    };
+    const observer = new ResizeObserver(fit);
     observer.observe(host);
+    // after the layout has caught up with a window resize
+    let pending = 0;
+    const onWindow = () => {
+      cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(fit);
+    };
+    addEventListener("resize", onWindow);
     scene.#onDestroy = () => {
       observer.disconnect();
+      removeEventListener("resize", onWindow);
+      cancelAnimationFrame(pending);
     };
-    sharpen();
-    scene.#layout();
+    fit();
     return scene;
   }
 

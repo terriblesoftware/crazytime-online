@@ -1,4 +1,4 @@
-import { bubbleAnchor, geometry, polar, seatAngle } from "$scene/geometry";
+import { EDGE_STEP, bubbleAnchor, geometry, pileDepth, polar, seatAngle } from "$scene/geometry";
 
 describe("geometry", () => {
   it("doubles the sides for small tables", () => {
@@ -31,5 +31,18 @@ describe("geometry", () => {
         expect(b.y).toBeGreaterThanOrEqual(13);
       }
     }
+  });
+});
+
+describe("pile depth", () => {
+  it("grows a card's edge at a time at first, then ever more slowly, within its room", () => {
+    expect(pileDepth(1, 3)).toBe(0);
+    expect(pileDepth(6, 3)).toBeCloseTo(5 * EDGE_STEP);
+    // still growing well past six cards (it used to stop there)
+    const depths = [6, 10, 15, 21, 30, 40, 50, 63].map((n) => pileDepth(n, 3));
+    for (let i = 1; i < depths.length; i++) expect(depths[i]).toBeGreaterThan(depths[i - 1] ?? 0);
+    // the whole deck fills the room the pile has, and no more
+    expect(pileDepth(63, 3)).toBeCloseTo(3);
+    expect(pileDepth(400, 3)).toBe(3);
   });
 });

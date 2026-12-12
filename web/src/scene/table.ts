@@ -34,6 +34,8 @@ import {
   seatRotation,
   type Geometry,
   type Point,
+  EDGE_STEP,
+  pileDepth,
 } from "$scene/geometry";
 import { Tweens, ease } from "$scene/tween";
 import { TEXTURE_CANVAS } from "$theme/art/canvas";
@@ -50,9 +52,8 @@ export interface TableHooks {
 /** a seat as the table draws it (model/seats: shared with the minimal look's table) */
 type SeatView = TableSeat;
 
-const MAX_LAYERS = 6;
-/** how far each card underneath a pile peeks out (table units) */
-const EDGE_STEP = 0.34;
+/** how many cards fly at most when cards go to the pool (the animation, not the count) */
+const FLYING_CARDS = 6;
 
 /**
  * The game table: space backdrop, N-gon table, piles, centre target, card pool, portal clock and
@@ -486,12 +487,12 @@ export class TableScene {
   }
 
   /** a starlight frame with a soft halo around a pile, covering the card and its stacked edges */
-  #starterGlow(card: number): Graphics {
+  #starterGlow(card: number, depth: number): Graphics {
     const glow = new Graphics();
     const x = -card / 2;
     const y = -card / 2;
     const w = card;
-    const h = card + 2.4;
+    const h = card + depth;
     for (const [pad, width, alpha, color] of [
       [2.4, 1.5, 0.14, PALETTE.star],
       [1.6, 1.1, 0.32, PALETTE.star],
@@ -523,7 +524,7 @@ export class TableScene {
       hidden.rotation = rotation;
       hidden.alpha = seat.offline ? 0.45 : 1;
       if (seat.starts) {
-        const glow = this.#starterGlow(g.card);
+        const glow = this.#starterGlow(g.card, pileDepth(seat.hidden, this.#depthLimit(false)));
         glow.position.copyFrom(hidden.position);
         glow.rotation = rotation;
         this.#piles.addChild(glow);
@@ -541,7 +542,7 @@ export class TableScene {
           x: (pile.x - g.card / 2) * scale,
           y: (pile.y - g.card / 2) * scale,
           w: g.card * scale,
-          h: (g.card + 2.4) * scale,
+          h: (g.card + pileDepth(seat.hidden, this.#depthLimit(false))) * scale,
         };
       }
       const flying = this.#inFlight.has(seat.id);
@@ -677,18 +678,29 @@ export class TableScene {
       });
   }
 
+  /**
+   * the room a pile has for its edges: a hidden pile up to the table's rim, a revealed one up to
+   * the hidden pile behind it
+   */
+  #depthLimit(revealed: boolean): number {
+    const c = this.#geometry.card;
+    return revealed ? c * 0.26 : c * 0.36;
+  }
+
   /** a pile seen from above: the edges of the cards underneath peek out toward the owner */
-  #stack(count: number, top: Card | null): Container {
+  #stack(count: number, top: Card | null, limit = this.#depthLimit(top !== null)): Container {
     const pile = new Container();
     const c = this.#geometry.card;
-    const layers = Math.min(count, MAX_LAYERS);
     const face = top !== null;
-    if (layers > 1) {
+    const depth = pileDepth(count, limit);
+    // one edge per card while they fit, then as many as still show apart
+    const lines = Math.min(count - 1, Math.ceil(depth / (EDGE_STEP / 2)));
+    if (lines > 0) {
       const edges = new Graphics();
       // the cards under the top one, each peeking out a little: rounded like the real cards
       const corner = c * CARD_CORNER;
-      for (let depth = layers - 1; depth >= 1; depth--) {
-        const y = depth * EDGE_STEP;
+      for (let k = lines; k >= 1; k--) {
+        const y = (depth * k) / lines;
         edges
           .roundRect(-c / 2, -c / 2 + y, c, c, corner)
           .fill(face ? 0xd8d3c8 : 0xb8953e)
@@ -696,7 +708,7 @@ export class TableScene {
       }
       pile.addChild(edges);
     }
-    if (layers > 0) {
+    if (count > 0) {
       const sprite = new Sprite(this.#cardTexture(top));
       sprite.anchor.set(0.5);
       sprite.width = sprite.height = c;
@@ -761,7 +773,7 @@ export class TableScene {
       child.destroy();
     });
     if (count <= 0) return;
-    const pile = this.#stack(Math.min(MAX_LAYERS, Math.ceil(count / 4)), null);
+    const pile = this.#stack(count, null);
     const point = this.#poolPoint();
     pile.position.set(point.x, point.y);
     this.#pool.addChild(pile);
@@ -1163,7 +1175,7 @@ export class TableScene {
     if (index < 0) return;
     const from = this.#pilePoint(index);
     const pool = this.#poolPoint();
-    for (let k = 0; k < Math.min(cards, MAX_LAYERS); k++) {
+    for (let k = 0; k < Math.min(cards, FLYING_CARDS); k++) {
       const sprite = new Sprite(this.#cardTexture(null));
       sprite.anchor.set(0.5);
       sprite.width = sprite.height = this.#geometry.card;

@@ -66,3 +66,22 @@ export function bubbleAnchor(index: number, g: Geometry): Point {
   const y = pile.y + Math.sin(angle) * g.card * 1.35 - g.card * 0.2;
   return { x: Math.min(86, Math.max(14, x)), y: Math.min(90, Math.max(13, y)) };
 }
+
+/** how far apart the first cards' edges peek out from under a pile (table units) */
+export const EDGE_STEP = 0.34;
+
+/** the whole deck: the most a pile can ever hold */
+const DECK = 63;
+
+/**
+ * How thick a pile of `count` cards looks: the edges of the cards under the top one peek out
+ * EDGE_STEP apart for the first six, then the pile keeps growing ever more slowly until, with the
+ * whole deck, it fills `limit` (the room the pile has). Every count looks a little different.
+ */
+export function pileDepth(count: number, limit: number): number {
+  if (count <= 1) return 0;
+  const first = EDGE_STEP * (Math.min(count, 6) - 1);
+  if (count <= 6 || limit <= first) return Math.min(first, limit);
+  const more = (limit - first) * (Math.log(count / 6) / Math.log(DECK / 6));
+  return Math.min(limit, first + more);
+}

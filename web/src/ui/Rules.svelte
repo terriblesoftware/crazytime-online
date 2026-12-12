@@ -209,13 +209,12 @@
     select(null);
   }
 
-  // the rack's cards: as big as they can be with every rule in view (ui/rackLayout)
+  // the rack's cards: two or three to a row, filling its width (ui/rackLayout)
   let rackW = $state(0);
-  let rackH = $state(0);
   /** the rack's padding and the gap between its cards (as in its style) */
   const RACK_PAD = 4;
   const RACK_GAP = 8;
-  const layout = $derived(rackLayout(rackW - RACK_PAD * 2, rackH - RACK_PAD * 2, racked.length, RACK_GAP));
+  const layout = $derived(rackLayout(rackW - RACK_PAD * 2, RACK_GAP));
 </script>
 
 <!-- clicking the bare wall ejects the card; Escape does the same from the keyboard -->
@@ -235,7 +234,6 @@
   <div
     class="rack"
     bind:clientWidth={rackW}
-    bind:clientHeight={rackH}
     style:grid-template-columns="repeat({layout.columns}, {layout.size}px)"
   >
     {#each racked as rule (rule.id)}

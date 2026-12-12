@@ -2,7 +2,8 @@
 // window goes through common shapes (3:2, 16:10, 16:9, 4:3, 5:4, 21:9, a big 3:2 screen) and back.
 // After each, the classic look's table canvas fills its square exactly and stays clear of the
 // sidebar, draws at its real size, and the rule cards are readable (>= 100 px in the page's own
-// pixels) and all in view; the minimal look's table and controls stay on screen.
+// pixels, two or three to a row) and the rack scrolls if they do not all fit; the minimal look's
+// table and controls stay on screen.
 // usage: node resize.mjs [out-dir]
 import { launch, outDir } from "./lib.mjs";
 
@@ -105,7 +106,9 @@ async function open(look) {
     const expected = Math.round(cw * Math.min(2, m.dpr));
     if (Math.abs(m.buffer[0] - expected) > 3) problems.push(`${at}: the table is drawn at ${m.buffer[0]} px for ${expected}`);
     for (const [size, top, bottom] of m.cards) {
-      if (size < 99) problems.push(`${at}: a rule card is too small to read (${size.toFixed(0)} px)`);
+      if (size < 87) problems.push(`${at}: a rule card is too small to read (${size.toFixed(0)} px)`);
+      // two or three to a row, never one huge card (out of proportion with the machine below)
+      if (size > 160) problems.push(`${at}: a rule card is too big for the rack (${size.toFixed(0)} px)`);
       // out of view only when even the smallest readable cards cannot all fit: then it scrolls
       if ((bottom > m.rack[1] + 1 || top < m.rack[0] - 1) && !m.scrolls)
         problems.push(`${at}: a rule card is out of view and the rack does not scroll`);

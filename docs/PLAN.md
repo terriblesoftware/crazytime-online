@@ -398,8 +398,9 @@ resizing never breaks anything: the classic table's canvas is fitted to its box 
 or the window changes (Pixi's resizeTo measured too early and left it stale or spilling under the
 sidebar); the rules column is 260-380 px wide (two cards side by side; any wider only grew the
 machine under the rack), the table taking the rest and sitting centred if its column is wider; the
-rule cards are as big as they can be with all of them in view (ui/rackLayout.ts), scrolling only
-when even the smallest readable size cannot show them all (e2e/resize.mjs: both looks through
+rule cards are two or three to a row (three whenever each is still 88 px or more: most screens),
+filling the rack's width, more rules scrolling (ui/rackLayout.ts; one huge card was out of
+proportion with the machine below) (e2e/resize.mjs: both looks through
 3:2, 16:10, 16:9, 4:3, 5:4, 21:9 and back) · D99 (user, 2026-12-12) the rules column stays readable on squarer
 screens (the rule being read shows on the screen under its rack, as wide as the column): at least
 ~340 px; the sidebar narrows first (300 down to 285, its tab names still fitting), then the table

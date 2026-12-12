@@ -15,8 +15,12 @@ export function reduce(model: Model, message: ServerMessage): Model {
   switch (msg.type) {
     case "ServerClosed":
       return { ...model, lobby: null, leftReason: "ServerClosed" };
-    case "ConnectedToLobby":
-      return { ...model, lobby: fromLobbyInfo(msg.value), leftReason: null };
+    case "ConnectedToLobby": {
+      // a fresh snapshot of the same lobby (a reconnect) keeps who has left
+      const next = fromLobbyInfo(msg.value);
+      const former = model.lobby?.code === next.code ? model.lobby.former : next.former;
+      return { ...model, lobby: { ...next, former }, leftReason: null };
+    }
     case "LeftLobby":
       return { ...model, lobby: null, leftReason: msg.value };
     case "Error":
@@ -56,9 +60,12 @@ export function reduce(model: Model, message: ServerMessage): Model {
       return setOnline(model, msg.value, true);
     case "PlayerLeft": {
       const left = msg.value.player_id;
+      const name = model.lobby?.players.find((p) => p.id === left)?.name;
       return lobby(model, (l) => ({
         ...l,
         players: l.players.filter((p) => p.id !== left),
+        // remembered, so the log and a verdict can still say who it was
+        former: name === undefined ? l.former : { ...l.former, [left]: name },
         game: { ...l.game, match: l.game.match && unseat(l.game.match, left) },
       }));
     }
@@ -220,6 +227,7 @@ export function fromLobbyInfo(info: LobbyInfo): LobbyModel {
     players: info.players,
     host: info.host,
     settings: info.settings,
+    former: {},
     game: fromGameInfo(info.game),
   };
 }

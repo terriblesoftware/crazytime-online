@@ -463,6 +463,7 @@ export const en = {
     InsufficientPermissions: "Only the host can do that.",
     InvalidName: "Names are 1–20 characters.",
     NameTaken: "Someone in this lobby already has that name.",
+    NameReserved: "Names like Bot #2 are for bots.",
     InvalidSettings: (why: string) => `Invalid settings: ${why}.`,
     TooFewPlayers: "You need at least 3 players.",
     NotEnoughCards: "There are more players than cards in the deck.",

@@ -29,6 +29,8 @@ export interface LobbyModel {
   readonly players: readonly LobbyPlayerInfo[];
   readonly host: PlayerId;
   readonly settings: LobbySettings;
+  /** the names of players who have left (the log and verdicts still name them) */
+  readonly former: Readonly<Record<PlayerId, string>>;
   /** the table: always there, from the moment the lobby exists */
   readonly game: GameModel;
 }
@@ -72,12 +74,13 @@ export interface RoundModel {
 export const initialModel: Model = { lobby: null, leftReason: null, lastError: null };
 
 export function playerName(lobby: LobbyModel, id: PlayerId): string {
-  return lobby.players.find((player) => player.id === id)?.name ?? fallbackName(id);
+  return lobby.players.find((player) => player.id === id)?.name ?? lobby.former[id] ?? fallbackName(id);
 }
 
-/** the server's default name for a player id (for a player no longer in the lobby) */
+/** a name for a player id nobody here knows (never seen in this lobby) */
 export function fallbackName(id: PlayerId): string {
-  return `Player #${id + 1}`;
+  // not "Player #n": people and bots are numbered apart, and ids are neither
+  return `#${id + 1}`;
 }
 
 export function isHost(lobby: LobbyModel): boolean {

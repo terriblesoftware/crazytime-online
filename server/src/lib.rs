@@ -146,6 +146,8 @@ pub enum ErrorMessage {
     InvalidName,
     /// another player in the lobby already has this name (case-insensitive)
     NameTaken,
+    /// "Bot #n" names are for bots (people's default names are "Player #n")
+    NameReserved,
     InvalidSettings(String),
     /// fewer than 3 players
     TooFewPlayers,

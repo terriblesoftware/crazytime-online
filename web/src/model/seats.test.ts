@@ -18,6 +18,7 @@ function lobby(you: number, players: number, match = false): LobbyModel {
     players: Array.from({ length: players }, (_, id) => player(id)),
     host: 0,
     settings: {} as LobbyModel["settings"],
+    former: {},
     game: {
       settings: {} as NonNullable<LobbyModel["game"]>["settings"],
       rules: [],

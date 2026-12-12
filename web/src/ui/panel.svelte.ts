@@ -1,5 +1,5 @@
 import { session } from "$app/session.svelte";
-import { fallbackName, isSpectating, mySeat, type LobbyModel } from "$model/model";
+import { isSpectating, mySeat, playerName, type LobbyModel } from "$model/model";
 import type { BotDifficulty } from "$protocol/generated/BotDifficulty";
 import type { HandSkin } from "$protocol/generated/HandSkin";
 import type { LobbySettings } from "$protocol/generated/LobbySettings";
@@ -103,7 +103,7 @@ export function seatRows(lobby: LobbyModel) {
     return {
       n: i + 1,
       id: seat.id,
-      name: player?.name ?? fallbackName(seat.id),
+      name: playerName(lobby, seat.id),
       you: seat.id === lobby.you,
       bot: player?.bot ?? null,
       offline: player?.online === false,

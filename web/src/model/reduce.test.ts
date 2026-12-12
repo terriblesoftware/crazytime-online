@@ -1,7 +1,7 @@
 import type { Card } from "$protocol/generated/Card";
 import type { LobbyInfo } from "$protocol/generated/LobbyInfo";
 import type { ServerMessage } from "$protocol/generated/ServerMessage";
-import { initialModel, type Model } from "$model/model";
+import { initialModel, playerName, type Model } from "$model/model";
 import { reduce } from "$model/reduce";
 
 const settings = {
@@ -167,6 +167,18 @@ describe("reduce", () => {
     const again = reduce(model, { SpectatingChanged: { player_id: 3, spectating: false } });
     expect(again.lobby?.game.match?.seats.map((s) => s.id)).toEqual([0, 1, 2]);
     expect(again.lobby?.players.find((p) => p.id === 3)?.spectating).toBe(false);
+  });
+
+  it("still names a player who has left (the log and verdicts do), also after a reconnect", () => {
+    const left = run(
+      { ConnectedToLobby: snapshot(4) },
+      { PlayerRenamed: { player_id: 3, name: "Bot #2" } },
+      { PlayerLeft: { player_id: 3, reason: "KickedByHost" } },
+    );
+    const lobby = left.lobby;
+    expect(lobby && playerName(lobby, 3)).toBe("Bot #2");
+    const again = reduce(left, { ConnectedToLobby: snapshot(3) });
+    expect(again.lobby && playerName(again.lobby, 3)).toBe("Bot #2");
   });
 
   it("tracks scheduling and pausing", () => {

@@ -8,7 +8,7 @@ use crazytime_server::{
         r#match::MatchTerminationType,
         round::{InputPlayerAction, RoundTerminationType},
     },
-    lobby::{HostMessage, LeftLobbyReason, LobbyMessage, LobbyStatus},
+    lobby::{HostMessage, LeftLobbyReason, LobbyMessage, LobbyStatus, PlayerId},
     timers::TimerKey,
 };
 use sim::Sim;
@@ -707,4 +707,67 @@ fn watching_mid_round_gives_up_the_seat_like_leaving() {
         m,
         ServerMessage::Error(ErrorMessage::TooFewPlayers)
     )));
+}
+
+#[test]
+fn bots_are_bot_n_and_people_are_player_n() {
+    let mut sim = Sim::new(5);
+    let names = |sim: &Sim| -> Vec<String> {
+        let snapshot = sim.log("host").iter().rev().find_map(|m| match m {
+            ServerMessage::ConnectedToLobby(info) => Some(serde_json::to_value(info).unwrap()),
+            _ => None,
+        });
+        let mut names: Vec<String> = snapshot.unwrap()["players"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["name"].as_str().unwrap().to_string())
+            .collect();
+        names.sort();
+        names
+    };
+    // each kind counts on its own, whatever order they come in
+    sim.host(HostMessage::AddBot(BotDifficulty::Level2));
+    sim.join("bea");
+    sim.host(HostMessage::AddBot(BotDifficulty::Level3));
+    sim.send("host", LobbyMessage::FetchLobbyInfo);
+    assert_eq!(names(&sim), ["Bot #1", "Bot #2", "Player #1", "Player #2"]);
+    // a leaver's number is given to the next one of their kind
+    let first_bot = sim
+        .log("host")
+        .iter()
+        .rev()
+        .find_map(|m| match m {
+            ServerMessage::ConnectedToLobby(info) => Some(serde_json::to_value(info).unwrap()),
+            _ => None,
+        })
+        .and_then(|info| {
+            info["players"].as_array().and_then(|players| {
+                players
+                    .iter()
+                    .find(|p| p["name"] == "Bot #1")
+                    .and_then(|p| p["id"].as_u64())
+            })
+        })
+        .expect("Bot #1 is here");
+    sim.host(HostMessage::KickPlayer(PlayerId::from(first_bot as usize)));
+    sim.host(HostMessage::AddBot(BotDifficulty::Level1));
+    sim.send("host", LobbyMessage::FetchLobbyInfo);
+    assert_eq!(names(&sim), ["Bot #1", "Bot #2", "Player #1", "Player #2"]);
+    // nobody can pass for a bot
+    for name in ["Bot #7", "bot#2", "BOT # 12"] {
+        sim.send("bea", LobbyMessage::SetName(name.into()));
+    }
+    let refused = sim
+        .log("bea")
+        .iter()
+        .filter(|m| matches!(m, ServerMessage::Error(ErrorMessage::NameReserved)))
+        .count();
+    assert_eq!(refused, 3);
+    // but a name merely starting with "Bot" is fine
+    sim.send("bea", LobbyMessage::SetName("Botanist".into()));
+    assert!(has(
+        sim.log("host"),
+        |m| matches!(m, ServerMessage::PlayerRenamed { name, .. } if name == "Botanist")
+    ));
 }

@@ -724,6 +724,18 @@ impl Default for LobbyCode {
     }
 }
 
+/// a bot's default name, "Bot #n" (any case, any spacing): only bots are called that, so a
+/// person cannot pass for one
+fn is_bot_name(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    lower
+        .strip_prefix("bot")
+        .map(str::trim_start)
+        .and_then(|rest| rest.strip_prefix('#'))
+        .map(str::trim_start)
+        .is_some_and(|number| !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()))
+}
+
 /// connections of the online players
 #[derive(Debug, Default)]
 pub struct LobbyBroadcaster {
@@ -805,7 +817,7 @@ impl LobbyPlayers {
     fn add(&mut self, session: SessionId, bot: Option<BotDifficulty>) -> PlayerId {
         let id = PlayerId(self.next_id);
         self.next_id += 1;
-        let name = self.default_name(id);
+        let name = self.default_name(bot.is_some());
         self.players.insert(
             id,
             LobbyPlayer {
@@ -835,9 +847,12 @@ impl LobbyPlayers {
         Some(entry)
     }
 
-    fn default_name(&self, id: PlayerId) -> String {
-        (id.0 + 1..)
-            .map(|n| format!("Player #{n}"))
+    /// "Player #n" for people and "Bot #n" for bots, each counted on its own: the lowest number
+    /// of its kind nobody here has (so a leaver's number is used again)
+    fn default_name(&self, bot: bool) -> String {
+        let kind = if bot { "Bot" } else { "Player" };
+        (1..)
+            .map(|n| format!("{kind} #{n}"))
             .find(|name| !self.name_taken(name, None))
             .unwrap_or_default()
     }
@@ -854,6 +869,9 @@ impl LobbyPlayers {
         let length = name.chars().count();
         if length == 0 || length > MAX_NAME_CHARS || name.chars().any(char::is_control) {
             return Err(ErrorMessage::InvalidName);
+        }
+        if is_bot_name(name) {
+            return Err(ErrorMessage::NameReserved);
         }
         if self.name_taken(name, Some(id)) {
             return Err(ErrorMessage::NameTaken);

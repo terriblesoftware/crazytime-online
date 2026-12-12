@@ -379,7 +379,9 @@ impl RuleManager {
             Rule::new(
                 "next player should count the same time that was on the latest revealed card",
                 RuleEffect::on_moves(|moves, ctx| {
-                    if let Some(card) = ctx.get_previous_cards().last() {
+                    // the newest card (get_previous_cards is newest first; this used to take the
+                    // round's first card, unlike the rule's text)
+                    if let Some(card) = ctx.get_previous_cards().next() {
                         say(moves, card.time);
                     }
                 }),
@@ -666,5 +668,73 @@ mod tests {
             .join("ruleTexts.ts");
         std::fs::write(path, source).unwrap();
         assert!(texts.len() > 30);
+    }
+    /// "the next player says the time on the card revealed last": the newest card, not the first
+    #[test]
+    fn the_latest_revealed_card_is_the_newest() {
+        use crate::game::{
+            r#match::MatchState,
+            round::{Count, Expectation, PlayerMove, RevealedStacks, RoundState},
+        };
+        let mut rng = rand::rngs::StdRng::seed_from_u64(1);
+        let manager = RuleManager::new(&mut rng);
+        let players: Vec<PlayerId> = (0..3).map(PlayerId::from).collect();
+        let state = MatchState::new(players.clone(), Some(3), &mut rng).unwrap();
+        let rule = manager
+            .rule_pool
+            .iter()
+            .find(|rule| rule.description.english.contains("latest revealed card"))
+            .unwrap();
+        let first = Card {
+            clock: ClockType::Sun,
+            time: Time::Three,
+        };
+        let newest = Card {
+            clock: ClockType::Watch,
+            time: Time::Eight,
+        };
+        let moves = vec![
+            (players[0], PlayerMove::LayCard(first)),
+            (
+                players[1],
+                PlayerMove::CountAndLayCard {
+                    card: newest,
+                    count: Count::Two,
+                },
+            ),
+        ];
+        let stacks = RevealedStacks::from([(players[0], vec![first]), (players[1], vec![newest])]);
+        let ctx = GameContext {
+            players: &players,
+            n_cards_in_pool: 0,
+            previous_match_winner: None,
+            previous_moves: &moves,
+            revealed_card_stacks: &stacks,
+        };
+        let ActionChain::Moves {
+            previous_moves,
+            turn_manager,
+            move_manager,
+        } = RoundState::new(players[0]).action_chain
+        else {
+            unreachable!()
+        };
+        let chain = (*rule.effect.handler)(
+            ActionChainMoves {
+                previous_moves,
+                turn_manager,
+                move_manager,
+            },
+            &ctx,
+        );
+        let Expectation::Move { moves, .. } = chain.expectation(&state.players) else {
+            panic!("a move is expected");
+        };
+        assert_eq!(
+            moves,
+            vec![ValidInputPlayerMoveType::CountAndLayCard(ValidCount::Time(
+                Time::Eight
+            ))]
+        );
     }
 }

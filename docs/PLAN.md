@@ -363,7 +363,11 @@ table overlaps them), and a revealed pile's top card lifts up to read on hover (
 (touch), as in the classic look (e2e/minpeek.mjs). The theme chooser's minimal option has a "Slop"
 strip of tape · D92 (user, 2026-12-11) the space's traffic varies: saucers in three models
 (classic disc, tall bell, thin lens) and five paints, and now and then a rocket (retro, or a steel
-starship) flying nose first; the abducting saucer stays the classic blue one · D81 performance switches
+starship) flying nose first; the abducting saucer stays the classic blue one · D93 (user,
+2026-12-12) "the next player says the time on the card revealed last" expects the newest card's
+time (the server took the round's first card, also in the original server); and kept as is: when a
+hit pile completes within the error reaction time of a mistaken hit, the round ends on the pile
+(the mistake is judged as if it had not happened, like every action inside the reaction time) · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

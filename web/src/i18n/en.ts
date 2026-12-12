@@ -185,7 +185,6 @@ export const en = {
     ],
     backdropLocked: "Still while animations are off",
     animations: "ANIMATIONS",
-    look: "THEME",
     switchLook: "SWITCH THEME",
     animationsHint:
       "Off: things jump straight to where they end up (the background is still too); what the table shows stays up just as long",

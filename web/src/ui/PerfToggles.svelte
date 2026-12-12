@@ -41,9 +41,9 @@
     hint={t.settings.animationsHint}
     toggle={flipAnimations}
   />
-  <div class="backdrop">
+  <!-- the button says what it does: no name under it -->
+  <div class="backdrop switch-look">
     <button class="pbtn small look" onclick={() => lookChooser.ask()}>{t.settings.switchLook}</button>
-    <span class="name">{t.settings.look}</span>
   </div>
 </div>
 
@@ -54,6 +54,9 @@
     gap: 10px;
     align-items: end;
     justify-items: center;
+  }
+  .switch-look {
+    align-self: center;
   }
   .backdrop {
     display: grid;

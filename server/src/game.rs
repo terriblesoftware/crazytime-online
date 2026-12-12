@@ -826,12 +826,11 @@ fn misreadings(previous_moves: &[(PlayerId, PlayerMove)], stacks: &RevealedStack
         PlayerMove::CountAndLayCard { card, .. } | PlayerMove::LayCard(card) => card,
         PlayerMove::Count(_) => return Vec::new(),
     };
-    // only clocks that really look alike: the two ornate mantel clocks, the two blue glows
+    // only clocks that really look alike: the two ornate mantel clocks. (Nobody takes another
+    // card for the time machine, the base rule everyone watches for, nor the other way round.)
     let lookalike = |clock: ClockType| match clock {
         ClockType::Yellow => Some(ClockType::Purple),
         ClockType::Purple => Some(ClockType::Yellow),
-        ClockType::Atomic => Some(ClockType::TimeMachine),
-        ClockType::TimeMachine => Some(ClockType::Atomic),
         _ => None,
     };
     // hours whose digits are easy to mistake, minutes kept
@@ -1130,5 +1129,9 @@ mod misreading_tests {
             time: Time::Two,
         };
         assert!(read(two).is_empty());
+        // nobody takes an atomic clock for the time machine, or the other way round
+        for clock in [ClockType::Atomic, ClockType::TimeMachine] {
+            assert!(read(Card { clock, ..two }).is_empty());
+        }
     }
 }

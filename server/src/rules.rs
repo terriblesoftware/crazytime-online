@@ -541,7 +541,8 @@ impl RuleManager {
     /// - one added rule matches, but someone mixes up which effect belongs to it (never the two
     ///   base rules: everyone knows those, so nobody takes another rule for one of them or the
     ///   other way round; missing one, like counting on after a time machine, is `Overlooked`);
-    /// - someone misreads the card or the call (`misread`), and a criteria matches the misreading.
+    /// - someone misreads the card or the call (`misread`), and an added rule's criteria matches
+    ///   the misreading.
     pub fn tempting_effects(
         &self,
         real: &GameContext,
@@ -573,9 +574,12 @@ impl RuleManager {
                     .map(|e| (MisbeliefKind::DoubleRule, e)),
             ),
         }
+        // a misreading may seem to trigger an added rule, never a base rule (everyone knows
+        // those cards; they may miss a base rule, which is `Overlooked`, but not imagine one)
         for ctx in misread {
             if let [one] = met(ctx).as_slice()
                 && !really.contains(one)
+                && !is_base_rule(*one)
             {
                 tempting.extend(effect(one).map(|e| (MisbeliefKind::Misread, e)));
             }
@@ -733,6 +737,51 @@ mod tests {
             }
         }
         assert!(base > 0 && other > 0, "both cases came up");
+    }
+
+    /// a misread card never seems to trigger a base rule (the bots' count reversals "for no
+    /// reason" came from an atomic clock read as the time machine)
+    #[test]
+    fn misreadings_never_trigger_a_base_rule() {
+        use crate::game::round::{Count, PlayerMove, RevealedStacks};
+        let manager = RuleManager::new(&mut rand::rngs::StdRng::seed_from_u64(4));
+        let players: Vec<PlayerId> = (0..3).map(PlayerId::from).collect();
+        let table = |card: Card| {
+            (
+                vec![(
+                    players[0],
+                    PlayerMove::CountAndLayCard {
+                        card,
+                        count: Count::Thirteen,
+                    },
+                )],
+                RevealedStacks::from([(players[0], vec![card])]),
+            )
+        };
+        fn ctx<'a>(
+            players: &'a Vec<PlayerId>,
+            (moves, stacks): &'a (Vec<(PlayerId, PlayerMove)>, RevealedStacks),
+        ) -> GameContext<'a> {
+            GameContext {
+                players,
+                n_cards_in_pool: 0,
+                previous_match_winner: None,
+                previous_moves: moves,
+                revealed_card_stacks: stacks,
+            }
+        }
+        let atomic = table(Card {
+            clock: ClockType::Atomic,
+            time: Time::Two,
+        });
+        // as if the atomic clock had been read as the time machine (base rule 1)
+        let time_machine = table(Card {
+            clock: ClockType::TimeMachine,
+            time: Time::Two,
+        });
+        let tempting =
+            manager.tempting_effects(&ctx(&players, &atomic), &[ctx(&players, &time_machine)]);
+        assert!(tempting.is_empty());
     }
 
     /// "the next player says the time on the card revealed last": the newest card, not the first

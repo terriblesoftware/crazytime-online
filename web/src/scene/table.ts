@@ -478,19 +478,48 @@ export class TableScene {
     return this.#seats.findIndex((seat) => seat.id === id);
   }
 
-  #pilePoint(index: number): Point {
+  /** where a hidden pile lies (its bottom card stays here, however many cards it holds) */
+  #pileBase(index: number): Point {
     return polar(seatAngle(index, this.#geometry.seats), this.#geometry.pileRadius);
   }
 
-  #revealedPoint(index: number): Point {
+  #revealedBase(index: number): Point {
     return polar(seatAngle(index, this.#geometry.seats), this.#geometry.revealedRadius);
   }
 
+  /**
+   * the top card of a hidden pile: a pile of more cards reaches further toward the middle (its
+   * bottom card stays put; taking the top card lowers the top, never moves the bottom)
+   */
+  #pilePoint(index: number): Point {
+    return this.#onTop(this.#pileBase(index), index, this.#seats[index]?.hidden ?? 0, false);
+  }
+
+  /** the top card of a revealed pile (the newest card, the one read) */
+  #revealedPoint(index: number): Point {
+    return this.#onTop(this.#revealedBase(index), index, this.#seats[index]?.revealed.length ?? 0, true);
+  }
+
+  #onTop(base: Point, index: number, count: number, revealed: boolean): Point {
+    const shift = this.#topShift(count, revealed);
+    const r = seatRotation(index, this.#geometry.seats);
+    return { x: base.x - Math.sin(r) * shift, y: base.y + Math.cos(r) * shift };
+  }
+
+  /**
+   * where a pile's top card sits along the seat's axis (local y, toward the owner positive): the
+   * bottom card at half the pile's room toward the owner, the top as far inward as the pile is deep
+   */
+  #topShift(count: number, revealed: boolean): number {
+    const limit = this.#depthLimit(revealed);
+    return limit / 2 - pileDepth(count, limit);
+  }
+
   /** a starlight frame with a soft halo around a pile, covering the card and its stacked edges */
-  #starterGlow(card: number, depth: number): Graphics {
+  #starterGlow(card: number, depth: number, top: number): Graphics {
     const glow = new Graphics();
     const x = -card / 2;
-    const y = -card / 2;
+    const y = -card / 2 + top;
     const w = card;
     const h = card + depth;
     for (const [pad, width, alpha, color] of [
@@ -519,12 +548,16 @@ export class TableScene {
         return;
       }
       const hidden = this.#stack(seat.hidden, null);
-      const pile = this.#pilePoint(index);
+      const pile = this.#pileBase(index);
       hidden.position.set(pile.x, pile.y);
       hidden.rotation = rotation;
       hidden.alpha = seat.offline ? 0.45 : 1;
       if (seat.starts) {
-        const glow = this.#starterGlow(g.card, pileDepth(seat.hidden, this.#depthLimit(false)));
+        const glow = this.#starterGlow(
+          g.card,
+          pileDepth(seat.hidden, this.#depthLimit(false)),
+          this.#topShift(seat.hidden, false),
+        );
         glow.position.copyFrom(hidden.position);
         glow.rotation = rotation;
         this.#piles.addChild(glow);
@@ -540,7 +573,7 @@ export class TableScene {
         const scale = this.#size / 100;
         this.#ownPileBounds = {
           x: (pile.x - g.card / 2) * scale,
-          y: (pile.y - g.card / 2) * scale,
+          y: (pile.y + this.#topShift(seat.hidden, false) - g.card / 2) * scale,
           w: g.card * scale,
           h: (g.card + pileDepth(seat.hidden, this.#depthLimit(false))) * scale,
         };
@@ -549,7 +582,7 @@ export class TableScene {
       const shown = flying ? seat.revealed.slice(0, -1) : seat.revealed;
       if (shown.length > 0) {
         const revealed = this.#stack(shown.length, shown[shown.length - 1] ?? null);
-        const point = this.#revealedPoint(index);
+        const point = this.#revealedBase(index);
         revealed.position.set(point.x, point.y);
         revealed.rotation = rotation;
         // hovering the top card lifts it up to read, like when it was revealed
@@ -557,7 +590,9 @@ export class TableScene {
         if (top) {
           const c = g.card;
           revealed.eventMode = "static";
-          revealed.hitArea = new Rectangle(-c / 2, -c / 2, c, c);
+          // over the top card, wherever the pile's depth puts it
+          const top0 = this.#topShift(shown.length, true);
+          revealed.hitArea = new Rectangle(-c / 2, -c / 2 + top0, c, c);
           revealed.on("pointerover", () => {
             // while their next card is being revealed, hovering keeps that one up instead (#reveal)
             if (!this.#inFlight.has(seat.id)) this.#lift(seat.id, top, index);
@@ -693,6 +728,8 @@ export class TableScene {
     const c = this.#geometry.card;
     const face = top !== null;
     const depth = pileDepth(count, limit);
+    // the bottom card stays at half the room toward the owner; the top card is `depth` above it
+    const top0 = limit / 2 - depth;
     // one edge per card while they fit, then as many as still show apart
     const lines = Math.min(count - 1, Math.ceil(depth / (EDGE_STEP / 2)));
     if (lines > 0) {
@@ -700,7 +737,7 @@ export class TableScene {
       // the cards under the top one, each peeking out a little: rounded like the real cards
       const corner = c * CARD_CORNER;
       for (let k = lines; k >= 1; k--) {
-        const y = (depth * k) / lines;
+        const y = top0 + (depth * k) / lines;
         edges
           .roundRect(-c / 2, -c / 2 + y, c, c, corner)
           .fill(face ? 0xd8d3c8 : 0xb8953e)
@@ -712,6 +749,7 @@ export class TableScene {
       const sprite = new Sprite(this.#cardTexture(top));
       sprite.anchor.set(0.5);
       sprite.width = sprite.height = c;
+      sprite.y = top0;
       pile.addChild(sprite);
     }
     return pile;
@@ -721,7 +759,7 @@ export class TableScene {
   #drawWaitingSeat(seat: SeatView, index: number): void {
     const g = this.#geometry;
     const c = g.card;
-    const at = this.#pilePoint(index);
+    const at = this.#pileBase(index);
     const slot = new Graphics();
     const corner = c * CARD_CORNER;
     if (seat.ghost) {

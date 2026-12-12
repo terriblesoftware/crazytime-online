@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tableHeight } from "$ui/minimal/tableFit";
   import { session } from "$app/session.svelte";
   import { isHost, mySeat, playerName, type LobbyModel } from "$model/model";
   import type { HitType } from "$protocol/generated/HitType";
@@ -38,6 +39,25 @@
   const short = $derived(wide && height < 560);
   // shorter screens get a smaller keypad and error button (bigger ones are scaled as a whole)
   const keyScale = $derived(Math.max(0.62, Math.min(1, (height - 140) / 640)));
+
+  // ---- wide screens: the table as near the middle as the controls in the corners allow (D91)
+  const fits = $derived(wide && !short);
+  let stageW = $state(0);
+  let stageH = $state(0);
+  let errorW = $state(0);
+  let errorH = $state(0);
+  let padW = $state(0);
+  let padH = $state(0);
+  /** the gap between the table and the controls, when they are stacked */
+  const GAP = 12;
+  const tableH = $derived.by(() => {
+    if (!fits || stageW === 0) return null;
+    const least = stageH - Math.max(errorH, padH) - GAP;
+    return tableHeight(stageW, stageH, least, [
+      { x: 0, y: stageH - errorH, w: errorW, h: errorH },
+      { x: stageW - padW, y: stageH - padH, w: padW, h: padH },
+    ]);
+  });
 
   let menu = $state(false);
   /** the invite is open over the table (before a match) */
@@ -110,7 +130,11 @@
 {/snippet}
 
 {#snippet table()}
-  <div class="table-area">
+  <div
+    class="table-area"
+    class:fitted={tableH !== null}
+    style:height={tableH === null ? null : `${tableH}px`}
+  >
     <MinTable {lobby} urgency={play.urgency} pulse={play.pulse} />
 
     {#if !match}
@@ -172,7 +196,7 @@
 <div class="game" class:wide class:roomy class:short style:--k={keyScale}>
   {#if wide}
     <aside class="rules-col"><MinRules rules={game.rules} {host} mode="column" /></aside>
-    <main class="stage">
+    <main class="stage" class:fits bind:clientWidth={stageW} bind:clientHeight={stageH}>
       {#if !roomy}
         <button class="menu-btn floating" aria-label={t.min.menu} onclick={() => (menu = true)}>
           <Icon name="menu" size={22} />
@@ -180,12 +204,19 @@
       {/if}
       {@render table()}
       <div class="under">
-        <button class="error-btn" disabled={!canAct} aria-label={t.game.error} onclick={() => play.report()}>
+        <button
+          class="error-btn"
+          disabled={!canAct}
+          aria-label={t.game.error}
+          onclick={() => play.report()}
+          bind:clientWidth={errorW}
+          bind:clientHeight={errorH}
+        >
           <Icon name="alert" size={34} stroke={2.4} />
           <span>{t.game.error}</span>
           <kbd>E</kbd>
         </button>
-        <div class="pad">{@render controls("panel")}</div>
+        <div class="pad" bind:clientWidth={padW} bind:clientHeight={padH}>{@render controls("panel")}</div>
       </div>
     </main>
     {#if roomy}
@@ -333,6 +364,21 @@
   }
   .pad {
     width: calc(300px * var(--k));
+  }
+  /* the table fitted between the controls (tableFit.ts): its area as tall as it may be, the
+     controls laid over the stage's bottom corners */
+  .table-area.fitted {
+    flex: none;
+  }
+  .fits .under {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    pointer-events: none;
+  }
+  .fits .under > * {
+    pointer-events: auto;
   }
   .error-btn {
     position: relative;

@@ -43,6 +43,33 @@ await page.mouse.move(5, 5);
 await page.waitForTimeout(400);
 if ((await page.evaluate(() => globalThis.__table.lifted())) !== null) fail("moving away did not put it back");
 await page.screenshot({ path: `${out}/back.png` });
+// a card held up when the round ends is put away with its pile (it used to stay frozen in the air)
+lifted = false;
+for (let attempt = 0; attempt < 6 && !lifted; attempt++) {
+  await page.waitForFunction(
+    () => {
+      const round = globalThis.__session.model.lobby?.game?.match?.round;
+      return round && Object.values(round.revealed).some((cards) => cards.length > 0);
+    },
+    null,
+    { timeout: 45000 },
+  );
+  await page.waitForTimeout(1100);
+  const player = await revealedNow();
+  if (player === null) continue;
+  const at = await page.evaluate((p) => globalThis.__table.revealedAt(p), player);
+  await page.mouse.move(at.x, at.y);
+  await page.waitForTimeout(350);
+  lifted = (await page.evaluate(() => globalThis.__table.lifted())) !== null;
+}
+if (lifted) {
+  // end the round while the card is held (the mouse stays where it is)
+  await send(page, { PerformAction: "ReportError" });
+  await page.waitForFunction(() => !globalThis.__session.model.lobby?.game?.match?.round, null, { timeout: 10000 });
+  await page.waitForTimeout(600);
+  if ((await page.evaluate(() => globalThis.__table.lifted())) !== null) fail("a card held when the round ended stayed up");
+  await page.screenshot({ path: `${out}/round-ended.png` });
+} else fail("could not hold a card up to end the round on");
 console.log(problems.length ? "FAIL" : "PASS", "peek at a revealed card");
 console.log("problems:", problems.length ? problems.join("\n") : "none");
 await browser.close();

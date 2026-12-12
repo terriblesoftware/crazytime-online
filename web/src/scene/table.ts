@@ -570,6 +570,16 @@ export class TableScene {
         this.#piles.addChild(revealed);
       }
     });
+    // a lifted card whose pile no longer has it on top (the round ended, the pile was taken
+    // up, the player left): put it away, or it would stay frozen up in the air
+    const peek = this.#peek;
+    if (peek) {
+      // (the top as drawn: a card still being revealed is not on the pile yet)
+      const pile = this.#seats.find((seat) => seat.id === peek.player)?.revealed ?? [];
+      const top = pile.at(this.#inFlight.has(peek.player) ? -2 : -1);
+      if (!top || top.clock !== peek.card.clock || top.time !== peek.card.time)
+        this.#putBack(peek.player, true);
+    }
   }
 
   /** whether the pointer is over a player's revealed pile (in the pile's own, turned frame) */
@@ -626,6 +636,11 @@ export class TableScene {
       sprite.rotation = turn * (1 - k);
       sprite.scale.set(scaleFor(base * (1 + (zoom - 1) * k)));
     });
+  }
+
+  /** a lifted card, whoever's, put away at once (its pile is about to change or go) */
+  #dropPeek(): void {
+    if (this.#peek) this.#putBack(this.#peek.player, true);
   }
 
   /** put a lifted card back onto its pile (at once, if the pile is being redrawn) */
@@ -799,6 +814,7 @@ export class TableScene {
   // ---------------------------------------------------------------- animations
 
   #reset(): void {
+    this.#dropPeek();
     this.#tweens.finishAll();
     for (const land of this.#inFlight.values()) land();
     this.#inFlight.clear();
@@ -1036,6 +1052,8 @@ export class TableScene {
     tops: Readonly<Record<PlayerId, Card>>,
   ): void {
     for (const land of [...this.#inFlight.values()]) land();
+    // a card lifted to read goes back before its pile is gathered up
+    this.#dropPeek();
     const reported = typeof end === "object" && ("ErrorReported" in end || "FaultyErrorReport" in end);
     const hold = reported ? 1900 : 1000;
     const g = this.#geometry;

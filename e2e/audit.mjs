@@ -57,6 +57,17 @@ async function audit(state) {
         out.push(`text cut off (${el.scrollWidth} > ${el.clientWidth}): ${label(el)}`);
       if (c.right > r.right + 1 || c.left < r.left - 1) out.push(`content spills out: ${label(el)}`);
     }
+    // the table (seats, names, bubbles, the boxes on it) never runs into the controls beside it
+    const controls = [...document.querySelectorAll(".under .error-btn, .under .pad")].filter(visible);
+    const onTable = [...document.querySelectorAll(".table .slot, .table .name, .table .bubble, .center-box, .between")].filter(visible);
+    for (const a of onTable) {
+      const ra = a.getBoundingClientRect();
+      for (const b of controls) {
+        const rb = b.getBoundingClientRect();
+        if (ra.left < rb.right - 1 && ra.right > rb.left + 1 && ra.top < rb.bottom - 1 && ra.bottom > rb.top + 1)
+          out.push(`overlaps the controls: ${label(a)} with ${label(b)}`);
+      }
+    }
     return out;
   });
   for (const i of issues) {

@@ -373,6 +373,8 @@ export const en = {
     title: "Choose a theme",
     classic: "Classic",
     recommended: "Recommended",
+    /** the minimal look's strip of tape */
+    slop: "Slop",
     minimal: "Minimal",
     close: "Keep the current look",
   },
@@ -416,6 +418,8 @@ export const en = {
     idle: "ready once a match starts",
     lastCall: (name: string) => `${name} said`,
     starts: "starts",
+    /** the top card of a revealed pile, as a button that lifts it up to read */
+    readCard: (name: string) => `Read ${name}'s card`,
     pool: (n: number) => `${n} in the pool`,
     tapToContinue: "Tap anywhere to continue",
     traceLater: "Details stay in the Log tab",

@@ -1,8 +1,11 @@
 import { chromium } from "playwright-core";
 import { mkdirSync, readdirSync } from "node:fs";
 
-/** launches the nix-provided headless chromium (whatever its build number) */
-export async function launch(viewport = { width: 1600, height: 900 }) {
+/**
+ * launches the nix-provided headless chromium (whatever its build number); `touch` gives the page
+ * a touch screen as well as the mouse (for page.touchscreen)
+ */
+export async function launch(viewport = { width: 1600, height: 900 }, { touch = false } = {}) {
   const browsers = process.env.PLAYWRIGHT_BROWSERS_PATH;
   const shell = browsers && readdirSync(browsers).find((d) => d.startsWith("chromium_headless_shell-"));
   const executablePath = shell ? `${browsers}/${shell}/chrome-headless-shell-linux64/chrome-headless-shell` : undefined;
@@ -13,7 +16,7 @@ export async function launch(viewport = { width: 1600, height: 900 }) {
     args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
     env: { ...process.env, WAYLAND_DISPLAY: "", XDG_SESSION_TYPE: "", DISPLAY: "" },
   });
-  const page = await browser.newPage({ viewport });
+  const page = await browser.newPage({ viewport, hasTouch: touch });
   // STILL=1: the player has turned animations off (performance setting), from the first page load
   if (process.env.STILL) {
     await page.addInitScript(() => {

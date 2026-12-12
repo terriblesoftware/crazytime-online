@@ -95,8 +95,10 @@
     position: absolute;
     inset: 0;
     backface-visibility: hidden;
-    /* the card's own shape (white border, rounded corners), its shadow following it */
-    filter: drop-shadow(0 10px 18px rgb(0 0 0 / 45%));
+    /* a shadow round the card's own corner (theme/art/scans.ts CARD_CORNER). Not a filter:
+       a filter flattens the side, and its back would show the front mirrored */
+    border-radius: 6.71%;
+    box-shadow: 0 10px 18px rgb(0 0 0 / 45%);
   }
   .back {
     transform: rotateY(180deg);

@@ -10,6 +10,7 @@ import {
   Points,
   ShaderMaterial,
   Vector2,
+  Vector3,
 } from "three";
 
 /**
@@ -18,6 +19,10 @@ import {
  * windows round the rim, a violet glass dome on top, and on its belly concentric hull plates, a
  * ring of lights and the glowing emitter. Shaded in a few hard bands like pixel art. With it: the
  * tractor beam, a cone of light from the emitter full of rising motes.
+ *
+ * The saucers drifting by in the distance come in a few models (the classic disc, a tall tiered
+ * bell, a thin lens) and paint jobs (SAUCER_MODELS, SAUCER_PAINTS); the one that abducts you is
+ * always the classic blue one.
  */
 export const SAUCER_RADIUS = 16;
 /** the emitter, in the saucer's local units (y down from the disc's middle) */
@@ -27,7 +32,29 @@ const BEAM_LENGTH = 70;
 export const FADE_FROM = 1700;
 export const FADE_TO = 2600;
 
-const PROFILE: [number, number][] = [
+/**
+ * A hull: its outline (radius, height; turned round the vertical axis) and where its parts begin
+ * from the top down: the dome above `dome`, the disc's top above `top`, the rim of windows above
+ * `rim`, the belly below.
+ */
+export interface SaucerModel {
+  readonly profile: readonly (readonly [number, number])[];
+  readonly dome: number;
+  readonly top: number;
+  readonly rim: number;
+}
+
+/** a paint job: the disc's two bands, the dome's glass (low, high), the rim, the belly */
+export interface SaucerPaint {
+  readonly bandA: readonly [number, number, number];
+  readonly bandB: readonly [number, number, number];
+  readonly domeLow: readonly [number, number, number];
+  readonly domeHigh: readonly [number, number, number];
+  readonly rim: readonly [number, number, number];
+  readonly belly: readonly [number, number, number];
+}
+
+const CLASSIC_PROFILE: [number, number][] = [
   [0.0, -0.28],
   [0.15, -0.28],
   [0.19, -0.23],
@@ -47,6 +74,99 @@ const PROFILE: [number, number][] = [
   [0.0, 0.47],
 ];
 
+export const SAUCER_MODELS = {
+  classic: { profile: CLASSIC_PROFILE, dome: 0.195, top: 0.035, rim: -0.015 },
+  /** a tall bell: a tiered cabin on a narrower disc */
+  bell: {
+    profile: [
+      [0.0, -0.2],
+      [0.22, -0.2],
+      [0.26, -0.16],
+      [0.5, -0.12],
+      [0.8, -0.05],
+      [0.92, -0.02],
+      [0.92, 0.03],
+      [0.75, 0.08],
+      [0.55, 0.12],
+      [0.5, 0.2],
+      [0.46, 0.26],
+      [0.36, 0.3],
+      [0.34, 0.34],
+      [0.3, 0.44],
+      [0.2, 0.54],
+      [0.0, 0.58],
+    ],
+    dome: 0.31,
+    top: 0.03,
+    rim: -0.025,
+  },
+  /** a thin lens, wider, with a small bubble on top */
+  lens: {
+    profile: [
+      [0.0, -0.16],
+      [0.14, -0.16],
+      [0.18, -0.13],
+      [0.5, -0.09],
+      [0.85, -0.035],
+      [1.05, -0.005],
+      [1.05, 0.015],
+      [0.85, 0.045],
+      [0.5, 0.09],
+      [0.26, 0.12],
+      [0.24, 0.135],
+      [0.2, 0.2],
+      [0.1, 0.24],
+      [0.0, 0.25],
+    ],
+    dome: 0.125,
+    top: 0.022,
+    rim: -0.012,
+  },
+} as const satisfies Record<string, SaucerModel>;
+
+export const SAUCER_PAINTS = {
+  classic: {
+    bandA: [0.27, 0.36, 0.78],
+    bandB: [0.36, 0.46, 0.88],
+    domeLow: [0.27, 0.18, 0.6],
+    domeHigh: [0.55, 0.45, 0.95],
+    rim: [0.2, 0.24, 0.55],
+    belly: [0.1, 0.1, 0.27],
+  },
+  teal: {
+    bandA: [0.16, 0.5, 0.58],
+    bandB: [0.24, 0.62, 0.68],
+    domeLow: [0.12, 0.32, 0.45],
+    domeHigh: [0.45, 0.85, 0.9],
+    rim: [0.1, 0.3, 0.36],
+    belly: [0.06, 0.16, 0.2],
+  },
+  violet: {
+    bandA: [0.45, 0.28, 0.75],
+    bandB: [0.56, 0.38, 0.86],
+    domeLow: [0.5, 0.18, 0.5],
+    domeHigh: [0.9, 0.5, 0.9],
+    rim: [0.3, 0.18, 0.5],
+    belly: [0.15, 0.08, 0.25],
+  },
+  silver: {
+    bandA: [0.55, 0.58, 0.68],
+    bandB: [0.66, 0.69, 0.78],
+    domeLow: [0.2, 0.32, 0.55],
+    domeHigh: [0.5, 0.75, 0.95],
+    rim: [0.32, 0.34, 0.42],
+    belly: [0.16, 0.17, 0.22],
+  },
+  rose: {
+    bandA: [0.66, 0.3, 0.45],
+    bandB: [0.76, 0.4, 0.55],
+    domeLow: [0.32, 0.15, 0.4],
+    domeHigh: [0.8, 0.55, 0.95],
+    rim: [0.4, 0.18, 0.3],
+    belly: [0.2, 0.08, 0.16],
+  },
+} as const satisfies Record<string, SaucerPaint>;
+
 export interface Saucer {
   readonly group: Group;
   readonly materials: ShaderMaterial[];
@@ -54,12 +174,27 @@ export interface Saucer {
   setBeam(strength: number): void;
 }
 
-export function makeSaucer(): Saucer {
+const vec = (c: readonly [number, number, number]) => new Vector3(...c);
+
+export function makeSaucer(
+  model: SaucerModel = SAUCER_MODELS.classic,
+  paint: SaucerPaint = SAUCER_PAINTS.classic,
+): Saucer {
   const group = new Group();
   const hullMaterial = new ShaderMaterial({
     // far off, a saucer fades into the haze instead of popping out of existence
     transparent: true,
-    uniforms: { uTime: { value: 0 }, uBeam: { value: 0 } },
+    uniforms: {
+      uTime: { value: 0 },
+      uBeam: { value: 0 },
+      uParts: { value: new Vector3(model.dome, model.top, model.rim) },
+      uBandA: { value: vec(paint.bandA) },
+      uBandB: { value: vec(paint.bandB) },
+      uDomeLow: { value: vec(paint.domeLow) },
+      uDomeHigh: { value: vec(paint.domeHigh) },
+      uRim: { value: vec(paint.rim) },
+      uBelly: { value: vec(paint.belly) },
+    },
     vertexShader: /* glsl */ `
       varying vec3 vLocal;
       varying vec3 vNormal;
@@ -77,6 +212,14 @@ export function makeSaucer(): Saucer {
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform float uBeam;
+      // where the dome, the disc's top and the rim begin (from the top down)
+      uniform vec3 uParts;
+      uniform vec3 uBandA;
+      uniform vec3 uBandB;
+      uniform vec3 uDomeLow;
+      uniform vec3 uDomeHigh;
+      uniform vec3 uRim;
+      uniform vec3 uBelly;
       varying float vFar;
       varying vec3 vLocal;
       varying vec3 vNormal;
@@ -95,34 +238,35 @@ export function makeSaucer(): Saucer {
         float rim = pow(1.0 - abs(dot(n, normalize(vView))), 3.0);
         vec3 col;
         vec3 glow = vec3(0.0);
-        if (y > 0.195) {
+        if (y > uParts.x) {
           // the glass dome
-          col = mix(vec3(0.27, 0.18, 0.6), vec3(0.55, 0.45, 0.95), smoothstep(0.2, 0.46, y));
+          col = mix(uDomeLow, uDomeHigh, smoothstep(uParts.x, uParts.x + 0.26, y));
           float spec = pow(max(0.0, dot(reflect(-normalize(vView), n), normalize(vec3(-0.4, 1.0, 0.3)))), 24.0);
           glow += vec3(0.8, 0.75, 1.0) * step(0.5, spec);
-        } else if (y > 0.035) {
-          // the top of the disc: layered blue bands with panel seams
+        } else if (y > uParts.y) {
+          // the top of the disc: layered bands with panel seams
           float b = floor(r * 6.0);
-          col = mod(b, 2.0) < 1.0 ? vec3(0.27, 0.36, 0.78) : vec3(0.36, 0.46, 0.88);
+          col = mod(b, 2.0) < 1.0 ? uBandA : uBandB;
           if (fract(r * 6.0) < 0.07) col *= 0.55;
           if (fract(a * 12.0 / PI) < 0.04) col *= 0.7;
-        } else if (y > -0.015) {
+        } else if (y > uParts.z) {
           // the rim: a ring of lit windows
-          col = vec3(0.2, 0.24, 0.55);
+          col = uRim;
           float w = fract(a * 15.0 / PI);
-          if (w > 0.25 && w < 0.75 && abs(y - 0.01) < 0.016) {
+          float mid = (uParts.y + uParts.z) * 0.5;
+          if (w > 0.25 && w < 0.75 && abs(y - mid) < (uParts.y - uParts.z) * 0.32) {
             bool amber = mod(floor(a * 15.0 / PI), 5.0) < 1.0;
             glow += amber ? vec3(1.0, 0.7, 0.35) : vec3(0.55, 0.95, 1.0);
           }
         } else {
           // the belly: dark hull plates in rings, ribs, a ring of lights, the emitter
-          col = vec3(0.1, 0.1, 0.27);
+          col = uBelly;
           float ring = floor(r * 7.0);
           col *= mod(ring, 2.0) < 1.0 ? 1.0 : 1.5;
           if (fract(r * 7.0) < 0.08) col *= 0.35;
           if (fract(a * 8.0 / PI) < 0.03) col *= 0.45;
           // hatches and vents on alternate plates
-          if (mod(ring, 2.0) > 0.5 && fract(a * 4.0 / PI + 0.25) < 0.12) col = vec3(0.2, 0.22, 0.5);
+          if (mod(ring, 2.0) > 0.5 && fract(a * 4.0 / PI + 0.25) < 0.12) col = uRim * vec3(1.0, 0.92, 0.91);
           float lights = fract(a * 10.0 / PI);
           if (abs(r - 0.6) < 0.025 && lights > 0.3 && lights < 0.7) {
             // a soft pulse running round the ring (not hard on/off: up close the lights are big,
@@ -146,7 +290,7 @@ export function makeSaucer(): Saucer {
   });
   const hull = new Mesh(
     new LatheGeometry(
-      PROFILE.map(([r, y]) => new Vector2(r, y)),
+      model.profile.map(([r, y]) => new Vector2(r, y)),
       96,
     ),
     hullMaterial,

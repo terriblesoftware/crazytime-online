@@ -3,6 +3,7 @@ import {
   Object3D,
   BufferAttribute,
   BufferGeometry,
+  Group,
   Matrix3,
   PerspectiveCamera,
   Points,
@@ -19,7 +20,8 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { makeBlackHole, type BlackHole } from "$space/blackHole";
 import { makeLogoClock, type LogoClock } from "$space/clocks";
-import { EMITTER_Y, FADE_TO, makeSaucer, type Saucer } from "$space/saucer";
+import { EMITTER_Y, FADE_TO, SAUCER_MODELS, SAUCER_PAINTS, makeSaucer, type Saucer } from "$space/saucer";
+import { ROCKET_PAINTS, makeRocket } from "$space/rocket";
 import { makeSky, paintSky } from "$space/sky";
 import { makeStars } from "$space/stars";
 
@@ -53,6 +55,7 @@ const FLYER_FAR = FADE_TO;
 
 /** size of one art pixel in CSS pixels */
 const PIXEL = 2;
+const UP = new Vector3(0, 1, 0);
 const smooth = (t: number) => t * t * (3 - 2 * t);
 function uniform(material: { uniforms: Record<string, { value: unknown } | undefined> }, name: string) {
   const u = material.uniforms[name];
@@ -155,7 +158,9 @@ type Mode =
     };
 
 interface Flyer {
-  readonly saucer: Saucer;
+  /** a saucer (spins as it drifts), or a rocket (flies nose first) */
+  readonly craft: { readonly group: Group; readonly materials: ShaderMaterial[] };
+  readonly kind: "saucer" | "rocket";
   /** where it set off (out of sight), and its speed and heading (units per second) */
   readonly from: Vector3;
   readonly velocity: Vector3;
@@ -183,6 +188,8 @@ export class Space {
   readonly #clock: LogoClock;
   readonly #saucer: Saucer;
   readonly #flyers: Flyer[] = [];
+  /** scratch: a rocket's heading */
+  readonly #heading = new Vector3();
   /** fine dust lit by the beam round where you are taken: it streams down past you as you rise */
   readonly #dust: Points;
   readonly #dustMaterial: ShaderMaterial;
@@ -263,14 +270,30 @@ export class Space {
       this.#dust.visible = false;
       this.#scene.add(this.#dust);
     }
+    // the traffic: mostly saucers, in every model and paint, and a couple of rockets
+    const models = Object.values(SAUCER_MODELS);
+    const paints = Object.values(SAUCER_PAINTS);
+    const rockets = Object.values(ROCKET_PAINTS);
     for (let i = 0; i < FLYERS; i++) {
-      const saucer = makeSaucer();
-      saucer.group.visible = false;
-      saucer.group.scale.setScalar(0.9);
-      saucer.setBeam(0);
-      this.#scene.add(saucer.group);
+      const rocket = i >= FLYERS - rockets.length;
+      let craft: Flyer["craft"];
+      if (rocket) {
+        craft = makeRocket(rockets[FLYERS - 1 - i] ?? ROCKET_PAINTS.retro);
+      } else {
+        const saucer = makeSaucer(
+          models[i % models.length] ?? SAUCER_MODELS.classic,
+          // the paints offset against the models, so every model comes in several colours
+          paints[(i + Math.floor(i / models.length)) % paints.length] ?? SAUCER_PAINTS.classic,
+        );
+        saucer.setBeam(0);
+        craft = saucer;
+      }
+      craft.group.visible = false;
+      craft.group.scale.setScalar(0.8 + Math.random() * 0.25);
+      this.#scene.add(craft.group);
       this.#flyers.push({
-        saucer,
+        craft,
+        kind: rocket ? "rocket" : "saucer",
         from: new Vector3(),
         velocity: new Vector3(),
         start: 0,
@@ -284,7 +307,7 @@ export class Space {
       ...this.#hole.materials,
       this.#clock.material,
       ...this.#saucer.materials,
-      ...this.#flyers.flatMap((f) => f.saucer.materials),
+      ...this.#flyers.flatMap((f) => f.craft.materials),
     ];
     this.#pixelled = [this.#stars, ...this.#hole.materials, ...this.#saucer.materials].filter(
       (m) => "uPixel" in m.uniforms,
@@ -375,7 +398,7 @@ export class Space {
     return this.#flyers
       .filter((f) => f.active)
       .map((f) => {
-        const p = f.saucer.group.position;
+        const p = f.craft.group.position;
         const ndc = p.clone().project(this.#camera);
         return { x: ndc.x, y: ndc.y, distance: Math.round(p.distanceTo(this.#camera.position)) };
       });
@@ -465,10 +488,17 @@ export class Space {
     for (const f of this.#flyers) {
       if (!f.active) continue;
       const age = t - f.start;
-      const g = f.saucer.group;
+      const g = f.craft.group;
       g.position.copy(f.from).addScaledVector(f.velocity, age);
-      g.position.y += Math.sin(t * 1.3 + f.start) * 2;
-      g.rotation.set(0, t * 0.4, Math.sin(t * 0.9 + f.start) * 0.12);
+      if (f.kind === "saucer") {
+        // a saucer bobs, spins and sways as it drifts
+        g.position.y += Math.sin(t * 1.3 + f.start) * 2;
+        g.rotation.set(0, t * 0.4, Math.sin(t * 0.9 + f.start) * 0.12);
+      } else {
+        // a rocket flies nose first, rolling slowly round its length
+        g.quaternion.setFromUnitVectors(UP, this.#heading.copy(f.velocity).normalize());
+        g.rotateY(t * 0.5 + f.start);
+      }
       if (age >= f.duration) {
         f.active = false;
         g.visible = false;
@@ -489,7 +519,9 @@ export class Space {
 
   /** send an idle saucer along a line through a point in the view; both ends out of sight */
   #launch(t: number, eye: Vector3, look: Quaternion, kind: "near" | "background" | "horizon"): void {
-    const idle = this.#flyers.find((f) => !f.active);
+    // any idle craft, so every model gets its turn (mostly saucers: most of the pool)
+    const idles = this.#flyers.filter((f) => !f.active);
+    const idle = idles[Math.floor(Math.random() * idles.length)];
     if (!idle) return;
     const ahead = new Vector3(0, 0, -1).applyQuaternion(look);
     const lift =
@@ -548,8 +580,8 @@ export class Space {
     idle.start = t;
     idle.duration = from.distanceTo(to) / speed;
     idle.active = true;
-    idle.saucer.group.position.copy(from);
-    idle.saucer.group.visible = true;
+    idle.craft.group.position.copy(from);
+    idle.craft.group.visible = true;
   }
 
   /** render scale override for benchmark() (null: PIXEL) */
@@ -571,7 +603,7 @@ export class Space {
     this.#parts.set("clock", [this.#clock.mesh]);
     this.#parts.set(
       "saucers",
-      this.#flyers.map((f) => f.saucer.group),
+      this.#flyers.map((f) => f.craft.group),
     );
     const after = () => new Promise((r) => requestAnimationFrame(() => r(null)));
     const measure = async (): Promise<number> => {

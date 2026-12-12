@@ -73,6 +73,8 @@
   // ---- what the cues add: speech bubbles, cards popping up (each for a while, per player)
   let bubbles: Record<PlayerId, Bubble & { key: number }> = $state({});
   let pops: Record<PlayerId, { key: number; card: Card }> = $state({});
+  /** the seat whose top card is held up to read (see reading a pile, below) */
+  let peek: PlayerId | null = $state(null);
   let keys = 0;
   function without<T>(all: Record<PlayerId, T>, player: PlayerId): Record<PlayerId, T> {
     return Object.fromEntries(Object.entries(all).filter(([id]) => Number(id) !== player));
@@ -99,10 +101,34 @@
         bubbles = {};
         pops = {};
       }
+      // a card being read goes back with its pile at the end of the round (or it would pop up
+      // again, unasked, when that player plays next round)
+      if (cue.kind === "round-end" || cue.kind === "snapshot" || cue.kind === "match-end") peek = null;
     }),
   );
   /** the top of a pile, not counting a card still up in the air over it */
   const topOf = (seat: TableSeat) => seat.revealed.at(pops[seat.id] ? -2 : -1) ?? null;
+
+  // ---- reading a pile: its top card lifts up to read while hovered (mouse), or after a tap
+  // (touch) until tapped again or anywhere else (as the classic table's hover does)
+  function hover(event: PointerEvent, player: PlayerId, over: boolean) {
+    if (event.pointerType !== "mouse") return;
+    if (over) peek = player;
+    else if (peek === player) peek = null;
+  }
+  function tap(event: MouseEvent, player: PlayerId) {
+    event.stopPropagation();
+    peek = peek === player ? null : player;
+  }
+  // a tap anywhere else puts the card back
+  $effect(() => {
+    if (peek === null) return;
+    const away = () => (peek = null);
+    addEventListener("click", away);
+    return () => {
+      removeEventListener("click", away);
+    };
+  });
 
   const tipX = (FLAT_TIP.x / FLAT_HAND_W) * 100;
   const tipY = (FLAT_TIP.y / FLAT_HAND_H) * 100;
@@ -157,12 +183,27 @@
           <span class="lobbyhand"><FlatHand skin={seat.skin} /></span>
         {:else if top}
           {@const face = faceOf(top)}
-          {#if face}<img
-              class="card m-card"
-              src={face}
-              alt="{top.clock} {top.time}"
-              draggable="false"
-            />{:else}<span class="card blank"></span>{/if}
+          <button
+            class="read"
+            aria-label={t.min.readCard(seat.name)}
+            aria-pressed={peek === seat.id}
+            onpointerenter={(e) => {
+              hover(e, seat.id, true);
+            }}
+            onpointerleave={(e) => {
+              hover(e, seat.id, false);
+            }}
+            onclick={(e) => {
+              tap(e, seat.id);
+            }}
+          >
+            {#if face}<img
+                class="card m-card"
+                src={face}
+                alt="{top.clock} {top.time}"
+                draggable="false"
+              />{:else}<span class="card blank"></span>{/if}
+          </button>
         {:else}
           <!-- nothing revealed (yet), or nobody sitting here -->
           <span class="empty"></span>
@@ -197,6 +238,25 @@
           <img class="side back m-card raised" src={back} alt="" draggable="false" />
         </div>
       {/key}
+    {/if}
+  {/each}
+
+  {#each seats as seat (seat.id)}
+    {@const top = topOf(seat)}
+    {#if peek === seat.id && top && !pops[seat.id]}
+      {@const from = at(seat.angle)}
+      {@const to = at(seat.angle, 0.5)}
+      {@const face = faceOf(top)}
+      <!-- the pile's top card, up to read where a revealed card is read -->
+      <div
+        class="held"
+        style:left="calc(50% + {to.x}cqmin)"
+        style:top="calc(50% + {to.y}cqmin)"
+        style:--dx="{from.x - to.x}cqmin"
+        style:--dy="{from.y - to.y}cqmin"
+      >
+        <img class="side m-card raised" src={face ?? back} alt="" draggable="false" />
+      </div>
     {/if}
   {/each}
 
@@ -354,6 +414,39 @@
     width: 100%;
     height: 100%;
     user-select: none;
+  }
+  /* a pile's top card: a button that lifts it up to read */
+  .read {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 6.7%;
+    background: none;
+    cursor: zoom-in;
+  }
+  .read[aria-pressed="true"] {
+    cursor: zoom-out;
+  }
+  .read:focus-visible {
+    outline: 2px solid var(--m-accent);
+    outline-offset: 3px;
+  }
+  /* a pile's top card held up to read: rises off the pile, stays while it is read */
+  .held {
+    position: absolute;
+    z-index: 8;
+    width: 30cqmin;
+    height: 30cqmin;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    animation: hold 220ms cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  @keyframes hold {
+    from {
+      transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) scale(0.43);
+    }
   }
   .card.blank {
     border-radius: 6.7%;

@@ -46,14 +46,17 @@
         </button>
         <span class="tape" aria-hidden="true"><span>{L.recommended}</span></span>
       </div>
-      <button
-        class="minimal"
-        class:current={current === "minimal"}
-        onclick={() => lookChooser.pick("minimal")}
-      >
-        <span class="word">{L.minimal}</span>
-        <img class="shot" src={LOOK_PREVIEW_URL.minimal} alt="" />
-      </button>
+      <div class="minimal-wrap">
+        <button
+          class="minimal"
+          class:current={current === "minimal"}
+          onclick={() => lookChooser.pick("minimal")}
+        >
+          <span class="word">{L.minimal}</span>
+          <img class="shot" src={LOOK_PREVIEW_URL.minimal} alt="" />
+        </button>
+        <span class="tape slop" aria-hidden="true"><span>{L.slop}</span></span>
+      </div>
     </div>
     {#if session.settings.lookChosen}
       <button class="close" onclick={() => lookChooser.close()}>{L.close}</button>
@@ -110,7 +113,8 @@
   }
 
   /* ---- Classic: a plate cut from the painted space, deeply bevelled, glowing */
-  .classic-wrap {
+  .classic-wrap,
+  .minimal-wrap {
     position: relative;
     width: 100%;
   }
@@ -213,6 +217,12 @@
     /* the shadow on the wrapper: the torn shape below would clip it off */
     filter: drop-shadow(0 2px 3px rgb(0 0 0 / 45%));
     pointer-events: none;
+  }
+  /* the minimal look's strip: over the other corner, tilted the other way */
+  .tape.slop {
+    right: auto;
+    left: -10px;
+    transform: rotate(-14deg);
   }
   .tape span {
     display: block;

@@ -355,7 +355,15 @@ for one reference screen (1600×1000) and scaled to fit (CSS zoom on the app, ui
 only the aspect ratio changes the layout. Classic always scales (up and down); minimal scales up on
 big screens but never down, and phones held upright are not scaled (their layout is made for the
 phone). The classic table renders at the scaled resolution and maps pointers through the zoom. The
-theme chooser's previews are taken at the reference size (e2e/previews.mjs) · D81 performance switches
+theme chooser's previews are taken at the reference size (e2e/previews.mjs) · D91 (user,
+2026-12-11) the minimal look on wide screens: the table sits as near the middle of the stage as
+the error button and keypad in its bottom corners allow (ui/minimal/tableFit.ts: the table area is
+as tall as it can be while the table's circle clears them; e2e/audit.mjs checks nothing on the
+table overlaps them), and a revealed pile's top card lifts up to read on hover (mouse) or a tap
+(touch), as in the classic look (e2e/minpeek.mjs). The theme chooser's minimal option has a "Slop"
+strip of tape · D92 (user, 2026-12-11) the space's traffic varies: saucers in three models
+(classic disc, tall bell, thin lens) and five paints, and now and then a rocket (retro, or a steel
+starship) flying nose first; the abducting saucer stays the classic blue one · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

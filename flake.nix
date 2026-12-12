@@ -19,11 +19,17 @@
         pkgs = nixpkgs.legacyPackages.${system};
       in
       {
-        # the game server, and the web client as static files (hosted separately)
-        packages = {
+        packages = rec {
+          # the game server alone (it serves the web client only if CRAZYTIME_WEB_DIR is set)
           server = pkgs.callPackage ./nix/server.nix { };
+          # the web client as static files, for hosting anywhere (override serverUrl, see README)
           web = pkgs.callPackage ./nix/web.nix { };
-          default = self.packages.${system}.server;
+          # everything in one: the server serving a client built for it (`nix run`)
+          play = pkgs.callPackage ./nix/play.nix {
+            inherit server;
+            web = web.override { serverUrl = "/"; };
+          };
+          default = play;
         };
 
         devShells.default = pkgs.mkShell {
@@ -56,6 +62,10 @@
       overlays.default = final: _prev: {
         chaoz-time-server = final.callPackage ./nix/server.nix { };
         chaoz-time-web = final.callPackage ./nix/web.nix { };
+        chaoz-time = final.callPackage ./nix/play.nix {
+          server = final.chaoz-time-server;
+          web = final.chaoz-time-web.override { serverUrl = "/"; };
+        };
       };
     };
 }

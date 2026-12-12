@@ -2,11 +2,196 @@
 
 A real-time multiplayer clock-counting card game for the browser.
 
-- `server/` — authoritative game server (Rust, axum, WebSockets). Forked from the original hand-written
-  game server; known issues inherited from it are tracked in `server/KNOWN_ISSUES.md`.
-- `web/` — client (TypeScript, Svelte 5, PixiJS). Protocol types in `web/src/protocol/generated/` are
-  generated from the server and never edited by hand.
-- `docs/PLAN.md` — the plan; `docs/wireframes/` — interactive grey-box wireframe from planning.
+- `server/`: the authoritative game server (Rust, axum, WebSockets). Forked from the original
+  hand-written game server; known issues inherited from it are tracked in `server/KNOWN_ISSUES.md`.
+- `web/`: the client (TypeScript, Svelte 5, PixiJS, three.js). Protocol types in
+  `web/src/protocol/generated/` are generated from the server and never edited by hand.
+- `docs/PLAN.md`: the plan and its decision log.
+
+## Running a server
+
+The game is two parts: the **server** (one small program, everything in memory) and the **web
+client** (static files). The simplest setup is one process: the server serves the client too, so
+there is a single address to open and share, `http://<host>:1212`. Pick whichever way suits you:
+
+| You have…                                   | See                                           |
+| ------------------------------------------- | --------------------------------------------- |
+| Nix (any Linux or macOS), and want to try it | [Nix, no installation](#nix-no-installation)  |
+| no Nix                                      | [Without Nix](#without-nix)                   |
+| NixOS, and want it as a service             | [NixOS service](#nixos-service)               |
+
+Players open the address in a browser; the host shares the lobby's invite link. To play against
+computer players, start the server with bots allowed (`CRAZYTIME_DEV_BOTS=1`, see
+[Settings](#settings)).
+
+### Nix, no installation
+
+With [Nix](https://nixos.org/download) and flakes, this builds and starts the whole game in the
+foreground (Ctrl+C stops it); nothing is installed:
+
+```sh
+nix run github:terriblesoftware/crazytime-online
+# then open http://localhost:1212
+```
+
+Settings are environment variables, e.g. with bots on another port:
+
+```sh
+CRAZYTIME_DEV_BOTS=1 CRAZYTIME_PORT=8080 nix run github:terriblesoftware/crazytime-online
+```
+
+If flakes are not enabled on your machine, add
+`--extra-experimental-features 'nix-command flakes'` after `nix`. From a clone of this repository
+it is just `nix run`. To keep the command around in a shell instead:
+`nix shell github:terriblesoftware/crazytime-online`, then run `chaoz-time`.
+
+Other outputs: `.#server` is the server alone, `.#web` the client alone (see
+[Hosting the client separately](#hosting-the-client-separately)).
+
+### Without Nix
+
+You need [Rust](https://rustup.rs) 1.88 or newer, [Node.js](https://nodejs.org) 22.12 or newer
+(or 20.19+) and [pnpm](https://pnpm.io/installation) 9 or newer (`corepack enable pnpm` sets it up
+from Node).
+
+```sh
+git clone https://github.com/terriblesoftware/crazytime-online
+cd crazytime-online
+
+# the client, built to talk to the server it is served from ("/")
+cd web
+pnpm install --frozen-lockfile
+VITE_SERVER_URL=/ pnpm build          # writes web/dist
+cd ..
+
+# the server
+cd server
+cargo build --release                 # writes server/target/release/crazytime-server
+
+# run it, serving the client: then open http://localhost:1212
+CRAZYTIME_WEB_DIR=../web/dist ./target/release/crazytime-server
+```
+
+The server is a single binary and the client a folder: copy `server/target/release/crazytime-server`
+and `web/dist` anywhere (for example `/opt/chaoz-time/`) and point `CRAZYTIME_WEB_DIR` at the folder.
+
+To keep it running on a Linux server with systemd, a unit like this in
+`/etc/systemd/system/chaoz-time.service` does it (then `systemctl enable --now chaoz-time`):
+
+```ini
+[Unit]
+Description=Chaoz Time game server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/opt/chaoz-time/crazytime-server
+Environment=CRAZYTIME_WEB_DIR=/opt/chaoz-time/web
+# 127.0.0.1 behind a reverse proxy (below); 0.0.0.0 to serve it directly
+Environment=CRAZYTIME_ADDRESS=127.0.0.1
+DynamicUser=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+### NixOS service
+
+The flake has a NixOS module that runs the server as a hardened systemd service:
+
+```nix
+# flake.nix of your system
+inputs.chaoz-time.url = "github:terriblesoftware/crazytime-online";
+
+# a NixOS configuration
+{ inputs, ... }: {
+  imports = [ inputs.chaoz-time.nixosModules.default ];
+  services.chaoz-time = {
+    enable = true;
+    serveWeb = true;         # serve the web client too: one address for the whole game
+    # bots = true;           # let hosts add computer players
+    # port = 1212;
+    # address = "127.0.0.1"; # the default: for a reverse proxy on the same machine (below)
+    # address = "0.0.0.0"; openFirewall = true;   # or serve it directly
+  };
+}
+```
+
+With `serveWeb = false` (the default) it is the server alone, for a client hosted elsewhere.
+
+## HTTPS and a domain (reverse proxy)
+
+Behind a reverse proxy the server keeps its default address `127.0.0.1`, and the proxy forwards
+everything to it, WebSocket upgrades included. With the client served by the server, that is one
+site, e.g. `https://chaoz.example.org`.
+
+On NixOS:
+
+```nix
+services.nginx.virtualHosts."chaoz.example.org" = {
+  enableACME = true;
+  forceSSL = true;
+  locations."/" = { proxyPass = "http://127.0.0.1:1212"; proxyWebsockets = true; };
+};
+```
+
+With nginx elsewhere:
+
+```nginx
+map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+
+server {
+    server_name chaoz.example.org;
+    listen 443 ssl;   # plus your certificate settings
+    location / {
+        proxy_pass http://127.0.0.1:1212;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_read_timeout 1h;
+    }
+}
+```
+
+## Hosting the client separately
+
+The client can also live on any static host (a CDN, another domain) while the server runs
+elsewhere. Build it with the server's address, `http(s)://` or `ws(s)://`:
+
+```sh
+cd web && pnpm install --frozen-lockfile && VITE_SERVER_URL=https://chaoz.example.org pnpm build
+# web/dist is the site
+```
+
+or with Nix:
+
+```sh
+nix build --impure --expr '(builtins.getFlake "github:terriblesoftware/crazytime-online").packages.${builtins.currentSystem}.web.override { serverUrl = "https://chaoz.example.org"; }'
+# result/ is the site
+```
+
+and on NixOS: `services.nginx.virtualHosts."play.example.org".root =
+inputs.chaoz-time.packages.${pkgs.system}.web.override { serverUrl = "https://chaoz.example.org"; };`.
+
+`VITE_SERVER_URL` is the server's address, or `/` for "the server this page came from" (the setup
+above). Left unset, the client looks for the server on its own host at port 1212 (the development
+setup). Players can also change the address in the client's settings before joining a lobby.
+
+## Settings
+
+The server reads environment variables (the NixOS module sets them from its options):
+
+| Variable              | Default   | Meaning                                                            |
+| --------------------- | --------- | ------------------------------------------------------------------ |
+| `CRAZYTIME_ADDRESS`   | `0.0.0.0` | Address to listen on (`127.0.0.1` behind a reverse proxy).         |
+| `CRAZYTIME_PORT`      | `1212`    | Port for the game (HTTP and WebSockets).                           |
+| `CRAZYTIME_WEB_DIR`   | unset     | A built client (`web/dist`) to serve on the same address.          |
+| `CRAZYTIME_DEV_BOTS`  | unset     | `1` lets hosts add computer players.                               |
+| `RUST_LOG`            | unset     | Log filter, e.g. `info` or `debug`.                                |
+
+All state is in memory: a lobby ends when its last player leaves, and a restart ends all games.
 
 ## Development
 
@@ -15,47 +200,13 @@ nix develop          # toolchains: rust, node, pnpm, just, playwright browsers
 cd web && pnpm install && cd ..
 just check           # all quality gates
 just server          # run the game server on :1212
-just web             # run the client dev server
+just web             # run the client dev server (it finds the server on :1212)
 ```
 
 After changing any server wire type run `just gen` and commit the regenerated files.
 
-## Deployment (Nix)
+### Updating the Nix build
 
-The flake provides the server as a package and a NixOS module, and the web client as static files
-to host anywhere (they are separate: the client only needs to know the server's address).
-
-```nix
-# flake.nix of your server
-inputs.chaoz-time.url = "git+https://…/crazytime-online";   # or a path / github: URL
-
-# a NixOS configuration
-{ inputs, ... }: {
-  imports = [ inputs.chaoz-time.nixosModules.default ];
-  services.chaoz-time = {
-    enable = true;
-    # address = "127.0.0.1";   # default: for a reverse proxy on the same machine
-    # port = 1212;
-    # bots = true;             # let hosts add computer players
-    # address = "0.0.0.0"; openFirewall = true;   # or serve it directly
-  };
-}
-```
-
-Behind a reverse proxy, forward `/` (WebSocket upgrades) and `/generate_token` to the server, e.g.
-with nginx: `locations."/" = { proxyPass = "http://127.0.0.1:1212"; proxyWebsockets = true; };`.
-
-The web client, built for that server:
-
-```sh
-nix build --impure --expr '(builtins.getFlake (toString ./.)).packages.${builtins.currentSystem}.web.override { serverUrl = "https://chaoz.example.org"; }'
-# result/ is the static site (index.html, assets/, art/, audio/): serve it from any static host
-```
-
-or in a NixOS config: `services.nginx.virtualHosts."play.example.org".root =
-inputs.chaoz-time.packages.${pkgs.system}.web.override { serverUrl = "https://chaoz.example.org"; };`.
-Without `serverUrl` the client looks for the server on its own host at port 1212.
-
-The server keeps everything in memory (lobbies end when their players leave); environment variables:
-`CRAZYTIME_ADDRESS` (default `0.0.0.0`), `CRAZYTIME_PORT` (default `1212`), `CRAZYTIME_DEV_BOTS=1`
-(computer players), `RUST_LOG`.
+`nix/web.nix` pins the client's dependencies by hash. After changing web dependencies, run
+`just nix-build`: on a hash mismatch it prints the new hash (`got: sha256-…`); put it in
+`nix/web.nix` (`pnpmDeps.hash`).

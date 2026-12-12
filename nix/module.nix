@@ -6,6 +6,7 @@
 #     enable = true;
 #     # behind a reverse proxy (WebSockets on "/"): keep the default 127.0.0.1
 #     # address = "0.0.0.0"; openFirewall = true;   # or serve it directly
+#     # serveWeb = true;   # and serve the web client from the same address
 #   };
 self:
 {
@@ -57,6 +58,22 @@ in
       description = "Open the port in the firewall (when serving directly).";
     };
 
+    serveWeb = mkOption {
+      type = types.bool;
+      default = false;
+      description = ''
+        Serve the web client from the server too, so one address is the whole game: open
+        http(s)://<host>/ (behind the reverse proxy) or http://<host>:<port>/ to play.
+      '';
+    };
+
+    webPackage = mkOption {
+      type = types.package;
+      default = self.packages.${pkgs.stdenv.hostPlatform.system}.web.override { serverUrl = "/"; };
+      defaultText = lib.literalExpression ''chaoz-time.packages.''${system}.web.override { serverUrl = "/"; }'';
+      description = "The web client to serve with `serveWeb` (built to talk to the server it came from).";
+    };
+
     bots = mkOption {
       type = types.bool;
       default = false;
@@ -83,7 +100,8 @@ in
         CRAZYTIME_PORT = toString cfg.port;
         RUST_LOG = cfg.logLevel;
       }
-      // lib.optionalAttrs cfg.bots { CRAZYTIME_DEV_BOTS = "1"; };
+      // lib.optionalAttrs cfg.bots { CRAZYTIME_DEV_BOTS = "1"; }
+      // lib.optionalAttrs cfg.serveWeb { CRAZYTIME_WEB_DIR = "${cfg.webPackage}"; };
 
       serviceConfig = {
         ExecStart = lib.getExe cfg.package;

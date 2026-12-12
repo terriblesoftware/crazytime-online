@@ -26,6 +26,11 @@ protocol-drift: gen
     git diff --exit-code --stat -- web/src/protocol/generated
     test -z "$(git ls-files --others --exclude-standard -- web/src/protocol/generated)"
 
+# Builds every Nix package (the web client's dependency hash in nix/web.nix goes stale when
+# web dependencies change: this catches it; see README "Updating the Nix build").
+nix-build:
+    nix build .#server .#web .#play --no-link
+
 # Dev servers
 server:
     cd server && cargo run

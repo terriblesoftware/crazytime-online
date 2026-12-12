@@ -27,4 +27,5 @@ Read `docs/PLAN.md` first. It is the approved spec; decision IDs (Dn) refer to i
 ## Workflow
 - `nix develop`, then `just check` before every commit.
 - Wire type changed? `just gen`, commit the generated files with the change.
+- Web dependencies changed? `just nix-build`; on a hash mismatch put the new hash in `nix/web.nix`.
 - Durations on the wire are integer milliseconds (`server/src/wire.rs`).

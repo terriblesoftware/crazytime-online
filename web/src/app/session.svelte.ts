@@ -67,9 +67,15 @@ const SETTINGS_KEY = "chaoz.settings";
 /** the log keeps this many entries */
 const LOG_LIMIT = 400;
 
+/**
+ * Where the game server is, from the build's VITE_SERVER_URL: a URL (http(s) or ws(s)), or "/"
+ * for the server this page came from (when the server serves the client itself). Unset: the
+ * page's own host on port 1212 (the development setup).
+ */
 function defaultEndpoint(): string {
-  const configured = import.meta.env["VITE_SERVER_URL"] as string | undefined;
-  return configured ?? `${location.protocol}//${location.hostname}:1212`;
+  const configured = (import.meta.env["VITE_SERVER_URL"] as string | undefined)?.trim();
+  if (configured === "/") return location.origin;
+  return configured || `${location.protocol}//${location.hostname}:1212`;
 }
 
 function loadSettings(): ClientSettings {
@@ -182,7 +188,11 @@ export class Session {
     this.#applyMotion();
     this.#applyLook();
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
+      // the server address only when the player chose one: the build's default may change with
+      // a redeployment, and a stored copy of it would keep pointing at the old place
+      const { endpoint, ...rest } = this.settings;
+      const stored = endpoint === defaultEndpoint() ? rest : this.settings;
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(stored));
     } catch {
       // not persisted in private mode
     }

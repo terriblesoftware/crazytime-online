@@ -1,7 +1,8 @@
 use axum::{
     Router,
-    extract::{Query, State, WebSocketUpgrade, ws},
-    response::IntoResponse,
+    extract::{FromRequestParts, Query, Request, State, WebSocketUpgrade, ws},
+    http::{StatusCode, header},
+    response::{IntoResponse, Response},
     routing::get,
 };
 use chrono::Utc;
@@ -12,6 +13,7 @@ use crazytime_server::{
 use serde::Deserialize;
 use std::{
     net::SocketAddr,
+    path::PathBuf,
     sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
@@ -20,11 +22,17 @@ use tokio::{
     sync::mpsc::{self, UnboundedSender},
     time::{Instant, sleep},
 };
-use tower_http::cors::CorsLayer;
+use tower::ServiceExt;
+use tower_http::{
+    cors::CorsLayer,
+    services::{ServeDir, ServeFile},
+};
 
 #[derive(Clone)]
 struct AppState {
     lobby_coordinator_tx: UnboundedSender<LobbyCoordinatorMessage>,
+    /// the web client's page, when the server also serves the client (CRAZYTIME_WEB_DIR)
+    web_index: Option<PathBuf>,
 }
 
 static NEXT_CONNECTION_ID: AtomicU64 = AtomicU64::new(1);
@@ -85,13 +93,32 @@ async fn main() -> color_eyre::Result<()> {
     let lobby_coordinator = tokio::spawn(lobby_coordinator_task(lobby_coordinator_rx, config));
     let state = AppState {
         lobby_coordinator_tx: lobby_coordinator_tx.clone(),
+        web_index: None,
     };
 
-    let app = Router::new()
-        .route("/", get(ws_endpoint))
-        .route("/generate_token", get(generate_token_endpoint))
-        .layer(CorsLayer::permissive())
-        .with_state(state);
+    // optionally the web client too (a built web/dist), so one process serves the whole game
+    let web_dir = std::env::var_os("CRAZYTIME_WEB_DIR").map(PathBuf::from);
+    if let Some(dir) = &web_dir {
+        if !dir.join("index.html").is_file() {
+            color_eyre::eyre::bail!(
+                "CRAZYTIME_WEB_DIR={} has no index.html: build the web client first (see README)",
+                dir.display()
+            );
+        }
+        tracing::info!(dir = %dir.display(), "serving the web client");
+    }
+    let state = AppState {
+        web_index: web_dir.as_ref().map(|dir| dir.join("index.html")),
+        ..state
+    };
+
+    let mut app = Router::new()
+        .route("/", get(root_endpoint))
+        .route("/generate_token", get(generate_token_endpoint));
+    if let Some(dir) = web_dir {
+        app = app.fallback_service(ServeDir::new(dir));
+    }
+    let app = app.layer(CorsLayer::permissive()).with_state(state);
 
     let port: u16 = std::env::var("CRAZYTIME_PORT")
         .ok()
@@ -151,9 +178,43 @@ async fn generate_token_endpoint() -> impl IntoResponse {
     SessionId::new().to_string()
 }
 
+/// "/": a WebSocket upgrade is a game connection; a plain visit gets the web client's page (when
+/// the server serves it) or a short note
+async fn root_endpoint(State(app_state): State<AppState>, request: Request) -> Response {
+    let (mut parts, body) = request.into_parts();
+    let upgrade = parts
+        .headers
+        .get(header::UPGRADE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.eq_ignore_ascii_case("websocket"));
+    if upgrade {
+        let ws = match WebSocketUpgrade::from_request_parts(&mut parts, &app_state).await {
+            Ok(ws) => ws,
+            Err(rejection) => return rejection.into_response(),
+        };
+        let input = match Query::<WsAuthForm>::try_from_uri(&parts.uri) {
+            Ok(Query(input)) => input,
+            Err(rejection) => return rejection.into_response(),
+        };
+        return ws_endpoint(app_state, input, ws).await.into_response();
+    }
+    match &app_state.web_index {
+        Some(index) => match ServeFile::new(index)
+            .oneshot(Request::from_parts(parts, body))
+            .await
+        {
+            Ok(response) => response.into_response(),
+            Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+        },
+        None => "Chaoz Time game server. Open the web client to play (or start this server with \
+                 CRAZYTIME_WEB_DIR pointing at a built client to serve it here)."
+            .into_response(),
+    }
+}
+
 async fn ws_endpoint(
-    State(app_state): State<AppState>,
-    Query(input): Query<WsAuthForm>,
+    app_state: AppState,
+    input: WsAuthForm,
     ws: WebSocketUpgrade,
 ) -> impl IntoResponse {
     // client messages are tiny (the largest is the lobby settings)

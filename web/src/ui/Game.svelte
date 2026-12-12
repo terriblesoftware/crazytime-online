@@ -4,27 +4,41 @@
   import Sidebar from "$ui/Sidebar.svelte";
   import Square from "$ui/Square.svelte";
   import SpectateDialog from "$ui/SpectateDialog.svelte";
-  import { spectate } from "$ui/panel.svelte";
+  import { panel, spectate } from "$ui/panel.svelte";
 
   let { lobby }: { lobby: LobbyModel } = $props();
   let shell: HTMLElement | undefined = $state();
   let size = $state(0);
 
   /**
-   * the rules column's narrowest (two rule cards side by side) and widest (wider only grows the
-   * machine under the rack, squeezing the rack); the table gets the rest (D52, D98)
+   * The rules column must stay readable (the rule being read is shown in it, on the screen under
+   * the rack, as wide as the column): at least RULES_MIN wide, the space it gives up included,
+   * and no wider than RULES_MAX (more only grows the machine under the rack). On a squarer screen
+   * the sidebar narrows first (SIDE_MAX down to SIDE_MIN), then the table gives up the rest; on a
+   * wide one nothing changes (D52, D98, D99).
    */
-  const RULES_MIN = 280;
-  const RULES_MAX = 380;
+  const RULES_MIN = 356;
+  const RULES_MAX = 420;
+  const SIDE_MAX = 300;
+  /** (the tabs' names still fit, in the pixel font) */
+  const SIDE_MIN = 285;
+  /** the sidebar's margins */
+  const SIDE_MARGIN = 16;
+  let sideWidth = $state(SIDE_MAX);
 
   // the square takes the full height, as long as the rules column keeps its narrowest
   $effect(() => {
     const element = shell;
     if (!element) return;
     const measure = () => {
+      const [width, height] = [element.clientWidth, element.clientHeight];
+      const full = height - 16;
+      // the sidebar narrows before the table shrinks
+      sideWidth = Math.max(SIDE_MIN, Math.min(SIDE_MAX, width - full - RULES_MIN - SIDE_MARGIN));
+      // folded away, it is as wide as it is folded
       const side = element.querySelector<HTMLElement>(":scope > aside.side");
-      const sideWidth = (side?.offsetWidth ?? 0) + 16;
-      size = Math.max(260, Math.min(element.clientHeight - 16, element.clientWidth - sideWidth - RULES_MIN));
+      const sideOuter = panel.collapsed ? (side?.offsetWidth ?? 0) + SIDE_MARGIN : sideWidth + SIDE_MARGIN;
+      size = Math.max(260, Math.min(full, width - sideOuter - RULES_MIN));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -37,7 +51,13 @@
   });
 </script>
 
-<div class="game" bind:this={shell} style:--square="{size}px" style:--rules-max="{RULES_MAX}px">
+<div
+  class="game"
+  bind:this={shell}
+  style:--square="{size}px"
+  style:--rules-max="{RULES_MAX}px"
+  style:--side-width="{sideWidth}px"
+>
   <Rules rules={lobby.game.rules} host={isHost(lobby)} />
   <main class="stage">
     <Square {lobby} />

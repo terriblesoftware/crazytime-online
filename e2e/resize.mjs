@@ -71,6 +71,14 @@ async function open(look) {
         rack: rack && [rack.top, rack.bottom],
         scrolls,
         rulesWidth: box(document.querySelector(".game > :first-child")).width,
+        // a tab's name wider than its key (the sidebar clips, so look at each name)
+        tabsOverflow: [...document.querySelectorAll("aside.side .tab")].some((tab) => {
+          const key = tab.getBoundingClientRect();
+          return [...tab.querySelectorAll("span, svg")].some((part) => {
+            const r = part.getBoundingClientRect();
+            return r.width > 0 && (r.left < key.left - 0.5 || r.right > key.right + 0.5);
+          });
+        }),
         cards: cards.map((r) => [r.width / zoom, r.top, r.bottom]),
         zoom,
         dpr: devicePixelRatio,
@@ -87,7 +95,9 @@ async function open(look) {
     if (cl < m.stage[0] - 1 || cr > m.stage[1] + 1) problems.push(`${at}: the table is wider than its square`);
     // the rules column: wide enough for two cards side by side, never so wide it squeezes the rack
     const rulesWidth = m.rulesWidth / m.zoom;
-    if (rulesWidth < 255 || rulesWidth > 385) problems.push(`${at}: the rules column is ${rulesWidth.toFixed(0)} px wide`);
+    if (rulesWidth < 335 || rulesWidth > 425) problems.push(`${at}: the rules column is ${rulesWidth.toFixed(0)} px wide`);
+    // the sidebar, narrower on squarer screens, still holds its tabs
+    if (m.tabsOverflow) problems.push(`${at}: the sidebar's tabs do not fit`);
     if (cb > m.viewport[1] + 1 || ct < -1) problems.push(`${at}: the table is cut off at the top or bottom`);
     if (Math.abs(cw - (m.stage[1] - m.stage[0])) > 2)
       problems.push(`${at}: the table does not fill its square (${cw.toFixed(0)} of ${(m.stage[1] - m.stage[0]).toFixed(0)})`);

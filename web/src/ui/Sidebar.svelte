@@ -273,7 +273,8 @@
 
 <style>
   .side {
-    width: 300px;
+    /* narrower on squarer screens, so the rules column stays readable (ui/Game.svelte) */
+    width: var(--side-width, 300px);
     margin: 8px;
     display: grid;
     grid-template-rows: auto 1fr auto;
@@ -311,6 +312,10 @@
     transition:
       transform 60ms,
       box-shadow 60ms;
+  }
+  /* the fold key is only an arrow: it leaves the room to the named tabs */
+  .tab.collapse {
+    flex: 0 0 26px;
   }
   .tab.collapse {
     flex: 0 0 auto;

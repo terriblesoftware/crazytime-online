@@ -400,7 +400,10 @@ sidebar); the rules column is 260-380 px wide (two cards side by side; any wider
 machine under the rack), the table taking the rest and sitting centred if its column is wider; the
 rule cards are as big as they can be with all of them in view (ui/rackLayout.ts), scrolling only
 when even the smallest readable size cannot show them all (e2e/resize.mjs: both looks through
-3:2, 16:10, 16:9, 4:3, 5:4, 21:9 and back) · D81 performance switches
+3:2, 16:10, 16:9, 4:3, 5:4, 21:9 and back) · D99 (user, 2026-12-12) the rules column stays readable on squarer
+screens (the rule being read shows on the screen under its rack, as wide as the column): at least
+~340 px; the sidebar narrows first (300 down to 285, its tab names still fitting), then the table
+gives up the rest; wide screens are unchanged · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

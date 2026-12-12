@@ -2,6 +2,7 @@ import {
   AdditiveBlending,
   BoxGeometry,
   ConeGeometry,
+  CylinderGeometry,
   Group,
   LatheGeometry,
   Mesh,
@@ -50,6 +51,7 @@ export function makeRocket(paint: RocketPaint): Rocket {
       uAccent: { value: vec(paint.accent) },
       uShield: { value: vec(paint.shield) },
       uFins: { value: paint.fins ? 1 : 0 },
+      uAll: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vLocal;
@@ -70,6 +72,7 @@ export function makeRocket(paint: RocketPaint): Rocket {
       uniform vec3 uAccent;
       uniform vec3 uShield;
       uniform float uFins;
+      uniform float uAll;
       varying vec3 vLocal;
       varying vec3 vNormal;
       varying vec3 vView;
@@ -93,7 +96,11 @@ export function makeRocket(paint: RocketPaint): Rocket {
         // a row of lit portholes
         float w = fract(a * 4.0 / 3.14159);
         if (abs(y - 0.3) < 0.06 && w > 0.35 && w < 0.65 && cos(a) > -0.1) glow += vec3(1.0, 0.8, 0.45);
-        col = col * light + rim * vec3(0.35, 0.3, 0.8) * 0.5 + glow;
+        // the fins wear the accent all over
+        if (uAll > 0.5) col = uAccent;
+        // a hard highlight where the light glints off the metal
+        float spec = pow(max(0.0, dot(reflect(-normalize(vView), n), normalize(vec3(-0.4, 1.0, 0.3)))), 18.0);
+        col = col * light + vec3(0.95, 0.95, 1.0) * step(0.5, spec) * 0.45 + rim * vec3(0.35, 0.3, 0.8) * 0.5 + glow;
         gl_FragColor = vec4(col, 1.0 - vFar);
       }
     `,
@@ -131,10 +138,13 @@ export function makeRocket(paint: RocketPaint): Rocket {
   // fins (the retro rocket) or small flaps (the starship), all in the body's material
   const fin = paint.fins ? new BoxGeometry(0.04, 0.55, 0.5) : new BoxGeometry(0.03, 0.3, 0.32);
   fin.scale(SAUCER_RADIUS, SAUCER_RADIUS, SAUCER_RADIUS);
+  // the retro rocket's fins in its accent colour, the starship's flaps in its own steel
+  const finMaterial = body.clone();
+  finMaterial.uniforms = { ...body.uniforms, uAll: { value: paint.fins ? 1 : 0 } };
   const finCount = paint.fins ? 3 : 2;
   for (let i = 0; i < finCount; i++) {
     const a = (i / finCount) * Math.PI * 2;
-    const m = new Mesh(fin, body);
+    const m = new Mesh(fin, finMaterial);
     const out = paint.fins ? 0.42 : 0.36;
     m.position.set(
       Math.sin(a) * out * SAUCER_RADIUS,
@@ -184,5 +194,20 @@ export function makeRocket(paint: RocketPaint): Rocket {
   cone.rotation.x = Math.PI;
   cone.position.y = -1.45 * SAUCER_RADIUS;
   group.add(cone);
-  return { group, materials: [body, flame] };
+  // the engine's bell under the tail
+  const nozzleMaterial = body.clone();
+  nozzleMaterial.uniforms = {
+    ...body.uniforms,
+    uBody: { value: vec([0.22, 0.22, 0.26]) },
+    uShield: { value: vec([0.22, 0.22, 0.26]) },
+    uAll: { value: 0 },
+    uFins: { value: 0 },
+  };
+  const nozzle = new Mesh(
+    new CylinderGeometry(0.15 * SAUCER_RADIUS, 0.24 * SAUCER_RADIUS, 0.22 * SAUCER_RADIUS, 16, 1, true),
+    nozzleMaterial,
+  );
+  nozzle.position.y = -1.08 * SAUCER_RADIUS;
+  group.add(nozzle);
+  return { group, materials: [body, finMaterial, nozzleMaterial, flame] };
 }

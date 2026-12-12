@@ -362,8 +362,10 @@ as tall as it can be while the table's circle clears them; e2e/audit.mjs checks 
 table overlaps them), and a revealed pile's top card lifts up to read on hover (mouse) or a tap
 (touch), as in the classic look (e2e/minpeek.mjs). The theme chooser's minimal option has a "Slop"
 strip of tape · D92 (user, 2026-12-11) the space's traffic varies: saucers in three models
-(classic disc, tall bell, thin lens) and five paints, and now and then a rocket (retro, or a steel
-starship) flying nose first; the abducting saucer stays the classic blue one · D93 (user,
+(classic disc, tall bell, thin lens) and five paints (classic blue, gunmetal, chrome, emerald,
+bronze; each with its own window and ring lights and metal sheen), now and then a rocket (retro
+with red fins, or a steel starship) flying nose first, and rarely, far off, a mothership 2.6 times
+as big, drifting slowly; the abducting saucer stays the classic blue one · D93 (user,
 2026-12-12) "the next player says the time on the card revealed last" expects the newest card's
 time (the server took the round's first card, also in the original server); and kept as is: when a
 hit pile completes within the error reaction time of a mistaken hit, the round ends on the pile

@@ -56,6 +56,8 @@ const FLYER_FAR = FADE_TO;
 /** size of one art pixel in CSS pixels */
 const PIXEL = 2;
 const UP = new Vector3(0, 1, 0);
+/** how much bigger the mothership is than the other saucers */
+const MOTHERSHIP_SCALE = 2.6;
 const smooth = (t: number) => t * t * (3 - 2 * t);
 function uniform(material: { uniforms: Record<string, { value: unknown } | undefined> }, name: string) {
   const u = material.uniforms[name];
@@ -161,6 +163,8 @@ interface Flyer {
   /** a saucer (spins as it drifts), or a rocket (flies nose first) */
   readonly craft: { readonly group: Group; readonly materials: ShaderMaterial[] };
   readonly kind: "saucer" | "rocket";
+  /** the mothership: much bigger, slower, and only now and then, far off */
+  readonly rare: boolean;
   /** where it set off (out of sight), and its speed and heading (units per second) */
   readonly from: Vector3;
   readonly velocity: Vector3;
@@ -271,7 +275,8 @@ export class Space {
       this.#scene.add(this.#dust);
     }
     // the traffic: mostly saucers, in every model and paint, and a couple of rockets
-    const models = Object.values(SAUCER_MODELS);
+    const { mothership, ...everyday } = SAUCER_MODELS;
+    const models = Object.values(everyday);
     const paints = Object.values(SAUCER_PAINTS);
     const rockets = Object.values(ROCKET_PAINTS);
     for (let i = 0; i < FLYERS; i++) {
@@ -294,6 +299,26 @@ export class Space {
       this.#flyers.push({
         craft,
         kind: rocket ? "rocket" : "saucer",
+        rare: false,
+        from: new Vector3(),
+        velocity: new Vector3(),
+        start: 0,
+        duration: 0,
+        active: false,
+      });
+    }
+
+    // and the mothership
+    {
+      const craft = makeSaucer(mothership, SAUCER_PAINTS.chrome);
+      craft.setBeam(0);
+      craft.group.visible = false;
+      craft.group.scale.setScalar(MOTHERSHIP_SCALE);
+      this.#scene.add(craft.group);
+      this.#flyers.push({
+        craft,
+        kind: "saucer",
+        rare: true,
         from: new Vector3(),
         velocity: new Vector3(),
         start: 0,
@@ -519,9 +544,12 @@ export class Space {
 
   /** send an idle saucer along a line through a point in the view; both ends out of sight */
   #launch(t: number, eye: Vector3, look: Quaternion, kind: "near" | "background" | "horizon"): void {
-    // any idle craft, so every model gets its turn (mostly saucers: most of the pool)
-    const idles = this.#flyers.filter((f) => !f.active);
-    const idle = idles[Math.floor(Math.random() * idles.length)];
+    // any idle craft, so every model gets its turn (mostly saucers: most of the pool); now and
+    // then, far off, the mothership
+    const mothership = this.#flyers.find((f) => f.rare && !f.active);
+    const rare = mothership && kind !== "near" && Math.random() < 1 / 14;
+    const idles = this.#flyers.filter((f) => !f.active && !f.rare);
+    const idle = rare ? mothership : idles[Math.floor(Math.random() * idles.length)];
     if (!idle) return;
     const ahead = new Vector3(0, 0, -1).applyQuaternion(look);
     const lift =
@@ -576,9 +604,10 @@ export class Space {
           ? 40 + Math.random() * 50
           : 50 + Math.random() * 60;
     idle.from.copy(from);
-    idle.velocity.copy(heading).multiplyScalar(speed);
+    // the big one drifts by slowly
+    idle.velocity.copy(heading).multiplyScalar(idle.rare ? speed * 0.55 : speed);
     idle.start = t;
-    idle.duration = from.distanceTo(to) / speed;
+    idle.duration = from.distanceTo(to) / idle.velocity.length();
     idle.active = true;
     idle.craft.group.position.copy(from);
     idle.craft.group.visible = true;

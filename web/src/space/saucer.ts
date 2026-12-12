@@ -42,16 +42,27 @@ export interface SaucerModel {
   readonly dome: number;
   readonly top: number;
   readonly rim: number;
+  /** a second row of windows round an upper tier, between these heights (if any) */
+  readonly tier?: readonly [number, number];
 }
 
-/** a paint job: the disc's two bands, the dome's glass (low, high), the rim, the belly */
+type Rgb = readonly [number, number, number];
+
+/**
+ * a paint job: the disc's two bands, the dome's glass (low, high), the rim, the belly, the lit
+ * windows (and every fifth one), the ring of lights under it, and how metallic it shines (0..1)
+ */
 export interface SaucerPaint {
-  readonly bandA: readonly [number, number, number];
-  readonly bandB: readonly [number, number, number];
-  readonly domeLow: readonly [number, number, number];
-  readonly domeHigh: readonly [number, number, number];
-  readonly rim: readonly [number, number, number];
-  readonly belly: readonly [number, number, number];
+  readonly bandA: Rgb;
+  readonly bandB: Rgb;
+  readonly domeLow: Rgb;
+  readonly domeHigh: Rgb;
+  readonly rim: Rgb;
+  readonly belly: Rgb;
+  readonly windows: Rgb;
+  readonly accent: Rgb;
+  readonly ring: Rgb;
+  readonly metal: number;
 }
 
 const CLASSIC_PROFILE: [number, number][] = [
@@ -122,6 +133,30 @@ export const SAUCER_MODELS = {
     top: 0.022,
     rim: -0.012,
   },
+  /** the mothership (rare, and much bigger): a wide disc, a tiered cabin ringed with windows */
+  mothership: {
+    profile: [
+      [0.0, -0.22],
+      [0.3, -0.22],
+      [0.36, -0.17],
+      [0.7, -0.12],
+      [1.0, -0.04],
+      [1.0, 0.02],
+      [0.86, 0.06],
+      [0.62, 0.1],
+      [0.6, 0.155],
+      [0.58, 0.205],
+      [0.44, 0.24],
+      [0.42, 0.3],
+      [0.3, 0.36],
+      [0.16, 0.4],
+      [0.0, 0.41],
+    ],
+    dome: 0.3,
+    top: 0.03,
+    rim: -0.02,
+    tier: [0.15, 0.21],
+  },
 } as const satisfies Record<string, SaucerModel>;
 
 export const SAUCER_PAINTS = {
@@ -132,38 +167,62 @@ export const SAUCER_PAINTS = {
     domeHigh: [0.55, 0.45, 0.95],
     rim: [0.2, 0.24, 0.55],
     belly: [0.1, 0.1, 0.27],
+    windows: [0.55, 0.95, 1.0],
+    accent: [1.0, 0.7, 0.35],
+    ring: [0.6, 0.9, 1.0],
+    metal: 0.2,
   },
-  teal: {
-    bandA: [0.16, 0.5, 0.58],
-    bandB: [0.24, 0.62, 0.68],
-    domeLow: [0.12, 0.32, 0.45],
-    domeHigh: [0.45, 0.85, 0.9],
-    rim: [0.1, 0.3, 0.36],
-    belly: [0.06, 0.16, 0.2],
+  /** dark grey metal, amber glass and warm lights */
+  gunmetal: {
+    bandA: [0.3, 0.32, 0.36],
+    bandB: [0.38, 0.4, 0.45],
+    domeLow: [0.22, 0.1, 0.04],
+    domeHigh: [0.95, 0.58, 0.25],
+    rim: [0.18, 0.19, 0.22],
+    belly: [0.08, 0.08, 0.1],
+    windows: [1.0, 0.64, 0.28],
+    accent: [1.0, 0.32, 0.22],
+    ring: [1.0, 0.58, 0.28],
+    metal: 0.6,
   },
-  violet: {
-    bandA: [0.45, 0.28, 0.75],
-    bandB: [0.56, 0.38, 0.86],
-    domeLow: [0.5, 0.18, 0.5],
-    domeHigh: [0.9, 0.5, 0.9],
-    rim: [0.3, 0.18, 0.5],
-    belly: [0.15, 0.08, 0.25],
+  /** polished silver, a pale blue dome */
+  chrome: {
+    bandA: [0.6, 0.64, 0.72],
+    bandB: [0.72, 0.76, 0.84],
+    domeLow: [0.14, 0.3, 0.5],
+    domeHigh: [0.55, 0.85, 1.0],
+    rim: [0.3, 0.33, 0.4],
+    belly: [0.14, 0.15, 0.2],
+    windows: [0.62, 0.95, 1.0],
+    accent: [1.0, 0.85, 0.42],
+    ring: [0.62, 0.95, 1.0],
+    metal: 0.9,
   },
-  silver: {
-    bandA: [0.55, 0.58, 0.68],
-    bandB: [0.66, 0.69, 0.78],
-    domeLow: [0.2, 0.32, 0.55],
-    domeHigh: [0.5, 0.75, 0.95],
-    rim: [0.32, 0.34, 0.42],
-    belly: [0.16, 0.17, 0.22],
+  /** deep green, green-lit */
+  emerald: {
+    bandA: [0.12, 0.36, 0.31],
+    bandB: [0.18, 0.46, 0.39],
+    domeLow: [0.08, 0.24, 0.2],
+    domeHigh: [0.55, 1.0, 0.76],
+    rim: [0.08, 0.22, 0.2],
+    belly: [0.04, 0.12, 0.11],
+    windows: [0.66, 1.0, 0.62],
+    accent: [1.0, 0.9, 0.42],
+    ring: [0.56, 1.0, 0.72],
+    metal: 0.35,
   },
-  rose: {
-    bandA: [0.66, 0.3, 0.45],
-    bandB: [0.76, 0.4, 0.55],
-    domeLow: [0.32, 0.15, 0.4],
-    domeHigh: [0.8, 0.55, 0.95],
-    rim: [0.4, 0.18, 0.3],
-    belly: [0.2, 0.08, 0.16],
+  /** bronze plates, a rosy dome, golden lights */
+  bronze: {
+    bandA: [0.52, 0.36, 0.2],
+    bandB: [0.63, 0.46, 0.27],
+    domeLow: [0.3, 0.12, 0.1],
+    domeHigh: [1.0, 0.62, 0.42],
+    rim: [0.3, 0.19, 0.1],
+    belly: [0.14, 0.09, 0.05],
+    windows: [1.0, 0.86, 0.5],
+    accent: [0.5, 0.9, 1.0],
+    ring: [1.0, 0.8, 0.46],
+    metal: 0.55,
   },
 } as const satisfies Record<string, SaucerPaint>;
 
@@ -194,6 +253,11 @@ export function makeSaucer(
       uDomeHigh: { value: vec(paint.domeHigh) },
       uRim: { value: vec(paint.rim) },
       uBelly: { value: vec(paint.belly) },
+      uWindows: { value: vec(paint.windows) },
+      uAccent: { value: vec(paint.accent) },
+      uRing: { value: vec(paint.ring) },
+      uMetal: { value: paint.metal },
+      uTier: { value: new Vector2(...(model.tier ?? [1, 0])) },
     },
     vertexShader: /* glsl */ `
       varying vec3 vLocal;
@@ -220,6 +284,12 @@ export function makeSaucer(
       uniform vec3 uDomeHigh;
       uniform vec3 uRim;
       uniform vec3 uBelly;
+      uniform vec3 uWindows;
+      uniform vec3 uAccent;
+      uniform vec3 uRing;
+      uniform float uMetal;
+      // a second row of windows round an upper tier (empty when x > y)
+      uniform vec2 uTier;
       varying float vFar;
       varying vec3 vLocal;
       varying vec3 vNormal;
@@ -256,7 +326,7 @@ export function makeSaucer(
           float mid = (uParts.y + uParts.z) * 0.5;
           if (w > 0.25 && w < 0.75 && abs(y - mid) < (uParts.y - uParts.z) * 0.32) {
             bool amber = mod(floor(a * 15.0 / PI), 5.0) < 1.0;
-            glow += amber ? vec3(1.0, 0.7, 0.35) : vec3(0.55, 0.95, 1.0);
+            glow += amber ? uAccent : uWindows;
           }
         } else {
           // the belly: dark hull plates in rings, ribs, a ring of lights, the emitter
@@ -272,7 +342,7 @@ export function makeSaucer(
             // a soft pulse running round the ring (not hard on/off: up close the lights are big,
             // and blinking them would flicker the whole screen)
             float pulse = 0.5 + 0.5 * sin(uTime * 2.2 - floor(a * 10.0 / PI) * 0.9);
-            glow += vec3(0.6, 0.9, 1.0) * (0.72 + 0.28 * pulse);
+            glow += uRing * (0.72 + 0.28 * pulse);
           }
           if (r < 0.19) {
             // the emitter: a lens, and while the beam is on a blinding light
@@ -282,6 +352,16 @@ export function makeSaucer(
           }
           // the beam's own light on the belly near the emitter
           col += vec3(0.15, 0.25, 0.45) * uBeam * (1.0 - smoothstep(0.15, 0.4, r));
+        }
+        // the tier's own row of windows
+        if (y > uTier.x && y < uTier.y) {
+          float w2 = fract(a * 24.0 / PI);
+          if (w2 > 0.3 && w2 < 0.7 && abs(y - (uTier.x + uTier.y) * 0.5) < (uTier.y - uTier.x) * 0.3) glow += uWindows * 0.9;
+        }
+        // metal catches the light in a hard highlight (glass has its own)
+        if (y <= uParts.x) {
+          float sheen = pow(max(0.0, dot(reflect(-normalize(vView), n), normalize(vec3(-0.4, 1.0, 0.3)))), 14.0);
+          col += vec3(0.9, 0.9, 1.0) * step(0.55, sheen) * uMetal * 0.35;
         }
         col = col * light + rim * vec3(0.4, 0.35, 0.9) * 0.6 + glow;
         gl_FragColor = vec4(col, 1.0 - vFar);

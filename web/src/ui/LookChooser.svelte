@@ -4,6 +4,7 @@
   import { LOOK_PREVIEW_URL } from "$theme/art/brand";
   import { t } from "$i18n/en";
   import { lookChooser } from "$ui/lookChooser.svelte";
+  import { placeArrows, type Arrow } from "$ui/lookArrows";
 
   /**
    * "Choose a theme" (D89): the first start asks, and the settings' "switch theme" buttons ask
@@ -14,6 +15,69 @@
    * Styled on its own: it sits over either look. The first time there is no way round choosing.
    */
   const L = t.looks;
+
+  // ---- the arrows round the popup, all pointing at Classic (ui/lookArrows.ts, D96)
+  let back: HTMLDivElement | undefined = $state();
+  let panel: HTMLDivElement | undefined = $state();
+  let classic: HTMLButtonElement | undefined = $state();
+  let arrows: Arrow[] = $state([]);
+  $effect(() => {
+    if (!back || !panel || !classic) return;
+    const [b, p, c] = [back, panel, classic];
+    const place = () => {
+      const screen = b.getBoundingClientRect();
+      // in the page's own pixels (the app may be zoomed to fit the screen, ui/zoom)
+      const k = screen.width / (b.clientWidth || screen.width);
+      const local = (r: DOMRect) => ({
+        x: (r.left - screen.left) / k,
+        y: (r.top - screen.top) / k,
+        w: r.width / k,
+        h: r.height / k,
+      });
+      const box = local(p.getBoundingClientRect());
+      const target = local(c.getBoundingClientRect());
+      arrows = placeArrows({ w: b.clientWidth, h: b.clientHeight }, box, {
+        x: target.x + target.w * 0.3,
+        y: target.y + target.h / 2,
+      });
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(b);
+    observer.observe(p);
+    return () => {
+      observer.disconnect();
+    };
+  });
+
+  /** the marquee arrow's outline (pointing right, 240 × 100) and its bulbs along it */
+  const MARQUEE = [
+    [10, 30],
+    [150, 30],
+    [150, 5],
+    [235, 50],
+    [150, 95],
+    [150, 70],
+    [10, 70],
+  ] as const;
+  const BULBS = (() => {
+    const out: { x: number; y: number }[] = [];
+    const ring = [...MARQUEE, MARQUEE[0]];
+    for (let i = 0; i + 1 < ring.length; i++) {
+      const [x0, y0] = ring[i] ?? [0, 0];
+      const [x1, y1] = ring[i + 1] ?? [0, 0];
+      const steps = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 17));
+      for (let s = 0; s < steps; s++)
+        out.push({ x: x0 + ((x1 - x0) * s) / steps, y: y0 + ((y1 - y0) * s) / steps });
+    }
+    return out;
+  })();
+  /** the scribbled arrows: a few hand-drawn shapes, pointing right (100 × 34) */
+  const SCRIBBLES = [
+    ["M4 18 C 30 13, 60 22, 91 16", "M73 5 L93 16 L75 28"],
+    ["M2 12 L87 16", "M6 23 L85 19", "M70 4 L94 17 L72 30"],
+    ["M12 17 C 40 15, 66 19, 90 17", "M72 6 L92 17 L73 29", "M2 9 L15 10", "M0 26 L13 25"],
+  ] as const;
   const current = $derived(session.settings.lookChosen ? session.settings.look : null);
   /** a few stars on the classic plate, at fixed places */
   const STARS = [
@@ -26,13 +90,39 @@
   ];
 </script>
 
-<div class="back" role="dialog" aria-modal="true" aria-labelledby="look-title">
-  <div class="panel">
+<div class="back" role="dialog" aria-modal="true" aria-labelledby="look-title" bind:this={back}>
+  <div class="arrows" aria-hidden="true">
+    {#each arrows as arrow, i (i)}
+      <svg
+        class="arrow {arrow.kind}"
+        style:left="{arrow.x}px"
+        style:top="{arrow.y}px"
+        style:width="{arrow.length}px"
+        style:--angle="{arrow.angle}deg"
+        style:animation-delay="{arrow.delay}s"
+        viewBox={arrow.kind === "marquee" ? "0 0 240 100" : "0 0 100 34"}
+      >
+        {#if arrow.kind === "marquee"}
+          <polygon class="sign" points={MARQUEE.map((p) => p.join(",")).join(" ")} />
+          {#each BULBS as bulb, j (j)}
+            <circle class="bulb" class:odd={j % 2 === 1} cx={bulb.x} cy={bulb.y} r="4.2" />
+          {/each}
+        {:else}
+          {#each SCRIBBLES[arrow.variant] ?? [] as d (d)}
+            <path class="chalk" {d} />
+            <path class="chalk ghost" {d} />
+          {/each}
+        {/if}
+      </svg>
+    {/each}
+  </div>
+  <div class="panel" bind:this={panel}>
     <h2 id="look-title">{L.title}</h2>
     <div class="options">
       <div class="classic-wrap">
         <button
           class="classic"
+          bind:this={classic}
           class:current={current === "classic"}
           style:--space="url({SPACE_ART_URL})"
           onclick={() => lookChooser.pick("classic")}
@@ -75,7 +165,68 @@
     overflow: auto;
     background: rgb(6 4 12 / 78%);
   }
+  /* the arrows: over the dimmed screen, never over the popup, never in the way of a click */
+  .arrows {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .arrow {
+    position: absolute;
+    overflow: visible;
+    transform: translate(-50%, -50%) rotate(var(--angle));
+    animation: nudge 0.9s ease-in-out infinite;
+  }
+  /* each one keeps jabbing toward the classic option */
+  @keyframes nudge {
+    50% {
+      transform: translate(-50%, -50%) rotate(var(--angle)) translateX(9px);
+    }
+  }
+  .chalk {
+    fill: none;
+    stroke: #e0262c;
+    stroke-width: 3.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 0 3px rgb(224 38 44 / 55%));
+  }
+  /* a second, fainter stroke a little off: drawn in a hurry, chalk on a wall */
+  .chalk.ghost {
+    stroke-width: 1.6;
+    opacity: 0.45;
+    transform: translate(1.5px, 1.2px);
+    filter: none;
+  }
+  .marquee {
+    animation-duration: 1.4s;
+    filter: drop-shadow(0 6px 14px rgb(0 0 0 / 55%)) drop-shadow(0 0 16px rgb(255 60 60 / 35%));
+  }
+  .sign {
+    fill: #b3161b;
+    stroke: #5c0a0e;
+    stroke-width: 4;
+    stroke-linejoin: round;
+  }
+  .bulb {
+    fill: #fff3c4;
+    filter: drop-shadow(0 0 3px #ffd36a);
+    animation: bulbs 0.7s steps(1) infinite;
+  }
+  .bulb.odd {
+    animation-delay: 0.35s;
+  }
+  @keyframes bulbs {
+    50% {
+      fill: #7a3a1a;
+      filter: none;
+    }
+  }
+
   .panel {
+    position: relative;
+    z-index: 1;
     width: min(440px, 100%);
     display: flex;
     flex-direction: column;

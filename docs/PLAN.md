@@ -380,7 +380,10 @@ SpectatingChanged). Seated in the running match (in a round or between rounds), 
 first; watching then gives up the seat as if the player had left (cards to the pool, the round
 voided, the match cancelled below three). Playing again deals you in from the next match. A
 spectator has no error button, clock or keypad, and the table seats only the players
-(e2e/spectate.mjs) · D81 performance switches
+(e2e/spectate.mjs) · D96 (user, 2026-12-12) the theme chooser recommends Classic, exaggeratedly:
+red arrows scribbled all round the popup (outside it, never over it, all jabbing at the Classic
+option) and a big marquee arrow with blinking bulbs beside it (ui/lookArrows.ts places them from
+the screen, the popup and the target; fewer on a phone) · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

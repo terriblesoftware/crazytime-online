@@ -66,9 +66,17 @@ export interface MatchModel {
 
 export interface RoundModel {
   readonly starter: PlayerId;
+  /** server time (ms) */
+  readonly startedAt: number;
   readonly actions: readonly PlayerAction[];
   /** revealed cards per player; the last card is the visible top */
   readonly revealed: Readonly<Record<PlayerId, readonly Card[]>>;
+}
+
+/** server time (ms) of the round's last action, or of its start: the action timeout counts from here */
+export function activityAt(round: RoundModel): number {
+  const last = round.actions.at(-1);
+  return last ? Date.parse(last.time) : round.startedAt;
 }
 
 export const initialModel: Model = { lobby: null, leftReason: null, lastError: null };

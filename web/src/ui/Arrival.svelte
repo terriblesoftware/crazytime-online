@@ -27,7 +27,7 @@
     door = bayDoorUrl(Math.ceil(innerWidth / 3), Math.ceil(innerHeight / 3));
     const at = (ms: number, next: () => void) => timers.push(setTimeout(next, ms));
     const space = abduct ? getSpace() : null;
-    const aboard = space ? ABDUCTION.OUT : 0;
+    const aboard = space ? ABDUCTION.pullTo : 0;
     // the screen behind is built in this same moment (a heavy first frame); start the clock on
     // the first frame drawn after that, so the cutscene plays smoothly from its very start
     let frame = requestAnimationFrame(() => {

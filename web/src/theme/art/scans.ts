@@ -1,7 +1,7 @@
 import type { Card } from "$protocol/generated/Card";
 import type { ClockType } from "$protocol/generated/ClockType";
 import type { Time } from "$protocol/generated/Time";
-import { formatTime } from "$protocol/counts";
+import { formatCount } from "$protocol/counts";
 import { TEXTURE_CANVAS } from "$theme/art/canvas";
 
 /**
@@ -183,7 +183,7 @@ export function drawScannedFace(card: Card): HTMLCanvasElement | null {
   const [c, ctx] = made;
   const s = SCAN_PX;
   ctx.drawImage(image, 0, 0, s, s);
-  const digits = formatTime(card.time).replace(":", "");
+  const digits = formatCount(card.time).replace(":", "");
   for (const { x, y, turn } of PLATES) {
     ctx.save();
     ctx.translate(x * s, y * s);

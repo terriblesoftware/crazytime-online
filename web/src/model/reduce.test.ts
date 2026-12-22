@@ -67,7 +67,12 @@ function totalCards(model: Model): number {
 }
 
 const roundStarted: ServerMessage = {
-  RoundStarted: { starting_player: 0, player_actions: [], revealed_card_stacks: {} },
+  RoundStarted: {
+    starting_player: 0,
+    started_at: "2026-01-01T00:00:00Z",
+    player_actions: [],
+    revealed_card_stacks: {},
+  },
 };
 
 describe("reduce", () => {
@@ -233,5 +238,14 @@ describe("reduce", () => {
 
   it("ignores game messages outside a lobby", () => {
     expect(run(roundStarted, say(0))).toEqual(initialModel);
+  });
+});
+
+describe("a lobby that is gone", () => {
+  it("is left when the server says we are not in one", () => {
+    const seated = run({ ConnectedToLobby: snapshot() });
+    const gone = reduce(seated, { Error: "NotInLobby" });
+    expect(gone.lobby).toBeNull();
+    expect(gone.leftReason).toBe("Disconnected");
   });
 });

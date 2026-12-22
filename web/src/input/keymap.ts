@@ -1,3 +1,4 @@
+import type { ClockEvent } from "$input/clock";
 import type { HitType } from "$protocol/generated/HitType";
 
 /**
@@ -21,4 +22,17 @@ export const GAME_KEYS: Readonly<Record<string, GameCommand>> = {
 
 export function commandForKey(key: string): GameCommand | null {
   return GAME_KEYS[key.toLowerCase()] ?? null;
+}
+
+/** what a key types into the count clock (which switches on by itself), if anything */
+export function clockEventForKey(
+  { key, shiftKey }: { readonly key: string; readonly shiftKey: boolean },
+  clockOn: boolean,
+): ClockEvent | null {
+  if (/^[0-9]$/.test(key)) return { type: "digit", digit: key };
+  if (key.toLowerCase() === "n") return { type: "phrase" };
+  if (key === "Enter") return { type: "submit", lay: !shiftKey };
+  if (clockOn && key === "Backspace") return { type: "backspace" };
+  if (clockOn && key === "Escape") return { type: "off" };
+  return null;
 }

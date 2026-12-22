@@ -107,7 +107,6 @@ export function makeSky(map: CubeTexture): { mesh: Mesh; material: ShaderMateria
       uMap: { value: map },
       uBeta: { value: 0 },
       uViewToWorld: { value: new Matrix3() },
-      uBright: { value: 1 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vView;
@@ -121,7 +120,6 @@ export function makeSky(map: CubeTexture): { mesh: Mesh; material: ShaderMateria
       ${RELATIVITY}
       uniform samplerCube uMap;
       uniform mat3 uViewToWorld;
-      uniform float uBright;
       varying vec3 vView;
       void main() {
         vec3 seen = normalize(vView);
@@ -134,7 +132,7 @@ export function makeSky(map: CubeTexture): { mesh: Mesh; material: ShaderMateria
           float s0 = sqrt(max(0.0, 1.0 - c0 * c0));
           src = vec3(s > 1e-5 ? seen.xy / s * s0 : vec2(0.0), -c0);
         }
-        vec3 col = textureCube(uMap, uViewToWorld * src).rgb * uBright;
+        vec3 col = textureCube(uMap, uViewToWorld * src).rgb;
         if (uBeta > 1e-4) col = dopplerTint(col, doppler(seen));
         gl_FragColor = vec4(col, 1.0);
       }

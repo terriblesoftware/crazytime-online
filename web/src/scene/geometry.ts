@@ -49,9 +49,13 @@ export function polar(angle: number, radius: number): Point {
   return { x: 50 + radius * Math.sin(angle), y: 50 + radius * Math.cos(angle) };
 }
 
-/** rotation (radians) that makes a seat's cards upright for that player */
+/**
+ * rotation (radians) that makes a seat's cards upright for that player, within half a turn either
+ * way: a card turning upright (or back) takes the short way round
+ */
 export function seatRotation(index: number, seats: number): number {
-  return -seatAngle(index, seats);
+  const turn = -seatAngle(index, seats);
+  return Math.atan2(Math.sin(turn), Math.cos(turn));
 }
 
 export function polygon(radius: number, sides: number): Point[] {

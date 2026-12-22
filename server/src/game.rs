@@ -105,8 +105,9 @@ impl Default for LobbySettings {
         }
     }
 }
+
 /// game settings within a game
-#[derive(Debug, Clone, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct ActiveGameSettings {
     /// See [`LobbySettings.expected_error_reaction_time`]
@@ -135,39 +136,10 @@ pub struct ActiveGameSettings {
 
 impl ActiveGameSettings {
     /// returns true if it was updated
-    pub fn update(&mut self, new_settings: LobbySettings) -> bool {
-        let mut modified = false;
-        if self.expected_error_reaction_time != new_settings.expected_error_reaction_time {
-            self.expected_error_reaction_time = new_settings.expected_error_reaction_time;
-            modified = true;
-        }
-        if self.cards_removed_at_correct_error_report
-            != new_settings.cards_removed_at_correct_error_report
-        {
-            self.cards_removed_at_correct_error_report =
-                new_settings.cards_removed_at_correct_error_report;
-            modified = true;
-        }
-        if self.max_cards_picked_up_when_losing != new_settings.max_cards_picked_up_when_losing {
-            self.max_cards_picked_up_when_losing = new_settings.max_cards_picked_up_when_losing;
-            modified = true;
-        }
-        if self.n_cards_per_player != new_settings.n_cards_per_player {
-            self.n_cards_per_player = new_settings.n_cards_per_player;
-            modified = true;
-        }
-        if self.action_timeout_rate != new_settings.action_timeout_rate {
-            self.action_timeout_rate = new_settings.action_timeout_rate;
-            modified = true;
-        }
-        if self.auto_start_match != new_settings.auto_start_match {
-            self.auto_start_match = new_settings.auto_start_match;
-            modified = true;
-        }
-        if self.auto_start_round != new_settings.auto_start_round {
-            self.auto_start_round = new_settings.auto_start_round;
-            modified = true;
-        }
+    pub fn update(&mut self, new_settings: &LobbySettings) -> bool {
+        let new_settings = Self::from(new_settings);
+        let modified = *self != new_settings;
+        *self = new_settings;
         modified
     }
 }
@@ -316,7 +288,7 @@ impl GameState {
         };
         ctx.timers.cancel(TimerKey::AutoStartRound);
         current_match.next_round_at = None;
-        let round = RoundState::new(starter);
+        let round = RoundState::new(starter, ctx.now);
         ctx.out.broadcast(ServerMessage::RoundStarted(round.info()));
         current_match.current_round = Some(round);
         ctx.timers
@@ -471,7 +443,7 @@ impl GameState {
 
     pub fn lobby_settings_updated(
         &mut self,
-        lobby_settings: LobbySettings,
+        lobby_settings: &LobbySettings,
     ) -> Option<ActiveGameSettings> {
         self.settings
             .update(lobby_settings)
@@ -878,7 +850,7 @@ fn misreadings(previous_moves: &[(PlayerId, PlayerMove)], stacks: &RevealedStack
         .collect()
 }
 
-/// what a confused player at this table might hit right now (bots only)
+/// what the bots see of the table
 impl GameState {
     /// moves made in the current round (bots use it to notice a fresh move)
     pub fn moves_this_round(&self) -> usize {
@@ -931,6 +903,7 @@ impl GameState {
             })
     }
 
+    /// what a confused player might believe comes next
     pub fn misbeliefs(&self) -> &[Misbelief] {
         self.current_match
             .as_ref()
@@ -938,6 +911,7 @@ impl GameState {
             .map_or(&[], |round| round.misbeliefs.as_slice())
     }
 
+    /// what a confused player might hit right now
     pub fn tempting_hits(&self) -> &[(HitType, MisbeliefKind)] {
         self.current_match
             .as_ref()
@@ -1048,12 +1022,6 @@ pub struct GameInfo {
     pub auto_start_paused: bool,
     /// set while an automatic match start is pending
     pub next_match_at: Option<DateTime<Utc>>,
-}
-
-// internal messages
-#[derive(Debug)]
-pub enum GameMessage {
-    ActionPerformed(InputPlayerAction),
 }
 
 #[cfg(test)]

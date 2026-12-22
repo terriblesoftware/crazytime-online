@@ -1,4 +1,5 @@
 import type { RuleInfo } from "$protocol/generated/RuleInfo";
+import { t } from "$i18n/en";
 import { ruleWording, type RuleSide } from "$ui/ruleWording";
 
 /** a rule card's words as one plain sentence part (clock type and time spelled out) */
@@ -7,7 +8,7 @@ function plain(english: string, side: RuleSide): string {
   let text = w.words.map((piece) => piece.text).join("");
   // the printed card's "shows:" leads into the time tiles; in a sentence the time follows directly
   if (w.digits) text = text.replace(/:\s*$/, "");
-  if (w.clock) text += ` a ${w.clock === "TimeMachine" ? "Time Machine" : w.clock} clock`;
+  if (w.clock) text += ` a ${t.clockName(w.clock)} clock`;
   if (w.digits) text += ` ${w.digits.slice(0, 2)}:${w.digits.slice(2)}`;
   return text.trim().replace(/[.:]$/, "");
 }

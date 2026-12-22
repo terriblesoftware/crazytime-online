@@ -1,13 +1,20 @@
 import { session } from "$app/session.svelte";
-import { fallbackName, isHost, mySeat, playerName, playing, type LobbyModel } from "$model/model";
+import { activityAt, fallbackName, isHost, mySeat, playerName, playing, type LobbyModel } from "$model/model";
 import { CLOCK_OFF, clockStep, type ClockEvent, type ClockState } from "$input/clock";
-import { commandForKey } from "$input/keymap";
+import { clockEventForKey, commandForKey } from "$input/keymap";
+import { MIN_SEATS } from "$model/seats";
 import type { HitType } from "$protocol/generated/HitType";
 import type { RuleInfo } from "$protocol/generated/RuleInfo";
 import { formatCount } from "$protocol/counts";
 import { tag } from "$protocol/tagged";
 import { arriving } from "$ui/arrivals.svelte";
+import { lookChooser } from "$ui/lookChooser.svelte";
 import { t } from "$i18n/en";
+
+/** how long the NEW ROUND banner stays up */
+export const BANNER_MS = 1100;
+/** how long the ERROR! splash stays up */
+export const SPLASH_MS = 1100;
 
 /**
  * The table's presentation state and input, shared by both looks (classic and minimal, D89), so
@@ -15,11 +22,6 @@ import { t } from "$i18n/en";
  * Presentation only: it reads the model and the director's cues, sends what the player does, and
  * never decides turns, moves, verdicts or timeouts.
  */
-/** how long the NEW ROUND banner stays up */
-const BANNER_MS = 1100;
-/** how long the ERROR! splash stays up */
-const SPLASH_MS = 1100;
-
 class Play {
   /** the count clock: off, or what has been typed */
   clock: ClockState = $state(CLOCK_OFF);
@@ -47,7 +49,7 @@ class Play {
   #lastTick = -1;
   /** keys for splashes and hits */
   #keys = 0;
-  /** rounds started (a delayed verdict belongs to the round it was for) */
+  /** times the table was cleared (a delayed verdict belongs to the round it was for) */
   #rounds = 0;
   #errorSeen = 0;
   #mounted = 0;
@@ -82,20 +84,19 @@ class Play {
           break;
         }
         case "round-start":
-          this.#rounds++;
-          this.hits = [];
-          this.showVerdict = false;
-          this.splash = null;
-          this.lastCall = null;
+          this.#clearTable();
           this.roundBanner = session.serverNow();
           session.sfx("chime");
           break;
-        case "match-start":
         case "snapshot":
-          this.hits = [];
-          this.showVerdict = false;
-          this.splash = null;
-          this.lastCall = null;
+          // whatever was going on, here or in another lobby, is over
+          this.reveals = [];
+          arriving.clear();
+          this.roundBanner = 0;
+          this.#clearTable();
+          break;
+        case "match-start":
+          this.#clearTable();
           break;
         case "rule-added":
           this.reveals = [...this.reveals, cue.rule];
@@ -108,7 +109,7 @@ class Play {
           this.lastCall = { name: name(cue.player), said: formatCount(cue.said) };
           break;
         case "hit":
-          this.hits = [...this.hits, { key: ++this.#keys, player: cue.player, hit: cue.hit }];
+          this.#addHit(cue.player, cue.hit);
           break;
         case "match-end":
           this.hits = [];
@@ -120,6 +121,22 @@ class Play {
           break;
       }
     });
+  }
+
+  /** nothing of the last round is left on the table (a verdict still to come belongs to it) */
+  #clearTable(): void {
+    this.#rounds++;
+    this.hits = [];
+    this.showVerdict = false;
+    this.splash = null;
+    this.lastCall = null;
+  }
+
+  /** a player who hits again (another way) moves their hand, in its place in the stack */
+  #addHit(player: number, hit: HitType): void {
+    const next = { key: ++this.#keys, player, hit };
+    const at = this.hits.findIndex((h) => h.player === player);
+    this.hits = at < 0 ? [...this.hits, next] : this.hits.with(at, next);
   }
 
   /** the NEW ROUND banner is up (only just after the start, also when a look is switched to) */
@@ -188,9 +205,9 @@ class Play {
     const game = this.lobby?.game;
     const round = game?.match?.round;
     const timeout = game?.settings.action_timeout_rate ?? 0;
-    const since = session.activityAt;
+    const since = round ? activityAt(round) : null;
     let next = 0;
-    if (round && since !== null && timeout > 0) {
+    if (since !== null && timeout > 0) {
       const remaining = timeout - (now - since);
       if (remaining > 0 && remaining <= 4000) {
         next = 1 - remaining / 4000;
@@ -243,9 +260,9 @@ class Play {
     const paused = game.autoStartPaused;
     const end = game.lastMatchEnd;
     const next = this.secondsUntil(game.nextMatchAt);
-    // spectators do not play: they do not count towards the three a match needs
+    // spectators do not play: they do not count towards the players a match needs
     const players = playing(lobby).length;
-    const few = players < 3;
+    const few = players < MIN_SEATS;
     return {
       title:
         end && typeof end === "object"
@@ -256,7 +273,7 @@ class Play {
       /** a match was won (the title is the winner) */
       won: end !== null && typeof end === "object",
       text: few
-        ? t.game.tooFew(players)
+        ? t.game.tooFew(players, MIN_SEATS)
         : paused
           ? t.game.paused
           : next !== null
@@ -321,29 +338,28 @@ class Play {
   key(event: KeyboardEvent): "typed" | "hit" | "report" | "win" | null {
     const target = event.target as HTMLElement | null;
     if (
-      target?.closest("input, select, textarea") ||
+      !this.canAct ||
+      // typing into a field, or a dialog has the keyboard
+      target?.closest("input, select, textarea, [role=dialog], [role=alertdialog]") ||
+      lookChooser.open ||
       this.reveals.length > 0 ||
       event.ctrlKey ||
       event.metaKey ||
       event.altKey
     )
       return null;
-    // the clock takes digits, N and its editing keys at any time; it switches on by itself
-    let handled = true;
-    if (/^[0-9]$/.test(event.key)) this.apply({ type: "digit", digit: event.key });
-    else if (event.key.toLowerCase() === "n") this.apply({ type: "phrase" });
-    else if (event.key === "Enter") this.apply({ type: "submit", lay: !event.shiftKey });
-    else if (this.clock.on && event.key === "Backspace") this.apply({ type: "backspace" });
-    else if (this.clock.on && event.key === "Escape") this.apply({ type: "off" });
-    else handled = false;
-    if (handled) {
-      event.preventDefault();
+    const typed = clockEventForKey(event, this.clock.on);
+    const command = commandForKey(event.key);
+    if (!typed && !command) return null;
+    event.preventDefault();
+    // a key held down acts once (but keeps deleting)
+    if (event.repeat && typed?.type !== "backspace") return null;
+    if (typed) {
+      this.apply(typed);
       return "typed";
     }
-    // other keys are game keys (hit, report, win), also mid-typing
-    const command = commandForKey(event.key);
-    if (!command || !this.canAct) return null;
-    event.preventDefault();
+    // the game keys (hit, report, win) work mid-typing too
+    if (!command) return null;
     switch (command.type) {
       case "hit":
         this.hit(command.hit);

@@ -8,7 +8,7 @@
   import { t } from "$i18n/en";
   import ErrorTrace from "$ui/ErrorTrace.svelte";
   import { panel } from "$ui/panel.svelte";
-  import { play } from "$ui/play.svelte";
+  import { BANNER_MS, SPLASH_MS, play } from "$ui/play.svelte";
   import { zoom } from "$ui/zoom.svelte";
   import { verdictView } from "$ui/verdictView";
   import Icon from "$ui/minimal/Icon.svelte";
@@ -78,7 +78,7 @@
   const won = $derived(play.canWin ? () => play.declareWin() : undefined);
 
   function keydown(event: KeyboardEvent) {
-    if (play.key(event)) return;
+    if (play.key(event) || event.repeat) return;
     if (event.key === "Escape" && menu) menu = false;
   }
 
@@ -192,7 +192,7 @@
 
     {#if play.bannerUp}
       {#key play.roundBanner}
-        <div class="banner timed" style:--hold="1100ms" aria-hidden="true">{t.game.newRound}</div>
+        <div class="banner timed" style:--hold="{BANNER_MS}ms" aria-hidden="true">{t.game.newRound}</div>
       {/key}
     {/if}
   </div>
@@ -206,7 +206,7 @@
   {#if play.splash}
     {@const splash = play.splash}
     {#key splash.key}
-      <div class="splash timed" style:--hold="1100ms" aria-live="assertive">
+      <div class="splash timed" style:--hold="{SPLASH_MS}ms" aria-live="assertive">
         <b>{t.game.errorSplash}</b>
         <small>{t.game.reportedBy(name(splash.reporter))}</small>
       </div>
@@ -598,7 +598,7 @@
     letter-spacing: 0.1em;
     white-space: nowrap;
     pointer-events: none;
-    animation: banner 1100ms ease-out forwards;
+    animation: banner var(--hold) ease-out forwards;
   }
   @keyframes banner {
     0% {
@@ -629,7 +629,7 @@
     gap: 8px;
     background: color-mix(in srgb, var(--m-danger) 22%, transparent);
     pointer-events: none;
-    animation: fadeout 1100ms forwards;
+    animation: fadeout var(--hold) forwards;
   }
   .splash b {
     font: 900 clamp(48px, 14vmin, 120px) / 1 var(--m-font);

@@ -322,7 +322,7 @@ mod tests {
 
     /// puts `n` cards from player 0's pile onto each player's revealed stack
     fn reveal(state: &mut MatchState, per_player: usize) {
-        let mut round = RoundState::new(PlayerId::from(0));
+        let mut round = RoundState::new(PlayerId::from(0), Utc::now());
         for player in state.players.order.clone() {
             let cards = state.players.take_cards(&player, per_player);
             round.revealed_card_stacks.insert(player, cards);
@@ -386,7 +386,7 @@ mod tests {
 
     /// player 0 dumps `dumped` cards out of turn; players 1 and 2 reveal one card each
     fn dump(state: &mut MatchState, dumped: usize) {
-        let mut round = RoundState::new(PlayerId::from(0));
+        let mut round = RoundState::new(PlayerId::from(0), Utc::now());
         for (player, n) in [(0, dumped), (1, 1), (2, 1)] {
             let player = PlayerId::from(player);
             let cards = state.players.take_cards(&player, n);

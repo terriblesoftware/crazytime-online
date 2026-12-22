@@ -13,7 +13,7 @@
   import SpaceBackdrop from "$ui/SpaceBackdrop.svelte";
   import Invite from "$ui/Invite.svelte";
   import Verdict from "$ui/Verdict.svelte";
-  import { play } from "$ui/play.svelte";
+  import { BANNER_MS, SPLASH_MS, play } from "$ui/play.svelte";
 
   let { lobby }: { lobby: LobbyModel } = $props();
 
@@ -32,7 +32,7 @@
   const watching = $derived(isSpectating(lobby));
   const round = $derived(match?.round ?? null);
   const seat = $derived(mySeat(lobby));
-  const canAct = $derived(round !== null && seat !== null);
+  const canAct = $derived(play.canAct);
   const name = (id: number) => playerName(lobby, id);
   const splash = $derived(play.splash);
 
@@ -127,7 +127,11 @@
   }
 
   function click(event: PointerEvent) {
-    if (hands.kind === "closed") return;
+    // the stop card is a target even without the raised hand (just hit, or the round just began)
+    if (hands.kind === "closed") {
+      if (table?.isOverTarget(event.clientX, event.clientY)) hit("Single");
+      return;
+    }
     if ((event.target as HTMLElement | null)?.closest("button") && hands.kind !== "open") return;
     const { menu, hit: type } = handsOnClick(
       hands,
@@ -177,7 +181,7 @@
   onpointerleave={() => (hands = viaTarget ? hands : HANDS_CLOSED)}
   onpointerdown={click}
   role="application"
-  aria-label="Game table"
+  aria-label={t.game.table}
 >
   <SpaceBackdrop vignette={false} />
   <div class="stage" bind:this={stage}></div>
@@ -189,6 +193,7 @@
       shake={play.shake}
       turnOn={() => apply({ type: "toggle-on" })}
       submit={(lay: boolean) => apply({ type: "submit", lay })}
+      behind={hands.kind === "open"}
       won={play.canWin ? () => play.declareWin() : undefined}
     />
     <HandMenu menu={hands} skin={lobby.players.find((p) => p.id === lobby.you)?.skin} />
@@ -203,13 +208,13 @@
 
   {#if play.bannerUp}
     {#key play.roundBanner}
-      <div class="round-banner timed" style:--hold="1100ms" aria-hidden="true">{t.game.newRound}</div>
+      <div class="round-banner timed" style:--hold="{BANNER_MS}ms" aria-hidden="true">{t.game.newRound}</div>
     {/key}
   {/if}
 
   {#if splash}
     {#key splash.key}
-      <div class="splash timed" style:--hold="1100ms">
+      <div class="splash timed" style:--hold="{SPLASH_MS}ms">
         <div><b>{t.game.errorSplash}</b><small>{t.game.reportedBy(name(splash.reporter))}</small></div>
       </div>
     {/key}
@@ -330,7 +335,7 @@
       0 0 3cqmin rgb(230 195 92 / 40%);
     white-space: nowrap;
     pointer-events: none;
-    animation: banner 1100ms steps(10) forwards;
+    animation: banner var(--hold) steps(10) forwards;
   }
   @keyframes banner {
     0% {
@@ -357,7 +362,7 @@
     place-items: center;
     pointer-events: none;
     background: rgb(120 10 10 / 28%);
-    animation: fadeout 1100ms steps(8) forwards;
+    animation: fadeout var(--hold) steps(8) forwards;
   }
   @keyframes fadeout {
     80% {
@@ -426,6 +431,7 @@
   }
   .box p {
     margin: 0;
+    text-wrap: balance;
     color: var(--muted);
     font-size: 2.2cqmin;
   }

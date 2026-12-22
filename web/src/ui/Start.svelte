@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { joinWithCode } from "$ui/startCode";
+  import { joinWithCode, startNotice } from "$ui/startCode";
   import { session } from "$app/session.svelte";
   import { t } from "$i18n/en";
   import SpaceBackdrop from "$ui/SpaceBackdrop.svelte";
@@ -11,12 +11,16 @@
   let editingServer = $state(false);
   let server = $state(session.settings.endpoint);
 
-  const leftReason = $derived(session.model.leftReason);
   const connecting = $derived(session.status.kind !== "open");
 
   function join(event: SubmitEvent) {
     event.preventDefault();
     hint = joinWithCode(code) ?? "";
+  }
+  function applyServer() {
+    editingServer = !session.setServer(server);
+    hint = editingServer ? t.start.badServer : "";
+    server = editingServer ? server : session.settings.endpoint;
   }
 </script>
 
@@ -39,7 +43,7 @@
           placeholder={t.start.codePlaceholder}
           autocomplete="off"
           spellcheck="false"
-          aria-label="Lobby code"
+          aria-label={t.start.code}
         />
         <button class="pbtn primary" type="submit" disabled={connecting}>{t.start.join}</button>
       </div>
@@ -47,23 +51,23 @@
         {t.start.host}
       </button>
       <p class="hint" role="status">
-        {#if hint}{hint}{:else if leftReason}{t.start.left[
-            leftReason
-          ]}{:else if session.status.kind === "reconnecting"}{t.start.unreachable(
-            session.settings.endpoint,
-          )}{/if}
+        {startNotice(hint)}
       </p>
       <div class="server">
         {#if editingServer}
-          <input class="field small" bind:value={server} aria-label={t.settings.server} spellcheck="false" />
-          <button
-            class="pbtn small"
-            type="button"
-            onclick={() => {
-              session.saveSettings({ endpoint: server.trim() });
-              editingServer = false;
+          <input
+            class="field small"
+            bind:value={server}
+            aria-label={t.settings.server}
+            spellcheck="false"
+            onkeydown={(event) => {
+              // (not the form's Enter, which joins)
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              applyServer();
             }}
-          >
+          />
+          <button class="pbtn small" type="button" onclick={applyServer}>
             {t.settings.apply}
           </button>
         {:else}

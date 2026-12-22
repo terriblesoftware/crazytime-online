@@ -28,17 +28,18 @@ async function open(viewport, name) {
     await page.evaluate((l) => globalThis.__session.addBot(l), level);
     await page.waitForTimeout(120);
   }
-  // slow bots and a long turn timeout, so the checks below happen mid-round
+  // slow bots, a long turn timeout and no automatic next round, so the checks below happen mid-round
   await page.waitForTimeout(400);
   return { browser, page, problems };
 }
 
 async function play(page, name) {
   const lobby = await page.evaluate(() => globalThis.__session.model.lobby);
-  await send(page, { SetSettings: { ...lobby.settings, action_timeout_rate: 120000 } });
+  await send(page, { SetSettings: { ...lobby.settings, action_timeout_rate: 120000, auto_start_round: null } });
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${out}/${name}-3-lobby.png` });
   await send(page, "StartMatch");
+  await send(page, "StartRound");
   await page.waitForFunction(() => globalThis.__session.model.lobby.game?.match?.round, null, { timeout: 8000 });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${out}/${name}-4-round.png` });

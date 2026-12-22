@@ -3,4 +3,4 @@ import type { Card } from "./Card";
 import type { PlayerAction } from "./PlayerAction";
 import type { PlayerId } from "./PlayerId";
 
-export type RoundInfo = { starting_player: PlayerId, player_actions: Array<PlayerAction>, revealed_card_stacks: { [key in PlayerId]: Array<Card> }, };
+export type RoundInfo = { starting_player: PlayerId, started_at: string, player_actions: Array<PlayerAction>, revealed_card_stacks: { [key in PlayerId]: Array<Card> }, };

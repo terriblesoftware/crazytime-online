@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { session } from "$app/session.svelte";
   import { t } from "$i18n/en";
+  import { MAX_NAME_CHARS, cleanName } from "$lib/playerName";
   import { panel } from "$ui/panel.svelte";
 
   /** Your name, being changed (the classic look's name dialog, inline). */
@@ -15,7 +15,7 @@
 
   function save(event: SubmitEvent) {
     event.preventDefault();
-    if (session.rename(name)) panel.renaming = false;
+    panel.rename(name);
   }
 </script>
 
@@ -24,13 +24,13 @@
     class="m-field"
     bind:this={input}
     bind:value={name}
-    maxlength="20"
+    maxlength={MAX_NAME_CHARS}
     aria-label={t.name.title}
     onkeydown={(e) => {
       if (e.key === "Escape") panel.renaming = false;
     }}
   />
-  <button class="m-btn primary" type="submit" disabled={name.trim().length === 0}>{t.min.save}</button>
+  <button class="m-btn primary" type="submit" disabled={cleanName(name) === null}>{t.min.save}</button>
   <button class="m-btn" type="button" onclick={() => (panel.renaming = false)}>{t.min.cancel}</button>
 </form>
 

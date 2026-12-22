@@ -4,7 +4,7 @@
   import type { InputPlayerMove } from "$protocol/generated/InputPlayerMove";
   import type { PlayerActionType } from "$protocol/generated/PlayerActionType";
   import type { RuleCause } from "$protocol/generated/RuleCause";
-  import { formatCount, formatTime } from "$protocol/counts";
+  import { formatCount } from "$protocol/counts";
   import { tag } from "$protocol/tagged";
   import { t } from "$i18n/en";
 
@@ -25,7 +25,7 @@
     const hour = String(1 + Math.floor(i / 2)).padStart(2, "0");
     return `${hour}:${i % 2 === 0 ? "00" : "30"}`;
   });
-  const card = (c: Card) => `${T.clock(c.clock)} ${formatTime(c.time)}`;
+  const card = (c: Card) => `${t.clockName(c.clock)} ${formatCount(c.time)}`;
 
   function did(action: PlayerActionType): string {
     const a = tag(action);

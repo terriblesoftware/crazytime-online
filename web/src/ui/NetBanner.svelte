@@ -7,7 +7,7 @@
 
 {#if status.kind === "reconnecting"}
   <div class="banner pix" role="status"><span class="dot"></span>{t.net.reconnecting}</div>
-{:else if status.kind === "lost" || status.kind === "replaced"}
+{:else if status.kind === "replaced" || (status.kind === "lost" && session.model.lobby)}
   <div class="blocker">
     <div class="box pix">
       <p>{status.kind === "lost" ? t.net.lost : t.net.replaced}</p>

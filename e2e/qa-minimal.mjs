@@ -130,7 +130,7 @@ await page.waitForTimeout(250);
 await shot(page, "card-popped-up");
 await page.waitForTimeout(600);
 await shot(page, "laid-by-pile");
-await page.getByRole("button", { name: "RULE NAME" }).click();
+await page.getByRole("button", { name: "The name of this rule" }).click();
 await page.waitForTimeout(150);
 await shot(page, "rule-name-typed");
 await page.getByRole("button", { name: "Delete a digit" }).click();

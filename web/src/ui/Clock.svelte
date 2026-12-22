@@ -2,6 +2,7 @@
   import { t } from "$i18n/en";
   import { readTypedDigits } from "$protocol/counts";
   import type { ClockState } from "$input/clock";
+  import { onBump } from "$ui/bump.svelte";
   import { extraArtUrl } from "$theme/art/scans";
 
   const cardBack = extraArtUrl("back");
@@ -12,6 +13,7 @@
     turnOn,
     submit,
     disabled = false,
+    behind = false,
     won,
   }: {
     clock: ClockState;
@@ -20,6 +22,8 @@
     submit: (lay: boolean) => void;
     /** shown but inert (in the lobby, before you are dealt in) */
     disabled?: boolean;
+    /** the hands are up in front of it: a click is a hit, not a key press */
+    behind?: boolean;
     /** out of cards: the two keys give way to one tall I WON key that calls this */
     won?: (() => void) | undefined;
   } = $props();
@@ -78,24 +82,27 @@
   });
 
   let lcd: HTMLElement | undefined = $state();
-  $effect(() => {
-    if (shake > 0 && lcd) {
-      lcd.animate(
+  onBump(
+    () => shake,
+    () =>
+      lcd?.animate(
         [
           { transform: "translateX(-0.6cqmin)" },
           { transform: "translateX(0.6cqmin)" },
           { transform: "none" },
         ],
-        {
-          duration: 150,
-          easing: "steps(3)",
-        },
-      );
-    }
-  });
+        { duration: 150, easing: "steps(3)" },
+      ),
+  );
 </script>
 
-<div class="clock" class:on={clock.on} class:disabled title={disabled ? t.game.idleControl : undefined}>
+<div
+  class="clock"
+  class:on={clock.on}
+  class:disabled
+  class:behind
+  title={disabled ? t.game.idleControl : undefined}
+>
   <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span
     class="screw br"
   ></span>
@@ -103,16 +110,12 @@
     class="lcd"
     bind:this={lcd}
     onclick={() => (clock.on ? undefined : turnOn())}
-    aria-label="Count clock"
+    aria-label={t.game.clock}
     {disabled}
-    title={disabled
-      ? t.game.idleControl
-      : clock.on
-        ? ""
-        : "Just type a time, or click your pile to lay a card"}
+    title={disabled ? t.game.idleControl : clock.on ? "" : t.game.clockHint}
   >
     {#if display.kind === "phrase"}
-      <span class="phrase">the name<br />of this rule</span>
+      <span class="phrase">{t.game.ruleName[0]}<br />{t.game.ruleName[1]}</span>
     {:else if display.kind === "digits"}
       <svg viewBox="-1 0 58 22" aria-hidden="true">
         {#each display.chars as ch, i (i)}
@@ -136,8 +139,8 @@
     {:else}
       <button
         class="key say"
-        title="Say only, keep your card (Shift+Enter)"
-        aria-label="Say only"
+        title={t.game.sayHint}
+        aria-label={t.game.say}
         {disabled}
         onclick={() => submit(false)}
       >
@@ -149,8 +152,8 @@
       </button>
       <button
         class="key lay"
-        title="Say the typed time and lay card (Enter)"
-        aria-label="Say and lay card"
+        title={t.game.sayLayHint}
+        aria-label={t.game.sayLay}
         {disabled}
         onclick={() => submit(true)}
         style:background-image="url({cardBack})"
@@ -163,6 +166,9 @@
   /* inert: dimmer, nothing reacts */
   .clock.disabled {
     filter: saturate(0.55) brightness(0.8);
+  }
+  .clock.behind {
+    pointer-events: none;
   }
   .clock.disabled button {
     cursor: default;

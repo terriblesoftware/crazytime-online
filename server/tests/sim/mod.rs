@@ -9,7 +9,7 @@ use chrono::{DateTime, TimeZone, Utc};
 use crazytime_server::{
     ServerMessage, SessionId,
     card::TOTAL_CARDS,
-    game::{GameMessage, round::InputPlayerAction},
+    game::round::InputPlayerAction,
     lobby::{HostMessage, Lobby, LobbyConfig, LobbyEvent, LobbyMessage, LobbyStatus, PlayerId},
     timers::{TimerCommand, TimerKey},
 };
@@ -113,10 +113,7 @@ impl Sim {
     }
 
     pub fn act(&mut self, name: &'static str, action: InputPlayerAction) {
-        self.send(
-            name,
-            LobbyMessage::Game(GameMessage::ActionPerformed(action)),
-        );
+        self.send(name, LobbyMessage::PerformAction(action));
     }
 
     fn handle(&mut self, event: LobbyEvent) {

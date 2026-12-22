@@ -1,4 +1,4 @@
-import type { ActionError } from "$protocol/generated/ActionError";
+import { reportedErrors, type ReportedError } from "$director/presentation";
 import type { RoundTerminationType } from "$protocol/generated/RoundTerminationType";
 import { tag } from "$protocol/tagged";
 import { t } from "$i18n/en";
@@ -7,7 +7,7 @@ import { t } from "$i18n/en";
 export interface VerdictView {
   readonly title: string;
   readonly text: string;
-  readonly errors: readonly { readonly error: ActionError; readonly loser: boolean }[];
+  readonly errors: readonly ReportedError[];
 }
 
 export function verdictView(end: RoundTerminationType, name: (id: number) => string): VerdictView {
@@ -15,17 +15,16 @@ export function verdictView(end: RoundTerminationType, name: (id: number) => str
   const r = t.verdict.reasons;
   const takes = (ids: number[]) => {
     const names = ids.map(name);
-    const list =
-      names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
-    return names.length > 1 ? t.verdict.take(list) : t.verdict.takes(list);
+    return names.length > 1 ? t.verdict.take(t.verdict.list(names)) : t.verdict.takes(names[0] ?? "");
   };
   switch (e.type) {
     case "ErrorReported": {
-      const loser = e.value.errors.at(-1)?.player;
+      const errors = reportedErrors(e.value.errors);
+      const loser = errors.find((item) => item.loser)?.error.player;
       return {
         title: t.verdict.ErrorReported,
         text: `${loser === undefined ? "" : takes([loser])} ${r.reported(name(e.value.reporter))}`,
-        errors: e.value.errors.map((error) => ({ error, loser: error.player === loser })),
+        errors,
       };
     }
     case "HitPileLast":

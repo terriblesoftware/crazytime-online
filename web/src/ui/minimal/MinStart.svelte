@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { joinWithCode } from "$ui/startCode";
+  import { joinWithCode, startNotice } from "$ui/startCode";
   import { session } from "$app/session.svelte";
   import { LOBBY_CODE_LENGTH } from "$lib/lobbyCode";
   import { t } from "$i18n/en";
@@ -13,7 +13,6 @@
   let focused = $state(false);
   let settings = $state(false);
 
-  const leftReason = $derived(session.model.leftReason);
   const connecting = $derived(session.status.kind !== "open");
   const boxes = $derived(Array.from({ length: LOBBY_CODE_LENGTH }, (_, i) => code[i] ?? ""));
 
@@ -52,7 +51,7 @@
         autocomplete="off"
         autocapitalize="characters"
         spellcheck="false"
-        aria-label="Lobby code"
+        aria-label={t.start.code}
       />
     </div>
     <button class="m-btn primary big" type="submit" disabled={connecting}>{t.start.join}</button>
@@ -61,11 +60,7 @@
       {t.start.host}
     </button>
     <p class="hint" role="status">
-      {#if hint}{hint}{:else if leftReason}{t.start.left[
-          leftReason
-        ]}{:else if session.status.kind === "reconnecting"}{t.start.unreachable(
-          session.settings.endpoint,
-        )}{/if}
+      {startNotice(hint)}
     </p>
   </form>
 

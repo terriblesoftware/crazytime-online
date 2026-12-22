@@ -34,6 +34,8 @@ struct AppState {
     lobby_coordinator_tx: UnboundedSender<LobbyCoordinatorMessage>,
     /// the web client's page, when the server also serves the client (CRAZYTIME_WEB_DIR)
     web_index: Option<PathBuf>,
+    /// held by every open connection (nothing is sent on it): shutdown waits until all are gone
+    open_connections: mpsc::Sender<()>,
 }
 
 static NEXT_CONNECTION_ID: AtomicU64 = AtomicU64::new(1);
@@ -42,6 +44,8 @@ static NEXT_CONNECTION_ID: AtomicU64 = AtomicU64::new(1);
 const IDLE: Duration = Duration::from_secs(10);
 /// and counts as dropped if it does not answer within this
 const PONG_WAIT: Duration = Duration::from_secs(5);
+/// at shutdown, the connections get this long to be told
+const GOODBYE_WAIT: Duration = Duration::from_secs(2);
 const MAX_CLIENT_MESSAGE: usize = 16 * 1024;
 /// a client may send at most this many messages a second (people and bots send a few); the rest
 /// are dropped, so one connection cannot flood its lobby
@@ -96,10 +100,6 @@ async fn main() -> color_eyre::Result<()> {
 
     let (lobby_coordinator_tx, lobby_coordinator_rx) = mpsc::unbounded_channel();
     let lobby_coordinator = tokio::spawn(lobby_coordinator_task(lobby_coordinator_rx, config));
-    let state = AppState {
-        lobby_coordinator_tx: lobby_coordinator_tx.clone(),
-        web_index: None,
-    };
 
     // optionally the web client too (a built web/dist), so one process serves the whole game
     let web_dir = std::env::var_os("CRAZYTIME_WEB_DIR").map(PathBuf::from);
@@ -112,9 +112,11 @@ async fn main() -> color_eyre::Result<()> {
         }
         tracing::info!(dir = %dir.display(), "serving the web client");
     }
+    let (open_connections, mut connections_closed) = mpsc::channel::<()>(1);
     let state = AppState {
+        lobby_coordinator_tx: lobby_coordinator_tx.clone(),
         web_index: web_dir.as_ref().map(|dir| dir.join("index.html")),
-        ..state
+        open_connections,
     };
 
     let mut app = Router::new()
@@ -156,6 +158,10 @@ async fn main() -> color_eyre::Result<()> {
         .send(LobbyCoordinatorMessage::ServerShutdown)
         .ok();
     lobby_coordinator.await?;
+    // let every connection send the goodbye before the process ends (a stuck one is not waited for)
+    tokio::time::timeout(GOODBYE_WAIT, connections_closed.recv())
+        .await
+        .ok();
     Ok(())
 }
 
@@ -256,6 +262,7 @@ async fn ws_endpoint(
 ) -> impl IntoResponse {
     // client messages are tiny (the largest is the lobby settings)
     ws.max_message_size(MAX_CLIENT_MESSAGE).on_upgrade(async move |mut socket| {
+        let _open = app_state.open_connections;
         let session_id = input.session_id;
         let connection_id = NEXT_CONNECTION_ID.fetch_add(1, Ordering::Relaxed);
         let coordinator = app_state.lobby_coordinator_tx;
@@ -333,7 +340,7 @@ async fn ws_endpoint(
                         Ok(json) => { socket.send(ws::Message::Text(json.into())).await.ok(); }
                         Err(error) => tracing::error!(%error, "failed to serialize server message"),
                     }
-                    if let ServerMessage::Error(ErrorMessage::ConnectedElsewhere) = message {
+                    if let ServerMessage::Error(ErrorMessage::ConnectedElsewhere) | ServerMessage::ServerClosed = message {
                         socket.send(ws::Message::Close(None)).await.ok();
                         break;
                     }

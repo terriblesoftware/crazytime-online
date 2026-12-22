@@ -15,3 +15,12 @@ export function joinWithCode(code: string): string | null {
   session.join(check.code);
   return null;
 }
+
+/** the line under the code field: what is wrong with the code, why you are back here, or no server */
+export function startNotice(hint: string): string {
+  const { model, status, settings } = session;
+  if (hint) return hint;
+  if (model.leftReason) return t.start.left[model.leftReason];
+  if (status.kind === "reconnecting" || status.kind === "lost") return t.start.unreachable(settings.endpoint);
+  return "";
+}

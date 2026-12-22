@@ -27,24 +27,29 @@
     if (face && from && to) {
       const flyer = face.cloneNode(true) as HTMLElement;
       flyer.classList.add("rule-flyer");
+      // the page is scaled to fit the screen (ui/zoom), and so is the flyer: measure in its pixels
+      const zoom = face.currentCSSZoom || 1;
+      const px = (length: number) => `${String(length / zoom)}px`;
       // inline, not !important CSS: the face's own inset would otherwise stretch it
       flyer.style.inset = "auto";
       Object.assign(flyer.style, {
-        left: `${String(from.left)}px`,
-        top: `${String(from.top)}px`,
-        width: `${String(from.width)}px`,
-        height: `${String(from.height)}px`,
+        zoom: String(zoom),
+        left: px(from.left),
+        top: px(from.top),
+        width: px(from.width),
+        height: px(from.height),
       });
       document.body.append(flyer);
       // the rack card sits 4px inside its slot; scaling keeps the text in proportion
-      const scale = (to.width - 8) / from.width;
-      const dx = to.left + 4 - from.left;
-      const dy = to.top + 4 - from.top;
+      const inset = 4 * zoom;
+      const scale = (to.width - 2 * inset) / from.width;
       flyer
         .animate(
           [
             { transform: "translate(0, 0) scale(1)" },
-            { transform: `translate(${String(dx)}px, ${String(dy)}px) scale(${String(scale)})` },
+            {
+              transform: `translate(${px(to.left + inset - from.left)}, ${px(to.top + inset - from.top)}) scale(${String(scale)})`,
+            },
           ],
           {
             // animations off (the page is `still`): straight into the slot
@@ -144,9 +149,6 @@
     place-items: center;
     text-align: center;
     backface-visibility: hidden;
-  }
-  .bk,
-  .fc {
     /* the card's own corner (theme/art/scans.ts CARD_CORNER) */
     border-radius: 6.71%;
     box-shadow: 0 6px 0 rgb(0 0 0 / 40%);

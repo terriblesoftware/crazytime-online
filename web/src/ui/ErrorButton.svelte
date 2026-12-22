@@ -1,6 +1,7 @@
 <script lang="ts">
   import { buttonContext, paintErrorButton, paintGlass } from "$theme/art/errorButton";
   import { t } from "$i18n/en";
+  import { onBump } from "$ui/bump.svelte";
 
   /**
    * The ERROR button: a pixel-art red cylinder in a chrome ring on a hazard plate (painted by
@@ -20,9 +21,7 @@
   let slamming = $state(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  $effect(() => {
-    if (slams > 0) slam();
-  });
+  onBump(() => slams, slam);
 
   function slam(): void {
     clearTimeout(timer);
@@ -47,7 +46,7 @@
     class="hit"
     {disabled}
     aria-label={t.game.error}
-    title="Report an error (E)"
+    title={t.game.reportHint}
     onpointerdown={() => (pressing = !disabled)}
     onpointerup={() => (pressing = false)}
     onpointerleave={() => (pressing = false)}

@@ -48,6 +48,8 @@ class Panel {
   rule: number | null = $state(null);
   /** the name dialog is open */
   renaming = $state(false);
+  /** LEAVE LOBBY was pressed: are you sure? */
+  leaving = $state(false);
 
   tab(lobby: LobbyModel): Tab {
     return this.chosen ?? (lobby.game.match ? "match" : "lobby");
@@ -55,6 +57,27 @@ class Panel {
   pick(tab: Tab): void {
     this.chosen = tab;
     this.collapsed = false;
+  }
+  /** pick a player in the lobby list, or let go of them */
+  toggle(player: PlayerId): void {
+    this.picked = this.picked === player ? null : player;
+  }
+  /** the picked player, and what the host's keys can do with them */
+  hostKeys(lobby: LobbyModel) {
+    const player = lobby.players.find((p) => p.id === this.picked) ?? null;
+    const other = player !== null && player.id !== lobby.you;
+    return { player, canMakeHost: other && player.bot === null, canKick: other };
+  }
+  makeHost(): void {
+    if (this.picked !== null) session.send({ TransferHost: this.picked });
+  }
+  kick(): void {
+    if (this.picked !== null) session.send({ KickPlayer: this.picked });
+    this.picked = null;
+  }
+  /** takes a new name, if it can be one, and closes the name dialog */
+  rename(name: string): void {
+    if (session.rename(name)) this.renaming = false;
   }
 }
 
@@ -71,7 +94,7 @@ class Spectate {
 
   toggle(lobby: LobbyModel): void {
     if (isSpectating(lobby)) session.send({ SetSpectating: false });
-    else if (mySeat(lobby) && lobby.game.match) this.asking = true;
+    else if (mySeat(lobby)) this.asking = true;
     else session.send({ SetSpectating: true });
   }
   confirm(): void {
@@ -94,6 +117,9 @@ session.onCue((cue) => {
     panel.picked = null;
     panel.rule = null;
     panel.chosen = null;
+    panel.renaming = false;
+    panel.leaving = false;
+    spectate.cancel();
   }
 });
 

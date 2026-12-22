@@ -44,7 +44,7 @@ export interface TableHooks {
   /** your own hidden pile was clicked */
   ownPile(): void;
   /** a sound the scene wants at an exact animation moment */
-  sound?(name: "shuffle" | "deal"): void;
+  sound?(name: "shuffle"): void;
   /** the pointer entered/left the centre target */
   targetHover(over: boolean): void;
 }
@@ -54,11 +54,14 @@ type SeatView = TableSeat;
 
 /** how many cards fly at most when cards go to the pool (the animation, not the count) */
 const FLYING_CARDS = 6;
+/** a card held up to read (revealed, or lifted off its pile): its size, in table units */
+const READING_SIZE = 24;
 
-/**
- * The game table: space backdrop, N-gon table, piles, centre target, card pool, portal clock and
- * every table animation. Reads the model for steady state and plays director cues on top.
- */
+/** empties a layer, freeing what was drawn on it */
+function clear(layer: Container): void {
+  for (const child of layer.removeChildren()) child.destroy({ children: true });
+}
+
 /** points evenly spaced around a card's rounded outline (centred on 0, 0), clockwise from the top */
 function cardOutline(size: number, corner: number, steps = 240): Point[] {
   const h = size / 2;
@@ -98,6 +101,10 @@ function cardOutline(size: number, corner: number, steps = 240): Point[] {
   return Array.from({ length: steps }, (_, i) => at((i / steps) * perimeter));
 }
 
+/**
+ * The game table: space backdrop, N-gon table, piles, centre target, card pool, portal clock and
+ * every table animation. Reads the model for steady state and plays director cues on top.
+ */
 export class TableScene {
   readonly #app: Application;
   readonly #hooks: TableHooks;
@@ -144,6 +151,10 @@ export class TableScene {
   #gathered: Sprite[] = [];
   /** each player's hand(s) on the stop card this round, and where their fingertips landed */
   readonly #hitHands = new Map<PlayerId, { tip: Point; sprites: Sprite[] }>();
+  /** which gathering-up is going on: a later one, a new round or a reset calls the last one off */
+  #gathering = 0;
+  /** the last round's cards still lie on the table (not yet handed out) */
+  #uncollected = false;
   /** resolves once the round's cards have gathered in the middle */
   #gatherReady: Promise<void> = Promise.resolve();
   #still = false;
@@ -153,7 +164,6 @@ export class TableScene {
   /** dev only: a fixed urgency to preview the melt */
   #urgencyPreview: number | null = null;
   #urgency = 0;
-  #direction = 1;
   #ownPileBounds: { x: number; y: number; w: number; h: number } | null = null;
 
   private constructor(app: Application, hooks: TableHooks) {
@@ -334,7 +344,7 @@ export class TableScene {
     this.#still = !on;
   }
 
-  /** milliseconds of tick-tack urgency: 0 calm … 1 about to time out */
+  /** how pressing the timeout is: 0 calm … 1 about to time out */
   setUrgency(urgency: number): void {
     this.#urgency = urgency;
   }
@@ -363,6 +373,15 @@ export class TableScene {
     return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
   }
 
+  /** whether a client point is on the stop card in the middle */
+  isOverTarget(clientX: number, clientY: number): boolean {
+    if (this.#size <= 0) return false;
+    const { x, y } = this.#local(clientX, clientY);
+    const k = this.#size / 100;
+    const half = this.#geometry.card / 2;
+    return Math.abs(x / k - 50) <= half && Math.abs(y / k - 50) <= half;
+  }
+
   /** top edge of your own hidden pile as a fraction of the canvas height (0 = top), if seated */
   ownPileTop(): number | null {
     const b = this.#ownPileBounds;
@@ -372,7 +391,6 @@ export class TableScene {
   /** steady state from the model */
   setModel(lobby: LobbyModel | null): void {
     this.#lobby = lobby;
-    const match = lobby?.game.match ?? null;
     this.#seats = tableSeats(lobby);
     const nextGeometry = geometry(Math.max(3, this.#seats.length));
     if (nextGeometry.seats !== this.#geometry.seats || nextGeometry.sides !== this.#geometry.sides) {
@@ -380,7 +398,7 @@ export class TableScene {
       this.#drawFelt();
     }
     this.#drawPiles();
-    this.#drawPool(match?.pool ?? 0);
+    this.#drawPool(lobby?.game.match?.pool ?? 0);
   }
 
   play(cue: Cue): void {
@@ -411,6 +429,7 @@ export class TableScene {
         this.#toPool(cue.player, cue.cards);
         return;
       case "round-start":
+        this.#callOffGather();
         this.#clearHits();
         return;
       case "match-start":
@@ -548,9 +567,7 @@ export class TableScene {
   }
 
   #drawPiles(): void {
-    this.#piles.removeChildren().forEach((child) => {
-      child.destroy();
-    });
+    clear(this.#piles);
     this.#ownPileBounds = null;
     this.#glow = null;
     const g = this.#geometry;
@@ -650,10 +667,14 @@ export class TableScene {
 
   /** where a lifted card is read: toward the middle from its pile, kept on the table */
   #readPoint(index: number): Point {
-    const to = this.#revealedPoint(index);
-    const half = 12;
-    const clamp = (v: number) => Math.min(100 - half - 2, Math.max(half + 2, v));
-    return { x: clamp(to.x + (50 - to.x) * 0.25), y: clamp(to.y + (50 - to.y) * 0.25) };
+    return this.#readable(this.#revealedPoint(index));
+  }
+
+  /** a point moved toward the middle, so a card held up to read there stays on the table */
+  #readable(p: Point): Point {
+    const margin = READING_SIZE / 2 + 2;
+    const clamp = (v: number) => Math.min(100 - margin, Math.max(margin, v));
+    return { x: clamp(p.x + (50 - p.x) * 0.25), y: clamp(p.y + (50 - p.y) * 0.25) };
   }
 
   /** lift a revealed card off its pile: it turns upright and grows to the reveal's reading size */
@@ -667,7 +688,7 @@ export class TableScene {
     const sprite = new Sprite(this.#cardTexture(card));
     sprite.anchor.set(0.5);
     const base = g.card;
-    const zoom = 24 / g.card;
+    const zoom = READING_SIZE / g.card;
     const scaleFor = (size: number) => size / sprite.texture.width;
     sprite.scale.set(scaleFor(base));
     sprite.position.set(from.x, from.y);
@@ -675,14 +696,12 @@ export class TableScene {
     this.#fx.addChild(sprite);
     const peek = { player, card, sprite, done: false };
     this.#peek = peek;
-    // the shortest way upright, so it spins up rather than around
-    const turn = Math.atan2(Math.sin(rotation), Math.cos(rotation));
     void this.#tweens.run({ ms: 220, ease: ease.linear, owner: sprite }, (t) => {
       if (peek.done) return;
       const k = ease.outCubic(t);
       sprite.x = from.x + (to.x - from.x) * k;
       sprite.y = from.y + (to.y - from.y) * k;
-      sprite.rotation = turn * (1 - k);
+      sprite.rotation = rotation * (1 - k);
       sprite.scale.set(scaleFor(base * (1 + (zoom - 1) * k)));
     });
   }
@@ -707,7 +726,6 @@ export class TableScene {
     const g = this.#geometry;
     const home = this.#revealedPoint(index);
     const rotation = seatRotation(index, g.seats);
-    const turn = Math.atan2(Math.sin(rotation), Math.cos(rotation));
     const fromX = sprite.x;
     const fromY = sprite.y;
     const fromRotation = sprite.rotation;
@@ -718,7 +736,7 @@ export class TableScene {
         const k = ease.inOutCubic(t);
         sprite.x = fromX + (home.x - fromX) * k;
         sprite.y = fromY + (home.y - fromY) * k;
-        sprite.rotation = fromRotation + (turn - fromRotation) * k;
+        sprite.rotation = fromRotation + (rotation - fromRotation) * k;
         sprite.scale.set(fromScale + (homeScale - fromScale) * k);
       })
       .then(() => {
@@ -820,9 +838,7 @@ export class TableScene {
   }
 
   #drawPool(count: number): void {
-    this.#pool.removeChildren().forEach((child) => {
-      child.destroy();
-    });
+    clear(this.#pool);
     if (count <= 0) return;
     const pile = this.#stack(count, null);
     const point = this.#poolPoint();
@@ -881,15 +897,8 @@ export class TableScene {
     this.#tweens.finishAll();
     for (const land of this.#inFlight.values()) land();
     this.#inFlight.clear();
-    for (const layer of [this.#fx, this.#tableFx]) {
-      layer.removeChildren().forEach((child) => {
-        child.destroy();
-      });
-    }
-    this.#bubbles.removeChildren().forEach((child) => {
-      child.destroy();
-    });
-    this.#gathered = [];
+    this.#callOffGather();
+    for (const layer of [this.#fx, this.#tableFx, this.#bubbles]) clear(layer);
     this.#clearHits();
     this.#drawPiles();
   }
@@ -905,13 +914,8 @@ export class TableScene {
     const from = this.#pilePoint(index);
     const to = this.#revealedPoint(index);
     const rotation = seatRotation(index, g.seats);
-    const zoom = 24 / g.card;
-    const half = 12;
-    const clamp = (v: number) => Math.min(100 - half - 2, Math.max(half + 2, v));
-    const mid = {
-      x: clamp((from.x + to.x) / 2 + (50 - (from.x + to.x) / 2) * 0.25),
-      y: clamp((from.y + to.y) / 2 + (50 - (from.y + to.y) / 2) * 0.25),
-    };
+    const zoom = READING_SIZE / g.card;
+    const mid = this.#readable({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
 
     const sprite = new Sprite(this.#cardTexture(null));
     sprite.anchor.set(0.5);
@@ -976,13 +980,15 @@ export class TableScene {
     const scale = this.#size / 100;
     const anchor = bubbleAnchor(index, this.#geometry);
     for (const child of [...this.#bubbles.children]) {
-      if (child.label === `bubble:${player}`) child.destroy();
+      if (child.label === `bubble:${player}`) child.destroy({ children: true });
     }
     const bubble = new Container({ label: `bubble:${player}` });
+    // as sharp as the canvas itself (the page's zoom included)
+    const resolution = this.#app.renderer.resolution;
     const label = new Text({
       text,
       style: { fontFamily: "VT323", fontSize: (phrase ? 3.4 : 5.2) * scale, fill: "#111111" },
-      resolution: Math.min(2, window.devicePixelRatio || 1),
+      resolution,
     });
     const name = new Text({
       text: this.#seats[index]?.name ?? "",
@@ -992,7 +998,7 @@ export class TableScene {
         fill: "#ece6f7",
         dropShadow: { distance: 0.25 * scale, color: "#000000", alpha: 1, blur: 0, angle: Math.PI / 4 },
       },
-      resolution: Math.min(2, window.devicePixelRatio || 1),
+      resolution,
     });
     const padX = 1.4 * scale;
     const padY = 0.4 * scale;
@@ -1085,10 +1091,6 @@ export class TableScene {
     });
   }
 
-  #cue(name: "shuffle" | "deal"): void {
-    this.#hooks.sound?.(name);
-  }
-
   #bump(): void {
     const target = this.#target;
     target.pivot.set(50, 50);
@@ -1098,10 +1100,21 @@ export class TableScene {
   }
 
   #clearHits(): void {
-    this.#hits.removeChildren().forEach((child) => {
-      child.destroy();
-    });
+    clear(this.#hits);
+    this.#hits.alpha = 1;
     this.#hitHands.clear();
+  }
+
+  /**
+   * a new round or a reset while the last round's cards are still being gathered up: they go at
+   * once, and what was still to happen to them (and to the last round's hits) no longer does
+   */
+  #callOffGather(): void {
+    this.#gathering++;
+    if (!this.#uncollected) return;
+    this.#uncollected = false;
+    this.#gathered = [];
+    clear(this.#tableFx);
   }
 
   /**
@@ -1135,13 +1148,12 @@ export class TableScene {
     this.#drawPiles();
 
     this.#gathered = [];
+    this.#uncollected = true;
+    const gathering = ++this.#gathering;
+    const calledOff = () => gathering !== this.#gathering;
     this.#gatherReady = this.#tweens.wait(hold).then(async () => {
-      // a snapshot or a new match cleared the table meanwhile: nothing left to gather
-      if (piles.some(({ pile }) => pile.destroyed)) {
-        for (const { pile } of piles) if (!pile.destroyed) pile.destroy({ children: true });
-        return;
-      }
-      if (piles.length > 0) this.#cue("shuffle");
+      if (calledOff()) return;
+      if (piles.length > 0) this.#hooks.sound?.("shuffle");
       await Promise.all(
         piles.map(({ pile, count }, k) => {
           // face down, then into the middle
@@ -1161,10 +1173,11 @@ export class TableScene {
               { ms: 360, delay: k * 45, ease: ease.inOutCubic },
             )
             .then(() => {
-              facedown.destroy({ children: true });
+              if (!facedown.destroyed) facedown.destroy({ children: true });
             });
         }),
       );
+      if (calledOff()) return;
       // one sprite per card waiting in the middle
       const total = piles.reduce((sum, p) => sum + p.count, 0);
       for (let k = 0; k < total; k++) {
@@ -1181,6 +1194,8 @@ export class TableScene {
     void this.#gatherReady
       .then(() => this.#tweens.wait(260))
       .then(() => {
+        if (calledOff()) return;
+        this.#uncollected = false;
         const rest = this.#gathered.splice(0);
         const pool = this.#poolPoint();
         rest.forEach((sprite, k) => {
@@ -1194,10 +1209,13 @@ export class TableScene {
               sprite.destroy();
             });
         });
-        void this.#tweens.to(this.#hits, { alpha: 0 }, { ms: 300 }).then(() => {
-          this.#clearHits();
-          this.#hits.alpha = 1;
-        });
+        void this.#tweens
+          .run({ ms: 300 }, (t) => {
+            if (!calledOff()) this.#hits.alpha = 1 - ease.outCubic(t);
+          })
+          .then(() => {
+            if (!calledOff()) this.#clearHits();
+          });
       });
   }
 
@@ -1242,20 +1260,15 @@ export class TableScene {
 
   // ---------------------------------------------------------------- portal clock
 
-  setCountDirection(direction: 1 | -1): void {
-    this.#direction = direction;
-  }
-
   #drawPortal(deltaMs: number): void {
     const ctx = this.#portalCanvas.getContext("2d", TEXTURE_CANVAS);
     if (!ctx) return;
     const dt = Math.min(0.05, deltaMs / 1000);
     const u = this.#urgencyPreview ?? this.#urgency;
-    // the hands tick backwards (forwards while the count direction is reversed): about one tick
-    // a second when calm, faster and faster as time runs out, then spinning freely
-    this.#portalAngle -= dt * this.#direction * (6 + u * u * 1400);
+    // the hands tick backwards: about one tick a second when calm, faster and faster as time runs out, then spinning freely
+    this.#portalAngle -= dt * (6 + u * u * 1400);
     // the whole clock only starts turning in the last stretch; calm again, it rests upright
-    this.#portalSwirl = u < 0.85 ? 0 : this.#portalSwirl - dt * this.#direction * (u - 0.85) * 40;
+    this.#portalSwirl = u < 0.85 ? 0 : this.#portalSwirl - dt * (u - 0.85) * 40;
     this.#portalTime += dt;
     paintPortal(ctx, {
       angle: this.#portalAngle,

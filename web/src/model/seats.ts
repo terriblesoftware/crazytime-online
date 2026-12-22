@@ -1,7 +1,7 @@
 import type { Card } from "$protocol/generated/Card";
 import type { HandSkin } from "$protocol/generated/HandSkin";
 import type { PlayerId } from "$protocol/generated/PlayerId";
-import { playerName, revealedOf, type LobbyModel } from "$model/model";
+import { playerName, playing, revealedOf, type LobbyModel } from "$model/model";
 
 /**
  * Who sits where at the table, for both looks' tables (the classic Pixi scene and the minimal
@@ -29,30 +29,28 @@ export interface TableSeat {
   readonly ghost: boolean;
 }
 
-/** the fewest seats a table shows */
+/** the fewest players a match needs, so the fewest seats a table shows (server: TooFewPlayers) */
 export const MIN_SEATS = 3;
 
 export function tableSeats(lobby: LobbyModel | null): TableSeat[] {
   if (!lobby) return [];
-  const match = lobby.game.match ?? null;
+  const { match } = lobby.game;
   const player = (id: PlayerId) => lobby.players.find((p) => p.id === id);
   let seats: TableSeat[];
   if (!match) {
     // between matches the players sit down (spectators only watch)
-    seats = lobby.players
-      .filter((p) => !p.spectating)
-      .map((p) => ({
-        id: p.id,
-        name: p.name,
-        skin: p.skin,
-        hidden: 0,
-        revealed: [],
-        offline: !p.online,
-        isYou: p.id === lobby.you,
-        starts: false,
-        waiting: true,
-        ghost: false,
-      }));
+    seats = playing(lobby).map((p) => ({
+      id: p.id,
+      name: p.name,
+      skin: p.skin,
+      hidden: 0,
+      revealed: [],
+      offline: !p.online,
+      isYou: p.id === lobby.you,
+      starts: false,
+      waiting: true,
+      ghost: false,
+    }));
     for (let k = seats.length; k < MIN_SEATS; k++) {
       seats.push({
         id: -1 - k,

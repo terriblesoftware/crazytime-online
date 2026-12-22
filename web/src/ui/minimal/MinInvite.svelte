@@ -1,23 +1,15 @@
 <script lang="ts">
   import { t } from "$i18n/en";
-  import { copyInvite, drawInviteQr } from "$ui/invite";
+  import { InviteBox, drawInviteQr } from "$ui/invite.svelte";
 
   /** The lobby's invite in the minimal look: the code in boxes, copy link, and a QR code. */
   let { code }: { code: string } = $props();
 
-  let copied = $state(false);
-  let showQr = $state(false);
+  const box = new InviteBox();
   let qr: HTMLCanvasElement | undefined = $state();
 
-  async function copyLink() {
-    if (await copyInvite(code)) {
-      copied = true;
-      setTimeout(() => (copied = false), 1600);
-    } else showQr = true;
-  }
-
   $effect(() => {
-    if (qr && showQr) drawInviteQr(qr, code, "#ffffff", "#111016");
+    if (qr && box.showQr) drawInviteQr(qr, code, "#ffffff", "#111016");
   });
 </script>
 
@@ -26,14 +18,14 @@
     {#each code as ch, i (i)}<span aria-hidden="true">{ch}</span>{/each}
   </div>
   <div class="row">
-    <button class="m-btn copy" onclick={copyLink}>
-      {copied ? t.lobby.copied : t.lobby.copyLink}
+    <button class="m-btn copy" onclick={() => box.copy(code)}>
+      {box.copied ? t.lobby.copied : t.lobby.copyLink}
     </button>
-    <button class="m-btn" aria-expanded={showQr} onclick={() => (showQr = !showQr)}>
+    <button class="m-btn" aria-expanded={box.showQr} onclick={() => (box.showQr = !box.showQr)}>
       {t.lobby.qr}
     </button>
   </div>
-  {#if showQr}
+  {#if box.showQr}
     <div class="qr">
       <canvas bind:this={qr} aria-label={t.lobby.scan}></canvas>
       <span class="m-note">{t.lobby.scan}</span>

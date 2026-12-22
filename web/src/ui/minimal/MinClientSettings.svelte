@@ -13,6 +13,7 @@
    */
   let { lobby }: { lobby: LobbyModel | null } = $props();
   let server = $state(session.settings.endpoint);
+  let badServer = $state(false);
   const M = t.min;
   // (the controls list leaves out clicking your pile: in this look a seat is not a control)
   const me = $derived(lobby?.players.find((p) => p.id === lobby.you));
@@ -63,12 +64,14 @@
       class="server"
       onsubmit={(e) => {
         e.preventDefault();
-        session.saveSettings({ endpoint: server.trim() });
+        badServer = !session.setServer(server);
+        if (!badServer) server = session.settings.endpoint;
       }}
     >
       <input class="m-field mono" bind:value={server} aria-label={t.settings.server} spellcheck="false" />
       <button class="m-btn" type="submit">{M.apply}</button>
     </form>
+    {#if badServer}<p class="m-note" role="status">{t.start.badServer}</p>{/if}
   {/if}
 </div>
 

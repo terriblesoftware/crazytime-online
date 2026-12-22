@@ -1,5 +1,5 @@
 import type { Card } from "$protocol/generated/Card";
-import { clockHands, formatTime } from "$protocol/counts";
+import { clockHands, formatCount } from "$protocol/counts";
 import { CLOCK_COLOURS, PALETTE } from "$theme/palette";
 import { TEXTURE_CANVAS } from "$theme/art/canvas";
 
@@ -30,7 +30,7 @@ export function drawCardFace(card: Card): HTMLCanvasElement {
   ctx.lineWidth = 4;
   ctx.strokeRect(2, 2, s - 4, s - 4);
   // corner times, like the physical cards
-  const time = formatTime(card.time);
+  const time = formatCount(card.time);
   ctx.fillStyle = PALETTE.ink;
   ctx.font = `30px VT323, monospace`;
   ctx.textBaseline = "top";

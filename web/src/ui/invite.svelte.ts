@@ -34,3 +34,17 @@ export function drawInviteQr(canvas: HTMLCanvasElement, code: string, light: str
     for (let x = 0; x < matrix.size; x++) if (matrix.get(x, y)) ctx.fillRect(x + 2, y + 2, 1, 1);
   }
 }
+
+/** an invite box's state, for either look: the link was just copied, the QR code is showing */
+export class InviteBox {
+  copied = $state(false);
+  showQr = $state(false);
+
+  /** copy the link; without a clipboard (plain http, an old browser) show the QR code instead */
+  async copy(code: string): Promise<void> {
+    if (await copyInvite(code)) {
+      this.copied = true;
+      setTimeout(() => (this.copied = false), 1600);
+    } else this.showQr = true;
+  }
+}

@@ -2,9 +2,9 @@
  * The theme chooser's arrows (D96): five red arrows scribbled over the screen round the classic
  * option, as if drawn in Paint on a screenshot afterwards: from different directions, their tips
  * at the button's edge, their shafts over the popup and the other option if that is where they
- * fall, but never over a word, each drawn in its own poor, hurried way. Still. Pure: placed from
- * the screen, the button and the words, the same every time for the same layout (a fixed seed).
- * Unit-tested.
+ * fall, but never over a word, each drawn in its own poor, hurried way. They do not move. Pure:
+ * placed from the screen, the button and the words, the same every time for the same layout (a
+ * fixed seed).
  */
 
 export interface Rect {

@@ -15,7 +15,6 @@ use tokio_util::task::JoinMap;
 
 use crate::{
     ClientMessage, ErrorMessage, ServerMessage, SessionId,
-    game::GameMessage,
     lobby::{
         ConnectionTx, HostMessage, Lobby, LobbyCode, LobbyConfig, LobbyEvent, LobbyMessage,
         lobby_task,
@@ -117,11 +116,11 @@ pub async fn lobby_coordinator_task(
                                 match session_lobby.entry(session_id) {
                                     Entry::Occupied(_) => reply_error(ErrorMessage::AlreadyInLobby),
                                     Entry::Vacant(slot) => match lobby_senders.get(&code) {
-                                        Some(sender) => {
-                                            sender.send(LobbyEvent::SessionConnected { session_id, connection_tx: tx.clone() }).ok();
+                                        // (a lobby that is just closing no longer takes messages)
+                                        Some(sender) if sender.send(LobbyEvent::SessionConnected { session_id, connection_tx: tx.clone() }).is_ok() => {
                                             slot.insert(code);
                                         }
-                                        None => reply_error(ErrorMessage::LobbyDoesNotExist),
+                                        _ => reply_error(ErrorMessage::LobbyDoesNotExist),
                                     },
                                 }
                             }
@@ -180,9 +179,7 @@ fn route(message: ClientMessage) -> Route {
             host(HostMessage::SetBotDifficulty(bot, difficulty))
         }
         ClientMessage::SetAutopilot(level) => Route::Lobby(LobbyMessage::SetAutopilot(level)),
-        ClientMessage::PerformAction(action) => {
-            Route::Lobby(LobbyMessage::Game(GameMessage::ActionPerformed(action)))
-        }
+        ClientMessage::PerformAction(action) => Route::Lobby(LobbyMessage::PerformAction(action)),
         ClientMessage::StartMatch => host(HostMessage::StartMatch),
         ClientMessage::StartRound => host(HostMessage::StartRound),
         ClientMessage::TransferHost(player) => host(HostMessage::TransferHost(player)),

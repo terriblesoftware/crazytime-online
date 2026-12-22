@@ -3,7 +3,7 @@
 A real-time multiplayer clock-counting card game for the browser.
 
 - `server/`: the authoritative game server (Rust, axum, WebSockets). Forked from the original
-  hand-written game server; known issues inherited from it are tracked in `server/KNOWN_ISSUES.md`.
+  hand-written game server.
 - `web/`: the client (TypeScript, Svelte 5, PixiJS, three.js). Protocol types in
   `web/src/protocol/generated/` are generated from the server and never edited by hand.
 - `docs/PLAN.md`: the plan and its decision log.

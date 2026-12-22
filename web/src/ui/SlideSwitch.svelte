@@ -23,22 +23,20 @@
     cell?: number;
   } = $props();
 
-  const LEVELS = $derived(options);
-  const level = $derived(value);
-  const index = $derived(Math.max(0, LEVELS.indexOf(level)));
-  const name = $derived(names?.[index] ?? level);
+  const index = $derived(Math.max(0, options.indexOf(value)));
+  const name = $derived(names?.[index] ?? value);
   let slot: HTMLElement | undefined = $state();
   let dragging = false;
 
   function choose(i: number) {
-    const next = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, i))];
-    if (pick && next && next !== level) pick(next);
+    const next = options[Math.max(0, Math.min(options.length - 1, i))];
+    if (pick && next && next !== value) pick(next);
   }
   /** the position under a pointer, from where it is along the slot */
   function at(clientX: number): number {
     const box = slot?.getBoundingClientRect();
     if (!box) return index;
-    return Math.floor(((clientX - box.left) / box.width) * LEVELS.length);
+    return Math.floor(((clientX - box.left) / box.width) * options.length);
   }
   function down(e: PointerEvent) {
     e.stopPropagation();
@@ -69,14 +67,14 @@
 <span
   class="switch"
   style:--cell="{cell}px"
-  style:--n={LEVELS.length}
+  style:--n={options.length}
   class:live={pick !== undefined}
   role="slider"
   tabindex={pick ? 0 : -1}
   aria-label={label}
   aria-readonly={!pick}
   aria-valuemin={1}
-  aria-valuemax={LEVELS.length}
+  aria-valuemax={options.length}
   aria-valuenow={index + 1}
   aria-valuetext={name}
   title={name}
@@ -86,7 +84,7 @@
   }}
 >
   <span class="scale" aria-hidden="true">
-    {#each LEVELS as l, i (l)}<span class:on={i === index}>
+    {#each options as l, i (l)}<span class:on={i === index}>
         {#if marks[i] === "∞"}<svg class="inf" viewBox="0 0 12 6">
             <path d={INFINITY} />
           </svg>{:else}{marks[i] ?? i + 1}{/if}

@@ -6,6 +6,7 @@ export interface TableHandle {
   setModel(lobby: LobbyModel | null): void;
   setUrgency(urgency: number): void;
   isOverOwnPile(clientX: number, clientY: number): boolean;
+  isOverTarget(clientX: number, clientY: number): boolean;
   ownPileTop(): number | null;
   destroy(): void;
 }
@@ -23,7 +24,7 @@ export async function mountTable(
   const scene = await TableScene.create(host, {
     ...hooks,
     sound: (name) => {
-      session.sfx(name === "deal" ? "flip" : "shuffle");
+      session.sfx(name);
     },
   });
   const stop = session.onCue((cue) => {
@@ -42,6 +43,7 @@ export async function mountTable(
       scene.setUrgency(urgency);
     },
     isOverOwnPile: (x, y) => scene.isOverOwnPile(x, y),
+    isOverTarget: (x, y) => scene.isOverTarget(x, y),
     ownPileTop: () => scene.ownPileTop(),
     destroy: () => {
       stop();

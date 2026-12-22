@@ -13,7 +13,7 @@
    * slide switch the host can move), the host's keys beside the list (make host, kick: pick a
    * player first) and adding bots, your own name and hand skin, and the invite at the bottom.
    */
-  let { lobby, rename }: { lobby: LobbyModel; rename: () => void } = $props();
+  let { lobby }: { lobby: LobbyModel } = $props();
 
   const host = $derived(isHost(lobby));
   const me = $derived(lobby.players.find((p) => p.id === lobby.you));
@@ -22,7 +22,7 @@
 
   /** the player picked in the list, for the host's keys beside it (shared with the minimal look) */
   const picked = $derived(panel.picked);
-  const pickedPlayer = $derived(lobby.players.find((p) => p.id === picked) ?? null);
+  const keys = $derived(panel.hostKeys(lobby));
   let newBot: BotDifficulty = $state("Level2");
 </script>
 
@@ -38,11 +38,11 @@
         class:me={player.id === lobby.you}
         class:picked={picked === player.id}
         class:off={!player.online}
-        onclick={() => (panel.picked = picked === player.id ? null : player.id)}
+        onclick={() => panel.toggle(player.id)}
         onkeydown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            panel.picked = picked === player.id ? null : player.id;
+            panel.toggle(player.id);
           }
         }}
       >
@@ -74,23 +74,13 @@
     <div class="keys" aria-label={t.lobby.hostKeys}>
       <button
         class="key"
-        disabled={!pickedPlayer || pickedPlayer.bot !== null || pickedPlayer.id === lobby.you}
+        disabled={!keys.canMakeHost}
         title={t.sidebar.makeHost}
-        onclick={() => {
-          if (pickedPlayer) session.send({ TransferHost: pickedPlayer.id });
-        }}
+        onclick={() => panel.makeHost()}
       >
         {t.lobby.hostKey}
       </button>
-      <button
-        class="key danger"
-        disabled={!pickedPlayer || pickedPlayer.id === lobby.you}
-        title={t.sidebar.kick}
-        onclick={() => {
-          if (pickedPlayer) session.send({ KickPlayer: pickedPlayer.id });
-          panel.picked = null;
-        }}
-      >
+      <button class="key danger" disabled={!keys.canKick} title={t.sidebar.kick} onclick={() => panel.kick()}>
         {t.sidebar.kick}
       </button>
     </div>
@@ -111,7 +101,7 @@
   <!-- eslint-disable-next-line svelte/no-at-html-tags -- generated pixel art, no user input -->
   <span class="preview" aria-hidden="true">{@html handSvg("right", mySkin)}</span>
   <div class="pickers">
-    <button class="pbtn small" onclick={rename}>{t.lobby.changeName}</button>
+    <button class="pbtn small" onclick={() => (panel.renaming = true)}>{t.lobby.changeName}</button>
     <span class="tiny">{t.sidebar.skinTone}</span>
     <div class="swatches">
       {#each SKIN_TONES as tone, i (i)}

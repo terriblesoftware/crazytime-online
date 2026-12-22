@@ -1,3 +1,4 @@
+import type { ActionError } from "$protocol/generated/ActionError";
 import type { PlayerId } from "$protocol/generated/PlayerId";
 import { formatCount } from "$protocol/counts";
 import type { Cue } from "$director/cues";
@@ -45,4 +46,16 @@ export function bubbleFor(cue: Cue): Bubble | null {
     case "player-left":
       return null;
   }
+}
+
+/** a reported mistake, and whether it lost its maker the round (the latest one does) */
+export interface ReportedError {
+  readonly error: ActionError;
+  readonly loser: boolean;
+}
+
+/** the mistakes of a reported round; the server names the latest one's maker the loser */
+export function reportedErrors(errors: readonly ActionError[]): ReportedError[] {
+  const loser = errors.at(-1)?.player;
+  return errors.map((error) => ({ error, loser: error.player === loser }));
 }

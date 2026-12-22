@@ -8,12 +8,12 @@
   import LobbyPanel from "$ui/LobbyPanel.svelte";
   import NameDialog from "$ui/NameDialog.svelte";
   import { TABS, lobbySettings, panel, seatRows, hasAddedRules, spectate, botLevel } from "$ui/panel.svelte";
+  import { scrollTabs } from "$ui/logScroll.svelte";
   import { SETTINGS_FIELDS } from "$ui/settingsDraft";
 
   // which tab, what each tab lists and the settings form are shared with the minimal look (ui/panel.svelte.ts)
   let { lobby }: { lobby: LobbyModel } = $props();
 
-  let confirmLeave = $state(false);
   const watching = $derived(isSpectating(lobby));
 
   const tab = $derived(panel.tab(lobby));
@@ -26,16 +26,11 @@
     lobbySettings.follow(lobby.settings);
   });
 
-  let logBody: HTMLElement | undefined = $state();
-  // each tab opens at its top; the log at its newest line (and follows it)
-  $effect(() => {
-    const el = logBody;
-    if (!el) return;
-    if (tab === "log") {
-      // reading the length makes a new line scroll it down again
-      if (session.log.length > 0) el.scrollTop = el.scrollHeight;
-    } else el.scrollTop = 0;
-  });
+  let body: HTMLElement | undefined = $state();
+  scrollTabs(
+    () => body,
+    () => tab,
+  );
 </script>
 
 <aside class="side pix" class:collapsed>
@@ -90,7 +85,7 @@
     {/each}
   </div>
 
-  <div class="body" bind:this={logBody}>
+  <div class="body" bind:this={body}>
     {#if tab === "match"}
       <h3 class="label">{t.sidebar.seatOrder}</h3>
       {#if seats.length === 0}
@@ -134,7 +129,7 @@
         {/each}
       </ol>
     {:else if tab === "lobby"}
-      <LobbyPanel {lobby} rename={() => (panel.renaming = true)} />
+      <LobbyPanel {lobby} />
     {:else if tab === "settings"}
       <h3 class="label">{t.sidebar.lobbySettings}</h3>
       {#if host && hasAddedRules(lobby)}
@@ -244,20 +239,20 @@
     {/if}
   </div>
   <footer class="leave">
-    {#if !confirmLeave}
+    {#if !panel.leaving}
       <!-- watch instead of playing, or play again from the next match -->
       <button class="pbtn small watch" class:on={watching} onclick={() => spectate.toggle(lobby)}>
         <span>{watching ? t.sidebar.play : t.sidebar.spectate}</span>
       </button>
     {/if}
-    {#if confirmLeave}
+    {#if panel.leaving}
       <span class="ask">{t.sidebar.leaveAsk}</span>
       <button class="pbtn small danger" onclick={() => session.send("LeaveLobby")}>
         {t.sidebar.leaveYes}
       </button>
-      <button class="pbtn small" onclick={() => (confirmLeave = false)}>{t.sidebar.leaveNo}</button>
+      <button class="pbtn small" onclick={() => (panel.leaving = false)}>{t.sidebar.leaveNo}</button>
     {:else}
-      <button class="pbtn small exit" title={t.sidebar.leave} onclick={() => (confirmLeave = true)}>
+      <button class="pbtn small exit" title={t.sidebar.leave} onclick={() => (panel.leaving = true)}>
         <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
           <path fill="currentColor" d="M2 2h7v2H4v8h5v2H2zM10 5h2v2h3v2h-3v2h-2v-2H7V7h3z" />
         </svg>
@@ -268,7 +263,7 @@
 </aside>
 
 {#if panel.renaming && me}
-  <NameDialog current={me.name} close={() => (panel.renaming = false)} />
+  <NameDialog current={me.name} />
 {/if}
 
 <style>
@@ -314,9 +309,6 @@
       box-shadow 60ms;
   }
   /* the fold key is only an arrow: it leaves the room to the named tabs */
-  .tab.collapse {
-    flex: 0 0 26px;
-  }
   .tab.collapse {
     flex: 0 0 auto;
     padding: 6px 4px;
@@ -433,26 +425,6 @@
     font: 9px var(--font-pix);
     color: var(--muted);
   }
-  .tagline.star {
-    color: var(--star);
-  }
-  .kebab {
-    border: 0;
-    background: none;
-    color: var(--muted);
-    padding: 0 4px;
-    font-size: 18px;
-  }
-  .kebab:disabled {
-    opacity: 0.25;
-    cursor: not-allowed;
-  }
-  .menu {
-    grid-column: 1 / -1;
-    display: flex;
-    gap: 6px;
-    justify-content: flex-end;
-  }
   .log {
     list-style: none;
     margin: 0;
@@ -467,7 +439,7 @@
   }
   .log li {
     display: grid;
-    grid-template-columns: 4.4ch 1fr;
+    grid-template-columns: 5ch 1fr;
     gap: 8px;
     padding: 2px 4px;
   }

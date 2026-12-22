@@ -48,7 +48,6 @@ export function makeStars(count = 4200, seed = 3): { points: Points; material: S
       uCamera: { value: new Vector3() },
       uTravel: { value: new Vector3() },
       uReach: { value: STAR_REACH },
-      uPixel: { value: 1 },
     },
     vertexShader: /* glsl */ `
       ${RELATIVITY}
@@ -58,7 +57,6 @@ export function makeStars(count = 4200, seed = 3): { points: Points; material: S
       uniform vec3 uCamera;
       uniform vec3 uTravel;
       uniform float uReach;
-      uniform float uPixel;
       varying vec3 vColour;
       varying float vGlint;
       varying float vSize;
@@ -78,7 +76,7 @@ export function makeStars(count = 4200, seed = 3): { points: Points; material: S
         vSize = size;
         gl_Position = projectionMatrix * vec4(dir * dist, 1.0);
         // near stars a little bigger
-        gl_PointSize = (size + (dist < 60.0 && size < 4.0 ? 1.0 : 0.0)) * uPixel;
+        gl_PointSize = (size + (dist < 60.0 && size < 4.0 ? 1.0 : 0.0));
       }
     `,
     fragmentShader: /* glsl */ `

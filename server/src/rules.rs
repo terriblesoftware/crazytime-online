@@ -456,7 +456,10 @@ impl RuleManager {
             Rule::new(
                 "the winner of the previous match should do the next move",
                 RuleEffect::on_moves(|moves, ctx| {
-                    if let Some(winner) = ctx.previous_match_winner {
+                    // a winner who left or is watching cannot move: the round just goes on
+                    if let Some(winner) = ctx.previous_match_winner
+                        && ctx.players.contains(&winner)
+                    {
                         moves.turn_manager.set_next_player(winner);
                     }
                 }),
@@ -830,7 +833,7 @@ mod tests {
             previous_moves,
             turn_manager,
             move_manager,
-        } = RoundState::new(players[0]).action_chain
+        } = RoundState::new(players[0], chrono::Utc::now()).action_chain
         else {
             unreachable!()
         };
@@ -851,5 +854,52 @@ mod tests {
                 Time::Eight
             ))]
         );
+    }
+
+    /// "the winner of the previous match goes next": not if they left or are watching
+    #[test]
+    fn a_winner_who_is_not_playing_does_not_go_next() {
+        use crate::game::{
+            r#match::MatchState,
+            round::{Expectation, RevealedStacks, RoundState},
+        };
+        let mut rng = rand::rngs::StdRng::seed_from_u64(1);
+        let manager = RuleManager::new(&mut rng);
+        let players: Vec<PlayerId> = (0..3).map(PlayerId::from).collect();
+        let state = MatchState::new(players.clone(), Some(3), &mut rng).unwrap();
+        let rule = manager
+            .rule_pool
+            .iter()
+            .find(|rule| rule.description.english.contains("winner of the previous"))
+            .unwrap();
+        let next_with_winner = |winner: usize| {
+            let ActionChain::Moves {
+                previous_moves,
+                turn_manager,
+                move_manager,
+            } = RoundState::new(players[0], chrono::Utc::now()).action_chain
+            else {
+                unreachable!()
+            };
+            let ctx = GameContext {
+                players: &players,
+                n_cards_in_pool: 0,
+                previous_match_winner: Some(PlayerId::from(winner)),
+                previous_moves: &Vec::new(),
+                revealed_card_stacks: &RevealedStacks::new(),
+            };
+            let moves = ActionChainMoves {
+                previous_moves,
+                turn_manager,
+                move_manager,
+            };
+            match (*rule.effect.handler)(moves, &ctx).expectation(&state.players) {
+                Expectation::Move { players, .. } => players,
+                _ => panic!("a move is expected"),
+            }
+        };
+        assert_eq!(next_with_winner(2), [players[2]]);
+        // not in this match: the plain turn order goes on
+        assert_eq!(next_with_winner(9), [players[0]]);
     }
 }

@@ -1,17 +1,18 @@
 import type { BotDifficulty } from "$protocol/generated/BotDifficulty";
 import type { ClientMessage } from "$protocol/generated/ClientMessage";
 import type { InputPlayerAction } from "$protocol/generated/InputPlayerAction";
-import type { ActionError } from "$protocol/generated/ActionError";
 import type { Card } from "$protocol/generated/Card";
 import type { ServerMessage } from "$protocol/generated/ServerMessage";
 import { formatCount } from "$protocol/counts";
 import { tag } from "$protocol/tagged";
 import { Connection, type ConnectionStatus } from "$net/connection";
-import { fallbackName, initialModel, playerName, type Model } from "$model/model";
+import { activityAt, fallbackName, initialModel, playerName, type Model } from "$model/model";
 import { reduce } from "$model/reduce";
 import { cuesFor, type Cue } from "$director/cues";
+import { reportedErrors, type ReportedError } from "$director/presentation";
 import { AudioEngine, type Sfx } from "$audio/audio";
 import { checkLobbyCode } from "$lib/lobbyCode";
+import { cleanEndpoint } from "$lib/endpoint";
 import { cleanName } from "$lib/playerName";
 import { t } from "$i18n/en";
 
@@ -60,7 +61,7 @@ export interface LogEntry {
   readonly text: string;
   readonly kind: "say" | "hit" | "error" | "round";
   /** for a reported mistake: the server's explanation, shown as a traceback */
-  readonly trace?: { readonly error: ActionError; readonly loser: boolean };
+  readonly trace?: ReportedError;
 }
 
 const SETTINGS_KEY = "chaoz.settings";
@@ -138,8 +139,6 @@ export class Session {
   log: readonly LogEntry[] = $state.raw([]);
   /** set when you host or join: the lobby you enter next is greeted with the arrival cutscene */
   arriving = $state(false);
-  /** server time (ms) of the last action or round start, for the tick-tack */
-  activityAt: number | null = $state(null);
 
   readonly audio = new AudioEngine();
   #connection: Connection | null = null;
@@ -147,7 +146,6 @@ export class Session {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   #cueListeners = new Set<(cue: Cue) => void>();
   #logId = 0;
-  #roundStartedAt = 0;
   #pendingInvite: string | null = null;
 
   constructor() {
@@ -175,7 +173,7 @@ export class Session {
       },
     });
     this.#connection = connection;
-    void connection.start();
+    connection.start();
   }
 
   serverNow(): number {
@@ -197,6 +195,17 @@ export class Session {
       // not persisted in private mode
     }
     if (patch.endpoint !== undefined && !this.model.lobby) this.connect();
+  }
+
+  /** plays on another server (blank: this page's own); false if that is not an address */
+  setServer(address: string): boolean {
+    const endpoint = address.trim() === "" ? defaultEndpoint() : cleanEndpoint(address, location.protocol);
+    if (endpoint === null) {
+      this.sfx("deny");
+      return false;
+    }
+    this.saveSettings({ endpoint });
+    return true;
   }
 
   /** the master knob scales both volumes */
@@ -263,6 +272,9 @@ export class Session {
   }
 
   #afterOpen(): void {
+    // reconnected: the server sends a session it still knows its lobby; one it has forgotten (it
+    // restarted, or we were away too long) hears nothing, so ask, and be told we are not in one
+    if (this.model.lobby) this.send("FetchLobbyInfo");
     // a session that is still seated gets its snapshot right away; otherwise follow an invite link
     const invite = this.#pendingInvite;
     if (!invite) return;
@@ -288,7 +300,13 @@ export class Session {
 
   #bookkeeping(prev: Model, message: ServerMessage, next: Model): void {
     const msg = tag(message);
+    if (prev.lobby && !next.lobby) {
+      history.replaceState(null, "", location.pathname);
+      this.audio.stopMusic();
+      this.log = [];
+    }
     const lobby = next.lobby ?? prev.lobby;
+    const round = next.lobby?.game.match?.round;
     const name = (id: number) => (lobby ? playerName(lobby, id) : fallbackName(id));
     switch (msg.type) {
       case "ConnectedToLobby": {
@@ -304,49 +322,39 @@ export class Session {
         this.audio.startMusic();
         break;
       }
-      case "LeftLobby":
-      case "ServerClosed":
-        history.replaceState(null, "", location.pathname);
-        this.audio.stopMusic();
-        this.log = [];
-        break;
       case "RoundStarted":
-        this.#roundStartedAt = this.serverNow();
-        this.activityAt = this.#roundStartedAt;
         this.#addLog(null, t.log.newRound, "round");
         break;
       case "ActionPerformed": {
-        const at = Date.parse(msg.value.time);
-        this.activityAt = Number.isFinite(at) ? at : this.serverNow();
+        const at = round ? (activityAt(round) - round.startedAt) / 1000 : null;
         const who = name(msg.value.player_id);
         const action = tag(msg.value.type);
         switch (action.type) {
           case "Move": {
             const move = tag(action.value);
-            const card = (c: Card) => t.log.card(c.clock, formatCount(c.time));
+            const card = (c: Card) => t.log.card(t.clockName(c.clock), formatCount(c.time));
             const text =
               move.type === "CountAndLayCard"
                 ? t.log.saidAndLaid(who, formatCount(move.value.count), card(move.value.card))
                 : move.type === "LayCard"
                   ? t.log.laid(who, card(move.value))
                   : t.log.said(who, formatCount(move.value));
-            this.#addLog(this.activityAt, text, "say");
+            this.#addLog(at, text, "say");
             break;
           }
           case "Hit":
-            this.#addLog(this.activityAt, t.log.hit(who, t.hands[action.value]), "hit");
+            this.#addLog(at, t.log.hit(who, t.hands[action.value]), "hit");
             break;
           case "ReportError":
-            this.#addLog(this.activityAt, t.log.reported(who), "error");
+            this.#addLog(at, t.log.reported(who), "error");
             break;
           case "DeclareWin":
-            this.#addLog(this.activityAt, t.log.declared(who), "say");
+            this.#addLog(at, t.log.declared(who), "say");
             break;
         }
         break;
       }
       case "RoundEnded": {
-        this.activityAt = null;
         const end = tag(msg.value);
         this.#addLog(
           null,
@@ -355,10 +363,7 @@ export class Session {
         );
         // every reported mistake stays in the log with its explanation
         if (end.type === "ErrorReported") {
-          const loser = end.value.errors.at(-1)?.player;
-          for (const error of end.value.errors) {
-            this.#addLog(null, "", "error", { error, loser: error.player === loser });
-          }
+          for (const trace of reportedErrors(end.value.errors)) this.#addLog(null, "", "error", trace);
         }
         break;
       }
@@ -374,8 +379,12 @@ export class Session {
         this.audio.play("chime");
         break;
       case "Error":
+        // a join or host that was refused: a lobby entered later is not the one asked for
+        this.arriving = false;
         this.sfx("deny");
         break;
+      case "LeftLobby":
+      case "ServerClosed":
       case "LobbySettingsUpdated":
       case "PlayerRenamed":
       case "PlayerOffline":
@@ -398,8 +407,7 @@ export class Session {
   }
 
   #addLog(at: number | null, text: string, kind: LogEntry["kind"], trace?: LogEntry["trace"]): void {
-    const seconds = at === null ? null : Math.max(0, (at - this.#roundStartedAt) / 1000);
-    const entry: LogEntry = { id: ++this.#logId, at: seconds, text, kind, ...(trace ? { trace } : {}) };
+    const entry: LogEntry = { id: ++this.#logId, at, text, kind, ...(trace ? { trace } : {}) };
     this.log = [...this.log.slice(-(LOG_LIMIT - 1)), entry];
   }
 }

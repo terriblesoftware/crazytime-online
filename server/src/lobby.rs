@@ -7,7 +7,10 @@
 use crate::{
     ErrorMessage, ServerMessage, SessionId,
     bots::{self, BotDifficulty, BotPlan, BotPolicy, BotView},
-    game::{GameInfo, GameMessage, GameState, LobbySettings, round::Expectation},
+    game::{
+        GameInfo, GameState, LobbySettings, after,
+        round::{Expectation, InputPlayerAction},
+    },
     timers::{TimerCommand, TimerKey, Timers},
 };
 use chrono::{DateTime, Utc};
@@ -66,7 +69,7 @@ pub enum LobbyMessage {
     SetSkin(HandSkin),
     SetSpectating(bool),
     SetAutopilot(Option<BotDifficulty>),
-    Game(GameMessage),
+    PerformAction(InputPlayerAction),
     Host(HostMessage),
 }
 
@@ -120,11 +123,6 @@ pub struct Lobby {
     bot_plans: HashMap<PlayerId, (BotPlan, DateTime<Utc>)>,
     /// moves made this round when the bots last looked, to spot a fresh move
     bot_moves_seen: Option<usize>,
-}
-
-/// `now + delay` (saturating, for bookkeeping only)
-fn after(now: DateTime<Utc>, delay: std::time::Duration) -> DateTime<Utc> {
-    now + chrono::Duration::from_std(delay).unwrap_or(chrono::Duration::zero())
 }
 
 impl Lobby {
@@ -354,7 +352,7 @@ impl Lobby {
                     self.reply_error(&player_id, ErrorMessage::DevBotsDisabled);
                 }
             }
-            LobbyMessage::Game(GameMessage::ActionPerformed(action)) => {
+            LobbyMessage::PerformAction(action) => {
                 let (mut ctx, game, _) = self.ctx(now);
                 game.handle_action(&mut ctx, player_id, action);
             }
@@ -385,8 +383,8 @@ impl Lobby {
                 game.start_round(&mut ctx)?;
             }
             HostMessage::AddNewRule => {
-                let game = &mut self.game;
-                let rule_info = game
+                let rule_info = self
+                    .game
                     .rule_manager
                     .add_rule()
                     .map_err(|_| ErrorMessage::RulePoolExhausted)?;
@@ -408,8 +406,7 @@ impl Lobby {
                 }
             }
             HostMessage::RemoveRule(id) => {
-                let game = &mut self.game;
-                if !game.rule_manager.remove_rule(&id) {
+                if !self.game.rule_manager.remove_rule(&id) {
                     return Err(ErrorMessage::UnknownRule);
                 }
                 self.broadcaster.broadcast(ServerMessage::RuleRemoved(id));
@@ -437,7 +434,7 @@ impl Lobby {
                 self.settings = settings.clone();
                 self.broadcaster
                     .broadcast(ServerMessage::LobbySettingsUpdated(settings.clone()));
-                if let Some(active) = self.game.lobby_settings_updated(settings) {
+                if let Some(active) = self.game.lobby_settings_updated(&settings) {
                     self.broadcaster
                         .broadcast(ServerMessage::ActiveGameSettingsUpdated(active));
                 }

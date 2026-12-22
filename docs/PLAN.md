@@ -79,8 +79,8 @@ copies; the reader is left as it was).
   you at the bottom, next player to your left. Per seat: hidden pile (edges stepped toward owner) and
   revealed pile in front (only top face visible). No names/counts at seats. Card size shrinks above 8.
 - **Centre target** same size as cards, no icon; hover raises your right hand; click = Single hit (D55).
-- **Portal clock** top-left: decorative; speeds up and pulses in the last 4 s; runs backwards while
-  counting is reversed (D17, D37).
+- **Portal clock** top-left: decorative; speeds up and pulses in the last 4 s (D17, D37). It gives
+  nothing away about the counting (D101).
 - **Card pool** top-right. **ERROR** button bottom-left (D20). **Count clock** bottom-right (D47, D50).
 - **I WON!** button only when your hidden pile is 0 (D19).
 - Speech bubbles on the owner's left of their pile, tiny name tag, above flying cards (D18, D64).
@@ -404,7 +404,17 @@ proportion with the machine below) (e2e/resize.mjs: both looks through
 3:2, 16:10, 16:9, 4:3, 5:4, 21:9 and back) · D99 (user, 2026-12-12) the rules column stays readable on squarer
 screens (the rule being read shows on the screen under its rack, as wide as the column): at least
 ~340 px; the sidebar narrows first (300 down to 285, its tab names still fitting), then the table
-gives up the rest; wide screens are unchanged · D81 performance switches
+gives up the rest; wide screens are unchanged · D100 (review, 2026-12-22)
+the connection always comes back by itself, also after the server shut down (it says goodbye to
+everyone first); a lobby the server no longer knows is left; a server address may be typed as just a
+host, and what cannot be one is refused; game keys act once per press and not from inside a dialog;
+a click on the stop card hits with one hand even with the hands down; the log follows its newest
+line only while you are reading there · D101 (user, 2026-12-22) judging: a right move made within the
+reaction time of someone's mistake is no mistake, also when a rule had fixed who moves next or what
+they say (a wrong move used to use that up); after the reaction time it is one. The table stays in
+the error state either way, so such a move triggers no rules. "The winner of the previous match
+goes next" does nothing if they left or are watching. The portal clock never hints at the count
+direction · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

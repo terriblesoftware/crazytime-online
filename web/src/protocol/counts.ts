@@ -43,14 +43,9 @@ export function formatCount(count: Count): string {
   return `${String(hours).padStart(2, "0")}:${half ? "30" : "00"}`;
 }
 
-/** Card times are a subset of counts (01:00 – 12:30). */
-export function formatTime(time: Time): string {
-  return formatCount(time);
-}
-
 /** Hours (1–12) and minutes of a card time, for drawing clock hands. */
 export function clockHands(time: Time): { hours: number; minutes: number } {
-  const [h, m] = formatTime(time).split(":").map(Number);
+  const [h, m] = formatCount(time).split(":").map(Number);
   return { hours: h ?? 0, minutes: m ?? 0 };
 }
 

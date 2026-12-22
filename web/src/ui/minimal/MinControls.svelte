@@ -2,6 +2,7 @@
   import type { HitType } from "$protocol/generated/HitType";
   import { readTypedDigits } from "$protocol/counts";
   import type { ClockState } from "$input/clock";
+  import { onBump } from "$ui/bump.svelte";
   import { extraArtUrl } from "$theme/art/scans";
   import { t } from "$i18n/en";
   import Icon from "$ui/minimal/Icon.svelte";
@@ -66,14 +67,14 @@
   });
 
   let display: HTMLElement | undefined = $state();
-  $effect(() => {
-    if (shake > 0 && display) {
-      display.animate(
+  onBump(
+    () => shake,
+    () =>
+      display?.animate(
         [{ transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "none" }],
         { duration: 160 },
-      );
-    }
-  });
+      ),
+  );
 </script>
 
 <div class="controls {layout}" class:disabled title={disabled ? t.game.idleControl : undefined}>

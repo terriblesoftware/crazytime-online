@@ -19,6 +19,7 @@ pub type RevealedStacks = BTreeMap<PlayerId, Vec<Card>>;
 #[derive(Debug)]
 pub struct RoundState {
     pub starting_player: PlayerId,
+    pub started_at: DateTime<Utc>,
 
     /// every action that is made is pushed onto this stack, to log it, including the terminating action
     pub player_actions: Vec<PlayerAction>,
@@ -50,9 +51,10 @@ pub struct RoundState {
 }
 
 impl RoundState {
-    pub fn new(starting_player: PlayerId) -> Self {
+    pub fn new(starting_player: PlayerId, started_at: DateTime<Utc>) -> Self {
         Self {
             starting_player,
+            started_at,
             player_actions: Vec::new(),
             revealed_card_stacks: RevealedStacks::new(),
             active_effects: Vec::new(),
@@ -79,6 +81,7 @@ impl RoundState {
     pub fn info(&self) -> RoundInfo {
         RoundInfo {
             starting_player: self.starting_player,
+            started_at: self.started_at,
             player_actions: self.player_actions.clone(),
             revealed_card_stacks: self.revealed_card_stacks.clone(),
         }
@@ -145,19 +148,15 @@ impl MoveManager {
     /// returns Some if the move was correct, and None if incorrect
     /// the provided iterator must be reversed, in order from latest to earliest move
     pub fn process<'a>(
-        &mut self,
+        &self,
         previous_moves: impl Iterator<Item = &'a ValidInputPlayerMoveType>,
         player_move: InputPlayerMove,
     ) -> Option<ValidInputPlayerMoveType> {
         let Ok(player_move) = ValidInputPlayerMoveType::try_from(player_move) else {
             return None;
         };
-        if let Some(allowed_moves) = self.next_move.take() {
-            if allowed_moves.contains(&player_move) {
-                return Some(player_move);
-            } else {
-                return None;
-            }
+        if let Some(allowed_moves) = &self.next_move {
+            return allowed_moves.contains(&player_move).then_some(player_move);
         }
 
         let expected_time = self.get_next_expected_time(previous_moves);
@@ -193,17 +192,13 @@ pub struct TurnManager {
 impl TurnManager {
     /// returns true if the player was correct, and false if incorrect
     pub fn process(
-        &mut self,
+        &self,
         player: PlayerId,
         previous_player: Option<&PlayerId>,
         match_players: &MatchPlayers,
     ) -> bool {
-        if let Some(allowed_players) = self.next_player.take() {
-            return allowed_players.contains(&player);
-        }
-        let next_players = self.get_expected_players(previous_player, match_players);
-
-        next_players.contains(&player)
+        self.get_expected_players(previous_player, match_players)
+            .contains(&player)
     }
 
     pub fn set_next_player(&mut self, player: PlayerId) {
@@ -510,6 +505,10 @@ impl ActionChain {
                             bail_error!(self, error(ErrorReason::InvalidMove));
                             return None;
                         };
+                        // what a rule fixed for this move is used up by the right move only: after
+                        // a wrong one, the right player's own move is still judged by it
+                        turn_manager.next_player = None;
+                        move_manager.next_move = None;
                         previous_moves.push(ValidInputPlayerMove {
                             player: player_id,
                             r#type: valid_move_type,
@@ -596,6 +595,7 @@ impl ActionChain {
 #[ts(export)]
 pub struct RoundInfo {
     pub starting_player: PlayerId,
+    started_at: DateTime<Utc>,
     player_actions: Vec<PlayerAction>,
     revealed_card_stacks: RevealedStacks,
 }
@@ -714,12 +714,12 @@ impl Count {
         Count::NineteenThirty,
     ];
 
-    /// the spoken time `half_hours` half hours after 00:00, if it exists (00:00 to 19:30)
     /// half hours after 00:00, for a spoken time (not for the name of the rule)
     pub fn half_hours(&self) -> Option<usize> {
         Self::TIMES.iter().position(|count| count == self)
     }
 
+    /// the spoken time `half_hours` half hours after 00:00, if it exists (00:00 to 19:30)
     pub fn from_half_hours(half_hours: isize) -> Option<Count> {
         usize::try_from(half_hours)
             .ok()
@@ -989,5 +989,100 @@ impl ActionChain {
             }
             ActionChain::ReportError { .. } => Expectation::Report,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rand::SeedableRng;
+
+    use super::*;
+    use crate::game::{LobbySettings, r#match::MatchState};
+
+    const SAY_ONE: InputPlayerMove = InputPlayerMove::CountAndLayCard(Count::One);
+    const SAY_FIVE: InputPlayerMove = InputPlayerMove::CountAndLayCard(Count::Five);
+
+    /// three players; a rule has fixed that player 2 moves next (plain turn order: player 0) and
+    /// says 5 o'clock (plain counting: 1). Makes these moves, each this many ms after the start,
+    /// and returns whose moves were judged wrong.
+    fn judged_wrong(moves: &[(usize, InputPlayerMove, i64)]) -> Vec<(PlayerId, ErrorReason)> {
+        let players: Vec<PlayerId> = (0..3).map(PlayerId::from).collect();
+        let mut rng = rand::rngs::StdRng::seed_from_u64(1);
+        let state = MatchState::new(players.clone(), Some(3), &mut rng).unwrap();
+        let settings = ActiveGameSettings::from(&LobbySettings::default());
+        let start = Utc::now();
+        let mut chain = RoundState::new(players[0], start).action_chain;
+        let ActionChain::Moves {
+            turn_manager,
+            move_manager,
+            ..
+        } = &mut chain
+        else {
+            unreachable!()
+        };
+        turn_manager.set_next_player(players[2]);
+        move_manager.set_next_move(ValidInputPlayerMoveType::CountAndLayCard(ValidCount::Time(
+            Time::Five,
+        )));
+        for (player, player_move, ms) in moves {
+            let ended = chain.process_action(
+                players[*player],
+                InputPlayerAction::Move(*player_move),
+                &settings,
+                &state.players,
+                start + chrono::Duration::milliseconds(*ms),
+            );
+            assert!(ended.is_none());
+        }
+        match chain {
+            ActionChain::ReportError { errors, .. } => errors
+                .into_iter()
+                .map(|error| (error.player, error.reason))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// someone jumps in while a rule has fixed who moves next: the right player, moving before
+    /// they could react to it, made no mistake
+    #[test]
+    fn a_right_move_within_the_reaction_time_is_no_mistake() {
+        let intruder = (PlayerId::from(1), ErrorReason::MoveOutOfTurn);
+        assert_eq!(judged_wrong(&[(2, SAY_FIVE, 0)]), []);
+        assert_eq!(
+            judged_wrong(&[(1, SAY_ONE, 0), (2, SAY_FIVE, 1500)]),
+            [intruder]
+        );
+    }
+
+    /// with time to react, going on as if nothing happened is a mistake too
+    #[test]
+    fn a_right_move_after_the_reaction_time_is_a_mistake() {
+        assert_eq!(
+            judged_wrong(&[(1, SAY_ONE, 0), (2, SAY_FIVE, 2500)]),
+            [
+                (PlayerId::from(1), ErrorReason::MoveOutOfTurn),
+                (PlayerId::from(2), ErrorReason::MoveOutOfTurn)
+            ]
+        );
+    }
+
+    /// the right player saying the wrong time does not make their turn anyone else's
+    #[test]
+    fn a_wrong_time_does_not_pass_the_turn_on() {
+        assert_eq!(
+            judged_wrong(&[(2, SAY_ONE, 0), (0, SAY_ONE, 500)]),
+            [
+                (PlayerId::from(2), ErrorReason::InvalidMove),
+                (PlayerId::from(0), ErrorReason::MoveOutOfTurn)
+            ]
+        );
+    }
+
+    /// what a rule fixed holds for one move: after it, plain turn order and counting again
+    #[test]
+    fn the_right_move_uses_up_what_a_rule_fixed() {
+        let say_six = InputPlayerMove::CountAndLayCard(Count::Six);
+        assert_eq!(judged_wrong(&[(2, SAY_FIVE, 0), (0, say_six, 100)]), []);
     }
 }

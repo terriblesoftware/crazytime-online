@@ -145,10 +145,9 @@ export function makeBlackHole(centre: Vector3, tilt: Vector3): BlackHole {
     transparent: true,
     depthWrite: false,
     blending: AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uPixel: { value: 1 }, uFade: { value: 1 } },
+    uniforms: { uTime: { value: 0 }, uFade: { value: 1 } },
     vertexShader: /* glsl */ `
       attribute float spread;
-      uniform float uPixel;
       uniform float uTime;
       varying float vF;
       ${fade}
@@ -156,7 +155,7 @@ export function makeBlackHole(centre: Vector3, tilt: Vector3): BlackHole {
         vec4 view = modelViewMatrix * vec4(position, 1.0);
         vF = sheetFade(spread, length(view.xyz)) * (0.6 + 0.4 * sin(uTime * 2.3 + spread));
         gl_Position = projectionMatrix * view;
-        gl_PointSize = 7.0 * uPixel;
+        gl_PointSize = 7.0;
       }
     `,
     fragmentShader: /* glsl */ `

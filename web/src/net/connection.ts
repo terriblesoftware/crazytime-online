@@ -68,15 +68,9 @@ export class Connection {
     return Date.now() + this.#clock.offset;
   }
 
-  async start(): Promise<void> {
-    this.#stopped = false;
+  start(): void {
     this.#setStatus({ kind: "connecting" });
-    try {
-      const token = readToken() ?? (await this.#fetchToken());
-      this.#open(token);
-    } catch {
-      this.#scheduleRetry();
-    }
+    void this.#attempt();
   }
 
   stop(): void {
@@ -101,10 +95,22 @@ export class Connection {
     }
   }
 
+  /** one try at connecting, with the stored token or a new one; schedules the next if it fails */
+  async #attempt(): Promise<void> {
+    try {
+      const token = readToken() ?? (await this.#fetchToken());
+      // stopped (another server chosen) while the token was on its way
+      if (!this.#stopped) this.#open(token);
+    } catch {
+      this.#scheduleRetry();
+    }
+  }
+
   async #fetchToken(): Promise<string> {
     const response = await fetch(`${this.#endpoint}/generate_token`);
     if (!response.ok) throw new Error(`token request failed: ${response.status}`);
     const token = (await response.text()).trim();
+    if (!isToken(token)) throw new Error("not a game server: no session token");
     writeToken(token);
     return token;
   }
@@ -143,7 +149,6 @@ export class Connection {
     this.#clock.add(Date.parse(packet.server_time), Date.now());
     const verdict = this.#sequence.check(packet.sequence_id);
     if (verdict.kind === "stale") return;
-    if (packet.message === "ServerClosed") this.#stopped = true;
     if (
       typeof packet.message === "object" &&
       "Error" in packet.message &&
@@ -161,11 +166,7 @@ export class Connection {
     const droppedFor = this.#droppedAt === null ? 0 : Date.now() - this.#droppedAt;
     const { status, delayMs: delay } = nextRetry(this.#status, droppedFor);
     this.#setStatus(status);
-    this.#retryTimer = setTimeout(() => {
-      const token = readToken();
-      if (token) this.#open(token);
-      else void this.start();
-    }, delay);
+    this.#retryTimer = setTimeout(() => void this.#attempt(), delay);
   }
 
   #setStatus(status: ConnectionStatus): void {

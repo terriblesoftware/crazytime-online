@@ -435,10 +435,9 @@ export function makeSaucer(
     transparent: true,
     depthWrite: false,
     blending: AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uBeam: { value: 0 }, uPixel: { value: 1 } },
+    uniforms: { uTime: { value: 0 }, uBeam: { value: 0 } },
     vertexShader: /* glsl */ `
       uniform float uTime;
-      uniform float uPixel;
       varying float vA;
       void main() {
         // position.xyz are seeds: height along the beam, angle, distance from its axis
@@ -449,7 +448,7 @@ export function makeSaucer(
         vA = sin(along * 3.14159);
         vec4 view = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * view;
-        gl_PointSize = (length(view.xyz) < 25.0 ? 2.0 : 1.0) * uPixel;
+        gl_PointSize = (length(view.xyz) < 25.0 ? 2.0 : 1.0);
       }
     `,
     fragmentShader: /* glsl */ `

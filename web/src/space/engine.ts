@@ -45,7 +45,6 @@ export const ABDUCTION = {
   lookUp: 1500,
   /** pulled all the way in */
   pullTo: 4100,
-  OUT: 4100,
 } as const;
 
 /** distant saucers drifting by now and then (decoration: other lobbies, symbolically) */
@@ -202,7 +201,6 @@ export class Space {
   /** and when the next far-off one may (background traffic, far more often) */
   #nextFar = 1;
   readonly #timed: ShaderMaterial[];
-  readonly #pixelled: ShaderMaterial[];
   #mode: Mode = { kind: "cruise" };
   #beta = 0;
   #travel = new Vector3();
@@ -334,9 +332,6 @@ export class Space {
       ...this.#saucer.materials,
       ...this.#flyers.flatMap((f) => f.craft.materials),
     ];
-    this.#pixelled = [this.#stars, ...this.#hole.materials, ...this.#saucer.materials].filter(
-      (m) => "uPixel" in m.uniforms,
-    );
 
     this.#composer = new EffectComposer(this.#renderer);
     this.#composer.addPass(new RenderPass(this.#scene, this.#camera));
@@ -797,14 +792,9 @@ export class Space {
     this.#fly(t, camera.position, cruiseLook);
 
     if (this.#clock.mesh.visible) this.#clock.update(t, camera);
-    uniform(this.#clock.material, "uTime").value = t;
     for (const m of this.#timed) {
       const u = m.uniforms.uTime;
       if (u) u.value = t;
-    }
-    for (const m of this.#pixelled) {
-      const u = m.uniforms.uPixel;
-      if (u) u.value = 1;
     }
     const viewToWorld = new Matrix3().setFromMatrix4(camera.matrixWorld);
     uniform(this.#sky, "uViewToWorld").value = viewToWorld;

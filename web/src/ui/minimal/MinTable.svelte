@@ -4,6 +4,7 @@
   import { tableSeats, type TableSeat } from "$model/seats";
   import type { Card } from "$protocol/generated/Card";
   import type { PlayerId } from "$protocol/generated/PlayerId";
+  import { formatCount } from "$protocol/counts";
   import { BUBBLE_MS, REVEAL_MS, bubbleFor, type Bubble } from "$director/presentation";
   import { extraArtUrl, preloadCardArt, scannedFaceUrl } from "$theme/art/scans";
   import { FLAT_HAND_H, FLAT_HAND_W, FLAT_TIP } from "$theme/art/flatHand";
@@ -45,7 +46,7 @@
   const stop = extraArtUrl("stop");
   const faceOf = (card: Card) => (artReady ? scannedFaceUrl(card) : null);
 
-  const match = $derived(lobby.game.match ?? null);
+  const match = $derived(lobby.game.match);
   const seats = $derived(
     tableSeats(lobby).map((seat, i, all) => ({ ...seat, angle: 90 + (i * 360) / all.length })),
   );
@@ -200,7 +201,7 @@
             {#if face}<img
                 class="card m-card"
                 src={face}
-                alt="{top.clock} {top.time}"
+                alt="{t.clockName(top.clock)} {formatCount(top.time)}"
                 draggable="false"
               />{:else}<span class="card blank"></span>{/if}
           </button>
@@ -208,7 +209,7 @@
           <!-- nothing revealed (yet), or nobody sitting here -->
           <span class="empty"></span>
         {/if}
-        {#if match}<span class="count" aria-label="{seat.hidden} hidden">{seat.hidden}</span>{/if}
+        {#if match}<span class="count" aria-label={t.min.hidden(seat.hidden)}>{seat.hidden}</span>{/if}
         {#if seat.starts}<span class="tag">{t.min.starts}</span>{/if}
       </div>
       <span class="name">
@@ -376,6 +377,10 @@
     flex-direction: column;
     align-items: center;
     gap: 4px;
+  }
+  /* a name under its pile keeps clear of the count hanging off the pile's corner */
+  .seat:not(.above) .name {
+    margin-top: calc(var(--card) * 0.08);
   }
   /* seats on the far side of the table: the name outside, above the pile, keeping the middle clear */
   .seat.above {

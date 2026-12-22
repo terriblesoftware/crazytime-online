@@ -1,13 +1,17 @@
 /** Every player-facing string (docs/PLAN.md D42). Another language = another file with this shape. */
 export const en = {
   title: "Chaoz Time",
+  /** a clock type (the server's name for it) as words */
+  clockName: (clock: string) => (clock === "TimeMachine" ? "Time Machine" : clock),
   start: {
+    code: "Lobby code",
     codePlaceholder: "CODE",
     join: "JOIN",
     host: "HOST GAME",
     codeLength: "Lobby codes are 6 characters long.",
     codeCharacter: (c: string) => `“${c}” never appears in lobby codes (no 0, O, 1 or I).`,
     server: "SERVER",
+    badServer: "That is not a server address. Try something like http://192.168.1.4:1212",
     unreachable: (url: string) => `Can't reach the game server at ${url}. Retrying…`,
     left: {
       Left: "You left the lobby.",
@@ -22,8 +26,6 @@ export const en = {
     copied: "LINK COPIED",
     qr: "QR",
     scan: "Scan to join",
-    startGame: "START GAME",
-    leave: "LEAVE",
     changeName: "CHANGE NAME",
     addBot: "ADD BOT",
     botLevel: (name: string) => `${name}'s difficulty`,
@@ -31,11 +33,8 @@ export const en = {
     newBot: "NEW BOT",
     hostKey: "HOST",
     hostKeys: "Host keys: pick a player in the list first",
-    needThree: "Needs at least 3 players",
-    hostOnly: "Only the host can do this",
     host: "HOST",
     you: "(you)",
-    bot: "BOT",
     /** a bot's difficulty, 1 (easiest) to 4, and ∞ (flawless) */
     difficulty: (level: string) => `DIFFICULTY ${level}`,
     botDifficulty: (level: string) => `BOT · DIFFICULTY ${level}`,
@@ -64,6 +63,16 @@ export const en = {
     hostOnly: "Only the host can start the match",
     error: "ERROR",
     iWon: "I WON!",
+    table: "Game table",
+    clock: "Count clock",
+    clockHint: "Just type a time, or click your pile to lay a card",
+    /** "the name of this rule", on the clock's two lines */
+    ruleName: ["the name", "of this rule"],
+    say: "Say only",
+    sayHint: "Say only, keep your card (Shift+Enter)",
+    sayLay: "Say and lay card",
+    sayLayHint: "Say the typed time and lay card (Enter)",
+    reportHint: "Report an error (E)",
     errorSplash: "ERROR!",
     reportedBy: (name: string) => `${name.toUpperCase()} REPORTED AN ERROR`,
     seeErrors: "WHAT WENT WRONG",
@@ -71,7 +80,7 @@ export const en = {
     spectating: "You are watching. You will rejoin next match.",
     /** you chose to watch */
     watching: "You are spectating.",
-    tooFew: (n: number) => `${n} of 3 players. Invite or add bots in the Lobby tab.`,
+    tooFew: (n: number, needed: number) => `${n} of ${needed} players. Invite or add bots in the Lobby tab.`,
     newRule: "NEW RULE",
     newRound: "NEW ROUND",
     /** a seat waiting for a player (fewer than three at the table) */
@@ -88,6 +97,8 @@ export const en = {
     FaultyErrorReport: "INVALID ERROR REPORT",
     Voided: "ROUND VOIDED",
     wins: (name: string) => `${name.toUpperCase()} WINS THE MATCH!`,
+    /** several names, joined */
+    list: (names: readonly string[]) => `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`,
     takes: (names: string) => `${names} takes the cards.`,
     take: (names: string) => `${names} take the cards.`,
     reasons: {
@@ -168,8 +179,6 @@ export const en = {
     seconds: "s",
     name: "Your name",
     edit: "EDIT",
-    music: "Music volume",
-    sfx: "Sound effects volume",
     masterShort: "MASTER",
     musicShort: "MUSIC",
     sfxShort: "SOUND FX",
@@ -188,8 +197,6 @@ export const en = {
     switchLook: "SWITCH THEME",
     animationsHint:
       "Off: things jump straight to where they end up (the background is still too); what the table shows stays up just as long",
-    on: "ON",
-    offSwitch: "OFF",
   },
   controls: [
     ["0-9", "Type the time (13 = 01:30, 130 = 13:00)"],
@@ -338,7 +345,6 @@ export const en = {
     andLabel: "AND",
     noteLabel: "NOTE",
     or: "or",
-    clock: (clock: string) => (clock === "TimeMachine" ? "Time Machine" : clock),
     saidAndLaid: (said: string) => `said ${said} and laid a card`,
     said: (said: string) => `said ${said} without laying a card`,
     laid: "laid a card without saying anything",
@@ -380,8 +386,6 @@ export const en = {
     reconnecting: "Reconnecting…",
     lost: "Connection lost. Your seat may be gone.",
     replaced: "This game is open in another tab.",
-    connecting: "Connecting…",
-    backToStart: "BACK TO START",
     retry: "RETRY",
   },
   /** the first start's choice of look, and switching later (D89) */
@@ -438,6 +442,7 @@ export const en = {
     starts: "starts",
     /** the top card of a revealed pile, as a button that lifts it up to read */
     readCard: (name: string) => `Read ${name}'s card`,
+    hidden: (n: number) => `${n} hidden`,
     pool: (n: number) => `${n} in the pool`,
     tapToContinue: "Tap anywhere to continue",
     traceLater: "Details stay in the Log tab",

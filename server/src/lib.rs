@@ -84,7 +84,6 @@ pub enum ServerMessage {
     HostChanged(PlayerId),
 
     // game
-    /// usually followed by `MatchStarted` (not `RoundStarted`)
     /// a lobby settings change that also changed the running game
     ActiveGameSettingsUpdated(ActiveGameSettings),
     RuleAdded(RuleInfo),

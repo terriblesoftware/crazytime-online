@@ -24,6 +24,9 @@ export function reduce(model: Model, message: ServerMessage): Model {
     case "LeftLobby":
       return { ...model, lobby: null, leftReason: msg.value };
     case "Error":
+      // the lobby is gone (it closed, or gave our seat away, while we were disconnected)
+      if (msg.value === "NotInLobby" && model.lobby)
+        return { ...model, lobby: null, leftReason: "Disconnected" };
       return { ...model, lastError: { error: msg.value, seq: (model.lastError?.seq ?? 0) + 1 } };
 
     case "LobbySettingsUpdated":
@@ -260,5 +263,10 @@ function fromRoundInfo(info: RoundInfo): RoundModel {
   for (const [id, cards] of Object.entries(info.revealed_card_stacks)) {
     revealed[Number(id)] = cards;
   }
-  return { starter: info.starting_player, actions: info.player_actions, revealed };
+  return {
+    starter: info.starting_player,
+    startedAt: Date.parse(info.started_at),
+    actions: info.player_actions,
+    revealed,
+  };
 }

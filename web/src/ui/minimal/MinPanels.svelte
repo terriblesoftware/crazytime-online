@@ -18,6 +18,7 @@
     spectate,
     botLevel,
   } from "$ui/panel.svelte";
+  import { scrollTabs } from "$ui/logScroll.svelte";
   import { SETTINGS_FIELDS } from "$ui/settingsDraft";
   import FlatHand from "$ui/minimal/FlatHand.svelte";
   import Icon, { type IconName } from "$ui/minimal/Icon.svelte";
@@ -47,28 +48,20 @@
   const mySkin = $derived(me?.skin ?? DEFAULT_SKIN);
   const human = $derived(skinParts(mySkin));
   const seats = $derived(seatRows(lobby));
-  const picked = $derived(lobby.players.find((p) => p.id === panel.picked) ?? null);
+  const keys = $derived(panel.hostKeys(lobby));
   const draft = $derived(lobbySettings.draft);
   $effect(() => {
     lobbySettings.follow(lobby.settings);
   });
 
   let newBot: BotDifficulty = $state("Level2");
-  let confirmLeave = $state(false);
   const watching = $derived(isSpectating(lobby));
 
-  const pick = (id: number) => (panel.picked = panel.picked === id ? null : id);
-
   let body: HTMLElement | undefined = $state();
-  // each tab opens at its top; the log at its newest line (and follows it)
-  $effect(() => {
-    const el = body;
-    if (!el) return;
-    if (tab === "log") {
-      // reading the length makes a new line scroll it down again
-      if (session.log.length > 0) el.scrollTop = el.scrollHeight;
-    } else el.scrollTop = 0;
-  });
+  scrollTabs(
+    () => body,
+    () => tab,
+  );
 </script>
 
 <div class="panels">
@@ -146,11 +139,11 @@
               tabindex="0"
               class:picked={panel.picked === player.id}
               class:off={!player.online}
-              onclick={() => pick(player.id)}
+              onclick={() => panel.toggle(player.id)}
               onkeydown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
-                  pick(player.id);
+                  panel.toggle(player.id);
                 }
               }}
             >
@@ -185,26 +178,13 @@
         </ul>
         {#if host}
           <div class="keys" aria-label={t.lobby.hostKeys}>
-            <button
-              class="m-btn small"
-              disabled={!picked || picked.bot !== null || picked.id === lobby.you}
-              onclick={() => {
-                if (picked) session.send({ TransferHost: picked.id });
-              }}
-            >
+            <button class="m-btn small" disabled={!keys.canMakeHost} onclick={() => panel.makeHost()}>
               {M.makeHost}
             </button>
-            <button
-              class="m-btn small danger"
-              disabled={!picked || picked.id === lobby.you}
-              onclick={() => {
-                if (picked) session.send({ KickPlayer: picked.id });
-                panel.picked = null;
-              }}
-            >
+            <button class="m-btn small danger" disabled={!keys.canKick} onclick={() => panel.kick()}>
               {M.kick}
             </button>
-            <span class="m-note">{picked ? picked.name : t.lobby.hostKeys}</span>
+            <span class="m-note">{keys.player?.name ?? t.lobby.hostKeys}</span>
           </div>
         {/if}
       </div>
@@ -243,7 +223,7 @@
           {/if}
         </div>
         <span class="m-label small">{t.sidebar.skinTone}</span>
-        <div class="swatches">
+        <div class="swatches" style:--n={SKIN_TONES.length}>
           {#each SKIN_TONES as tone, i (i)}
             <button
               class="swatch"
@@ -255,7 +235,7 @@
           {/each}
         </div>
         <span class="m-label small">{t.sidebar.sleeve}</span>
-        <div class="swatches">
+        <div class="swatches" style:--n={SKIN_TONES.length}>
           {#each SLEEVES as sleeve, i (i)}
             <button
               class="swatch"
@@ -334,18 +314,18 @@
     {/if}
 
     <div class="leave">
-      {#if !confirmLeave}
+      {#if !panel.leaving}
         <!-- watch instead of playing, or play again from the next match -->
         <button class="m-btn wide watch" class:primary={watching} onclick={() => spectate.toggle(lobby)}>
           <Icon name={watching ? "play" : "eye"} size={18} />{watching ? t.sidebar.play : t.sidebar.spectate}
         </button>
       {/if}
-      {#if confirmLeave}
+      {#if panel.leaving}
         <span>{t.sidebar.leaveAsk}</span>
         <button class="m-btn danger" onclick={() => session.send("LeaveLobby")}>{t.sidebar.leaveYes}</button>
-        <button class="m-btn" onclick={() => (confirmLeave = false)}>{t.sidebar.leaveNo}</button>
+        <button class="m-btn" onclick={() => (panel.leaving = false)}>{t.sidebar.leaveNo}</button>
       {:else}
-        <button class="m-btn danger wide" onclick={() => (confirmLeave = true)}>
+        <button class="m-btn danger wide" onclick={() => (panel.leaving = true)}>
           <Icon name="exit" size={18} />{t.sidebar.leave}
         </button>
       {/if}
@@ -476,7 +456,8 @@
     flex: 1;
   }
   .pad {
-    padding: 0 6px;
+    /* in line with the groups' own text */
+    padding: 0 16px;
   }
   .me {
     display: flex;
@@ -493,15 +474,16 @@
     font-size: 11px;
   }
   .swatches {
-    display: flex;
-    flex-wrap: wrap;
+    /* always one row, the sleeves under the tones */
+    display: grid;
+    grid-template-columns: repeat(var(--n), minmax(0, 32px));
     gap: 8px;
   }
   .swatch {
-    width: 32px;
-    height: 32px;
+    width: 100%;
+    aspect-ratio: 1;
     border: 0;
-    border-radius: 16px;
+    border-radius: 50%;
     cursor: pointer;
   }
   .swatch[aria-pressed="true"] {

@@ -20,7 +20,6 @@
     const last = session.model.lastError;
     if (!last || last.seq === seen) return;
     seen = last.seq;
-    // NotInRound / NoCards are expected during play; keep those quiet but still visible
     const toast = { id: last.seq, text: describe(last.error) };
     toasts = [...toasts.slice(-2), toast];
     setTimeout(() => {

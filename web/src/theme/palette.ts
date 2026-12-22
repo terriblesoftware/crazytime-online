@@ -1,4 +1,4 @@
-/** Shared colours for canvas/Pixi art. CSS uses the same values via tokens.css. */
+/** Shared colours for canvas/Pixi art. */
 export const PALETTE = {
   night: "#0d0a16",
   felt: "#261d38",

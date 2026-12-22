@@ -16,6 +16,10 @@ export const BANNER_MS = 1100;
 /** how long the ERROR! splash stays up */
 export const SPLASH_MS = 1100;
 
+/** where keys belong to what has the focus, not to the game */
+const TYPING =
+  "input:not([type=range], [type=checkbox], [type=radio]), textarea, [role=dialog], [role=alertdialog]";
+
 /**
  * The table's presentation state and input, shared by both looks (classic and minimal, D89), so
  * switching looks mid-round keeps the typed time, the verdict, queued rule reveals and so on.
@@ -339,8 +343,8 @@ class Play {
     const target = event.target as HTMLElement | null;
     if (
       !this.canAct ||
-      // typing into a field, or a dialog has the keyboard
-      target?.closest("input, select, textarea, [role=dialog], [role=alertdialog]") ||
+      // typing into a field, or a dialog has the keyboard (a slider or list just used does not)
+      target?.closest(TYPING) ||
       lookChooser.open ||
       this.reveals.length > 0 ||
       event.ctrlKey ||

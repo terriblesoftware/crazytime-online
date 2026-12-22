@@ -168,6 +168,8 @@ class Settings {
     const current = this.#from;
     if (!current) return;
     session.send({ SetSettings: fromDraft(this.draft, current) });
+    // done typing: the keyboard goes back to the game (Enter leaves the focus in the field)
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
 }
 

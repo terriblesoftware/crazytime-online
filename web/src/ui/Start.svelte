@@ -4,7 +4,8 @@
   import { t } from "$i18n/en";
   import SpaceBackdrop from "$ui/SpaceBackdrop.svelte";
   import PerfToggles from "$ui/PerfToggles.svelte";
-  import { LOGO_URL } from "$theme/art/brand";
+  import CodeTiles from "$ui/CodeTiles.svelte";
+  import Logo from "$ui/Logo.svelte";
 
   let code = $state("");
   let hint = $state("");
@@ -28,26 +29,25 @@
   <SpaceBackdrop logoClock />
   <div class="perf pix" aria-label={t.sidebar.performance}><PerfToggles /></div>
   <div class="column">
-    <h1 class="logo"><img src={LOGO_URL} alt={t.title} /></h1>
+    <Logo />
     <form class="box pix" onsubmit={join} novalidate>
       <div class="row">
-        <input
-          class="field code"
-          class:bad={hint !== ""}
+        <CodeTiles
           bind:value={code}
+          bad={hint !== ""}
           oninput={() => {
             code = code.toUpperCase();
             hint = "";
           }}
-          maxlength="6"
-          placeholder={t.start.codePlaceholder}
-          autocomplete="off"
-          spellcheck="false"
-          aria-label={t.start.code}
         />
         <button class="pbtn primary" type="submit" disabled={connecting}>{t.start.join}</button>
       </div>
-      <button class="pbtn" type="button" disabled={connecting} onclick={() => session.host()}>
+      <button class="pbtn host" type="button" disabled={connecting} onclick={() => session.host()}>
+        <svg viewBox="0 0 14 9" shape-rendering="crispEdges" aria-hidden="true">
+          <path fill="#c7afff" d="M5 0h4v1h1v2H4V1h1z" />
+          <path fill="#e4def4" d="M2 3h10v1h2v2h-2v1H2V6H0V4h2z" />
+          <path fill="#3f8fb5" d="M3 5h1v1H3zM6 5h2v1H6zM10 5h1v1h-1z" />
+        </svg>
         {t.start.host}
       </button>
       <p class="hint" role="status">
@@ -117,33 +117,21 @@
     gap: 18px;
     justify-items: center;
   }
-  .logo {
-    margin: 0;
-    display: grid;
-    justify-items: center;
-    animation: drop 600ms steps(6) backwards;
-  }
-  .logo img {
-    display: block;
-    width: min(520px, 86vw);
-    height: auto;
-    filter: drop-shadow(0 6px 0 rgb(0 0 0 / 45%));
-  }
-  @keyframes drop {
-    from {
-      transform: translateY(-30px);
-      opacity: 0;
-    }
-  }
   .row {
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 10px;
   }
-  .code {
-    letter-spacing: 0.25em;
-    text-transform: uppercase;
-    font-size: 34px;
+  .host {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: center;
+  }
+  .host svg {
+    width: 28px;
+    margin: -3px 0;
+    filter: drop-shadow(0 2px 0 rgb(0 0 0 / 50%));
   }
   .server {
     display: flex;

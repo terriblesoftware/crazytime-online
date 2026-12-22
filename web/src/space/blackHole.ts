@@ -6,18 +6,22 @@ import {
   Group,
   LineSegments,
   Mesh,
+  PlaneGeometry,
   Points,
   RingGeometry,
   ShaderMaterial,
+  SphereGeometry,
   Vector3,
+  type Camera,
 } from "three";
-import { NOISE } from "$space/glsl";
+import { GAS, gas } from "$space/gas";
 
 /**
- * The gravity well: a black hole with a swirling violet accretion disk, sitting in a sheet of
- * glowing space-time grid that is pulled down into a funnel and twisted into a vortex around it.
- * Real geometry, so it is seen in true perspective from wherever the ship is. The light bending
- * itself (the dark shadow and the lensed ring) is done on the finished frame by the lens pass.
+ * The gravity well: a black hole in a sheet of glowing space-time grid that is pulled down into a
+ * funnel and twisted into a vortex around it. Its gas crosses in front of the shadow, and light from
+ * the disk's far side is bent up over the top and under the bottom: the bright arch. Real geometry,
+ * so it is seen in true perspective from wherever the ship is. The sky behind it is bent by the sky
+ * itself (space/sky.ts).
  */
 export interface BlackHole {
   readonly group: Group;
@@ -26,6 +30,8 @@ export interface BlackHole {
   /** its shadow's radius, world units */
   readonly radius: number;
   readonly materials: ShaderMaterial[];
+  /** turn what always faces the viewer (every frame, once the camera has moved) */
+  readonly face: (camera: Camera) => void;
 }
 
 const RADIUS = 16;
@@ -91,7 +97,20 @@ function nodeGeometry(seed = 5): BufferGeometry {
   return geometry;
 }
 
-export function makeBlackHole(centre: Vector3, tilt: Vector3): BlackHole {
+/** glowing, see-through things */
+const additive = (vertexShader: string, fragmentShader: string) =>
+  new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    blending: AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uGas: { value: gas() } },
+    vertexShader,
+    fragmentShader,
+  });
+
+/** `tilt`: which way the grid's funnel opens; `diskTilt`: the axis the gas turns round */
+export function makeBlackHole(centre: Vector3, tilt: Vector3, diskTilt: Vector3): BlackHole {
   const group = new Group();
   group.position.copy(centre);
   // the sheet's "up": the funnel opens along it
@@ -109,7 +128,7 @@ export function makeBlackHole(centre: Vector3, tilt: Vector3): BlackHole {
     transparent: true,
     depthWrite: false,
     blending: AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uFade: { value: 1 } },
+    uniforms: { uTime: { value: 0 } },
     vertexShader: /* glsl */ `
       attribute float spread;
       varying float vSpread;
@@ -123,7 +142,6 @@ export function makeBlackHole(centre: Vector3, tilt: Vector3): BlackHole {
     `,
     fragmentShader: /* glsl */ `
       uniform float uTime;
-      uniform float uFade;
       varying float vSpread;
       varying float vDist;
       ${fade}
@@ -133,7 +151,7 @@ export function makeBlackHole(centre: Vector3, tilt: Vector3): BlackHole {
         float pulse = 0.75 + 0.25 * sin(vSpread * 0.05 + uTime * 1.4);
         float hot = 1.0 - smoothstep(20.0, 160.0, vSpread);
         vec3 col = mix(vec3(0.5, 0.24, 0.95), vec3(0.9, 0.6, 1.0), hot);
-        gl_FragColor = vec4(col * f * pulse * 0.36 * uFade, 1.0);
+        gl_FragColor = vec4(col * f * pulse * 0.36, 1.0);
       }
     `,
   });
@@ -145,7 +163,7 @@ export function makeBlackHole(centre: Vector3, tilt: Vector3): BlackHole {
     transparent: true,
     depthWrite: false,
     blending: AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uFade: { value: 1 } },
+    uniforms: { uTime: { value: 0 } },
     vertexShader: /* glsl */ `
       attribute float spread;
       uniform float uTime;
@@ -159,7 +177,6 @@ export function makeBlackHole(centre: Vector3, tilt: Vector3): BlackHole {
       }
     `,
     fragmentShader: /* glsl */ `
-      uniform float uFade;
       varying float vF;
       void main() {
         vec2 p = gl_PointCoord - 0.5;
@@ -168,7 +185,7 @@ export function makeBlackHole(centre: Vector3, tilt: Vector3): BlackHole {
         spikes *= 1.0 - smoothstep(0.08, 0.5, length(p));
         float a = max(core, spikes * 0.6) * vF;
         if (a < 0.01) discard;
-        gl_FragColor = vec4(vec3(0.85, 0.6, 1.0) * a * uFade, 1.0);
+        gl_FragColor = vec4(vec3(0.85, 0.6, 1.0) * a, 1.0);
       }
     `,
   });
@@ -176,54 +193,122 @@ export function makeBlackHole(centre: Vector3, tilt: Vector3): BlackHole {
   nodes.frustumCulled = false;
   group.add(nodes);
 
-  // the accretion disk: a flat ring of hot gas streaming round, in the sheet's plane
-  const diskMaterial = new ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: DoubleSide,
-    blending: AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uFade: { value: 1 } },
-    vertexShader: /* glsl */ `
+  // the shadow: nothing comes back from inside it
+  const shadow = new Mesh(
+    new SphereGeometry(RADIUS * 1.05, 40, 24),
+    new ShaderMaterial({
+      vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: "void main() { gl_FragColor = vec4(0.0, 0.0, 0.004, 1.0); }",
+    }),
+  );
+  group.add(shadow);
+
+  // the accretion disk: rings of hot gas streaming round, brighter on the side turning towards you
+  const HEAT = /* glsl */ `
+    ${GAS}
+    uniform float uTime;
+    // white-hot inside, through pink and violet to a deep blue-violet edge
+    vec3 heat(float k) {
+      vec3 c = mix(vec3(0.16, 0.05, 0.6), vec3(0.62, 0.18, 1.0), smoothstep(0.0, 0.4, k));
+      c = mix(c, vec3(1.0, 0.5, 0.82), smoothstep(0.35, 0.72, k));
+      return mix(c, vec3(1.0, 0.93, 0.86), smoothstep(0.7, 1.0, k));
+    }
+    float streams(float a, float r, float speed, float px) {
+      // rings of gas, faster further in, each streaked along the way it runs
+      float x = a / 6.2831853 + log(r) * 0.22;
+      float slow = gasAt(vec2(x * 2.0 - uTime * speed, r * 0.55), px).r;
+      float fine = gasAt(vec2(x - uTime * speed * 0.6, r * 1.3 + 0.37), px).g;
+      return smoothstep(0.24, 0.8, slow * 0.65 + fine * 0.45);
+    }
+  `;
+  const disk = additive(
+    /* glsl */ `
       varying vec2 vPos;
+      varying float vTowards;
       void main() {
         vPos = position.xy;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec3 way = normalize(mat3(modelMatrix) * vec3(-position.y, position.x, 0.0));
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vTowards = dot(way, normalize(cameraPosition - world.xyz));
+        gl_Position = projectionMatrix * viewMatrix * world;
       }
     `,
-    fragmentShader: /* glsl */ `
-      ${NOISE}
-      uniform float uTime;
-      uniform float uFade;
+    /* glsl */ `
+      ${HEAT}
       varying vec2 vPos;
+      varying float vTowards;
       void main() {
         float r = length(vPos) / ${RADIUS.toFixed(1)};
-        float a = atan(vPos.y, vPos.x);
-        // gas streams round faster near the hole: spiral arms
-        float swirl = a + uTime * (1.6 / r) + log(r) * 2.2;
-        float arms = fbm(vec3(cos(swirl) * 1.5, sin(swirl) * 1.5, r * 1.3)) * 0.5 + 0.5;
-        float streaks = pow(1.0 - abs(snoise(vec3(swirl * 3.0, r * 5.0, uTime * 0.2))), 6.0);
-        float inner = smoothstep(1.4, 2.0, r);
-        float outer = 1.0 - smoothstep(2.5, 6.0, r);
-        float heat = 1.0 - smoothstep(1.8, 5.5, r);
-        vec3 col = mix(vec3(0.32, 0.12, 0.85), vec3(1.0, 0.78, 1.0), heat * heat);
-        float k = inner * outer * (arms * 0.6 + streaks * 0.8) * (0.25 + heat * 0.6);
-        gl_FragColor = vec4(col * k * uFade, 1.0);
+        float px = fwidth(r);
+        float g = streams(atan(vPos.y, vPos.x), r, 0.09, px);
+        float near = 1.0 - smoothstep(1.5, 6.4, r);
+        float k = smoothstep(1.42, 1.6, r) * (1.0 - smoothstep(3.0, 6.4, r));
+        // gaps between the rings
+        k *= 0.45 + 0.55 * smoothstep(0.1, 0.5, gasAt(vec2(0.31, r * 0.9), px).g);
+        float beam = pow(1.0 + vTowards * 0.24, 3.0);
+        gl_FragColor = vec4(heat(near * (0.55 + 0.5 * g) * mix(0.8, 1.15, vTowards * 0.5 + 0.5)) * k * (0.03 + g * g * 1.25) * (0.46 + near * 0.26) * beam * 0.64, 1.0);
       }
     `,
-  });
-  const disk = new Mesh(new RingGeometry(RADIUS * 1.3, RADIUS * 6, 128, 8), diskMaterial);
-  disk.rotation.x = -Math.PI / 2;
-  group.add(disk);
+  );
+  const diskMesh = new Mesh(new RingGeometry(RADIUS * 1.4, RADIUS * 6.4, 128, 1), disk);
+  // seen flatter than the grid it lies in, so it crosses in front of the shadow
+  diskMesh.position.copy(centre);
+  diskMesh.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), diskTilt);
+  diskMesh.renderOrder = 3;
+  // the disk's far side, seen bent round the hole; always faces you
+  const arch = additive(
+    /* glsl */ `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+    `,
+    /* glsl */ `
+      ${HEAT}
+      varying vec2 vUv;
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0 * 2.6;
+        float r = length(p);
+        float px = fwidth(r);
+        float a = atan(p.y, p.x);
+        float up = p.y / max(r, 1e-3);
+        // a tall arch over the top, a thin one under
+        float reach = mix(0.16, 0.75, smoothstep(-0.7, 0.9, up));
+        float k = (r - 1.1) / reach;
+        float g = streams(a, r * 1.4, 0.12, px);
+        float body = smoothstep(0.0, 0.12, k) * pow(max(0.0, 1.0 - k), 1.6);
+        float beam = 1.0 - 0.3 * p.x / max(r, 1e-3);
+        vec3 col = heat((1.0 - k) * (0.7 + 0.35 * g)) * body * (0.12 + g * 0.8) * beam * 0.95;
+        // the photon ring: light that went all the way round
+        float wide = max(0.028, px * 0.6);
+        float x = (r - 1.06 - wide) / wide;
+        col += vec3(1.0, 0.86, 0.95) * exp(-x * x) * 0.85 * beam;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  );
+  const archMesh = new Mesh(new PlaneGeometry(RADIUS * 5.2, RADIUS * 5.2), arch);
+  archMesh.position.copy(centre);
+  archMesh.renderOrder = 2;
 
   // the funnel's throat sits under the disk: put the hole (and so the disk) at the throat
   const throat = warp(RADIUS * 2, 0)[1];
   grid.position.y = -throat;
   nodes.position.y = -throat;
 
+  // everything glowing is drawn from back to front over the shadow
+  grid.renderOrder = nodes.renderOrder = 1;
+  const all = new Group();
+  all.add(group, archMesh, diskMesh);
+  const up = new Vector3();
   return {
-    group,
+    group: all,
     centre: centre.clone(),
     radius: RADIUS,
-    materials: [gridMaterial, nodeMaterial, diskMaterial],
+    materials: [gridMaterial, nodeMaterial, disk, arch],
+    face(camera) {
+      archMesh.quaternion.copy(camera.quaternion);
+      // the arch rises along the disk's axis, as seen on screen
+      up.copy(diskTilt).transformDirection(camera.matrixWorldInverse);
+      archMesh.rotateZ(Math.atan2(-up.x, up.y));
+    },
   };
 }

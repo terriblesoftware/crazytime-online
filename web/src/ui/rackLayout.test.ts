@@ -1,4 +1,4 @@
-import { MIN_CARD, rackLayout } from "$ui/rackLayout";
+import { MIN_CARD, rackLayout, rackPlaces } from "$ui/rackLayout";
 
 describe("the rules rack", () => {
   it("lays three cards to a row in a column of the usual width", () => {
@@ -19,5 +19,14 @@ describe("the rules rack", () => {
       expect(columns * size + (columns - 1) * 8).toBeLessThanOrEqual(width);
       expect(columns * size + (columns - 1) * 8).toBeGreaterThan(width - columns);
     }
+  });
+
+  it("shows empty places down to the bottom of the rack, in whole rows", () => {
+    const layout = { columns: 3, size: 98 };
+    expect(rackPlaces(2, layout, 330, 8)).toBe(9);
+    expect(rackPlaces(2, layout, 309, 8)).toBe(6);
+    // more cards than fit scroll; their last row is still a whole one
+    expect(rackPlaces(10, layout, 330, 8)).toBe(12);
+    expect(rackPlaces(0, layout, 40, 8)).toBe(0);
   });
 });

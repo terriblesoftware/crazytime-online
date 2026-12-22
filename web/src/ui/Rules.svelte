@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { rackLayout } from "$ui/rackLayout";
+  import { rackLayout, rackPlaces } from "$ui/rackLayout";
   // pointer positions are screen px; the page may be zoomed to fit the screen (ui/zoom)
   import { zoom } from "$ui/zoom.svelte";
   import { isBuiltInRule, panel } from "$ui/panel.svelte";
@@ -22,7 +22,8 @@
   /**
    * The rules wall: a riveted machine panel. Up top, a rack with the active rule cards. Below it,
    * a rule dispenser (a long engraved ADD RULE bar over its mail slot; host only) beside a card reader
-   * holder sitting on a rack-mounted CRT. The CRT is off while the reader is empty, and shows the
+   * holder sitting on a rack-mounted CRT. The CRT is off while the reader is empty (between matches a
+   * clock melts and bounces about on it), and shows the
    * red effect card of the rule in the reader. At the bottom, a shredder slot and a cooling grille.
    * The host feeds the shredder a card (drop it in, or click the shredder to feed it the card in
    * the reader); after a confirmation it pulls the card into the wall, then the rule is removed
@@ -32,7 +33,16 @@
    * else on the wall, the card itself, or another rule. Cards can be picked up and dragged into the
    * reader or the shredder ($input/cardDrag). Display only: the server owns the rules.
    */
-  let { rules, host }: { rules: readonly RuleInfo[]; host: boolean } = $props();
+  let {
+    rules,
+    host,
+    waiting,
+  }: {
+    rules: readonly RuleInfo[];
+    host: boolean;
+    /** between matches: the CRT may play its screensaver */
+    waiting: boolean;
+  } = $props();
 
   // the rule in the reader is shared with the minimal look's opened rule (ui/panel.svelte.ts)
   const selectedId = $derived(panel.rule);
@@ -211,10 +221,12 @@
 
   // the rack's cards: two or three to a row, filling its width (ui/rackLayout)
   let rackW = $state(0);
+  let rackH = $state(0);
   /** the rack's padding and the gap between its cards (as in its style) */
   const RACK_PAD = 4;
   const RACK_GAP = 8;
   const layout = $derived(rackLayout(rackW - RACK_PAD * 2, RACK_GAP));
+  const places = $derived(rackPlaces(racked.length, layout, rackH - RACK_PAD * 2, RACK_GAP));
 </script>
 
 <!-- clicking the bare wall ejects the card; Escape does the same from the keyboard -->
@@ -234,6 +246,7 @@
   <div
     class="rack"
     bind:clientWidth={rackW}
+    bind:clientHeight={rackH}
     style:grid-template-columns="repeat({layout.columns}, {layout.size}px)"
   >
     {#each racked as rule (rule.id)}
@@ -257,6 +270,8 @@
         {/if}
       </div>
     {/each}
+    <!-- places for the rules to come -->
+    {#each { length: Math.max(0, places - racked.length) }, i (i)}<div class="cell empty"></div>{/each}
   </div>
 
   <div class="machine">
@@ -335,7 +350,7 @@
           {t.rules.sticker.before} <u>{t.rules.sticker.stress}</u>
           {t.rules.sticker.after}
         </span>
-        <div class="funnel"><CrtScreen thenText={selected?.rule.english ?? null} /></div>
+        <div class="funnel"><CrtScreen thenText={selected?.rule.english ?? null} {waiting} /></div>
         <div class="controls" aria-hidden="true">
           <span class="led"></span>
           <span class="knob"></span>
@@ -550,6 +565,16 @@
     box-shadow:
       inset 3px 3px 0 #000,
       inset -2px -2px 0 #3a3150;
+  }
+
+  /* a shallower recess, with a notch to lift a card out by */
+  .empty {
+    background:
+      linear-gradient(#0d0a15, #0d0a15) 50% 100% / 26% 7px no-repeat,
+      #15101f;
+    box-shadow:
+      inset 3px 3px 0 #0a0711,
+      inset -2px -2px 0 #342b49;
   }
 
   /* ------------------------------------------------------------------ the machine */

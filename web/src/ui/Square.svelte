@@ -7,11 +7,15 @@
   import type { HitType } from "$protocol/generated/HitType";
   import { t } from "$i18n/en";
   import Clock from "$ui/Clock.svelte";
+  import ErrorStamp from "$ui/ErrorStamp.svelte";
   import ErrorButton from "$ui/ErrorButton.svelte";
   import HandMenu from "$ui/HandMenu.svelte";
   import RuleReveal from "$ui/RuleReveal.svelte";
   import SpaceBackdrop from "$ui/SpaceBackdrop.svelte";
   import Invite from "$ui/Invite.svelte";
+  import RoundSign from "$ui/RoundSign.svelte";
+  import WinCup from "$ui/WinCup.svelte";
+  import WinShower from "$ui/WinShower.svelte";
   import Verdict from "$ui/Verdict.svelte";
   import { BANNER_MS, SPLASH_MS, play } from "$ui/play.svelte";
 
@@ -208,15 +212,13 @@
 
   {#if play.bannerUp}
     {#key play.roundBanner}
-      <div class="round-banner timed" style:--hold="{BANNER_MS}ms" aria-hidden="true">{t.game.newRound}</div>
+      <RoundSign ms={BANNER_MS} />
     {/key}
   {/if}
 
   {#if splash}
     {#key splash.key}
-      <div class="splash timed" style:--hold="{SPLASH_MS}ms">
-        <div><b>{t.game.errorSplash}</b><small>{t.game.reportedBy(name(splash.reporter))}</small></div>
-      </div>
+      <ErrorStamp by={name(splash.reporter)} ms={SPLASH_MS} />
     {/key}
   {/if}
 
@@ -228,8 +230,10 @@
 
   {#if !match}
     {@const m = play.matchState(lobby)}
+    {#if m.won}<WinShower />{/if}
     <div class="overlay">
-      <div class="box pix">
+      <div class="box pix" class:won={m.won}>
+        {#if m.won}<WinCup />{/if}
         <h2 class:winner={m.won}>{m.title}</h2>
         <p class:count={m.counting}>{m.text}</p>
         <div class="row">
@@ -322,88 +326,6 @@
     color: var(--muted);
     white-space: nowrap;
   }
-  .round-banner {
-    position: absolute;
-    left: 50%;
-    top: 38%;
-    z-index: 20;
-    transform: translateX(-50%);
-    font: 700 4cqmin var(--font-pix);
-    color: var(--star);
-    text-shadow:
-      0.4cqmin 0.4cqmin 0 var(--star-deep),
-      0 0 3cqmin rgb(230 195 92 / 40%);
-    white-space: nowrap;
-    pointer-events: none;
-    animation: banner var(--hold) steps(10) forwards;
-  }
-  @keyframes banner {
-    0% {
-      opacity: 0;
-      transform: translate(-50%, 2cqmin) scale(0.8);
-    }
-    20% {
-      opacity: 1;
-      transform: translate(-50%, 0) scale(1);
-    }
-    75% {
-      opacity: 1;
-    }
-    100% {
-      opacity: 0;
-      transform: translate(-50%, -1.5cqmin);
-    }
-  }
-  .splash {
-    position: absolute;
-    inset: 0;
-    z-index: 26;
-    display: grid;
-    place-items: center;
-    pointer-events: none;
-    background: rgb(120 10 10 / 28%);
-    animation: fadeout var(--hold) steps(8) forwards;
-  }
-  @keyframes fadeout {
-    80% {
-      opacity: 1;
-    }
-    to {
-      opacity: 0;
-    }
-  }
-  .splash b {
-    display: block;
-    font: 700 15cqmin/1 var(--font-pix);
-    color: var(--danger);
-    text-shadow:
-      0.8cqmin 0.8cqmin 0 #3a0505,
-      -0.4cqmin -0.4cqmin 0 #ff9a8f;
-    animation: slam 450ms steps(6);
-  }
-  .splash small {
-    display: block;
-    margin-top: 2cqmin;
-    text-align: center;
-    font: 2.4cqmin var(--font-pix);
-    color: #ffd6d2;
-  }
-  @keyframes slam {
-    0% {
-      transform: scale(2.6) rotate(-6deg);
-      opacity: 0;
-    }
-    40% {
-      transform: scale(0.9) rotate(2deg);
-      opacity: 1;
-    }
-    60% {
-      transform: translateX(-1.5cqmin);
-    }
-    80% {
-      transform: translateX(1.5cqmin);
-    }
-  }
   /* between matches: a compact plate in the middle of the table, which stays fully visible */
   .overlay {
     position: absolute;
@@ -425,9 +347,25 @@
     margin: 0;
     font: 700 3.4cqmin var(--font-pix);
   }
+  /* the winner's plate: gold-edged, with the cup standing on it */
+  .won {
+    clip-path: none;
+    margin-top: 6cqmin;
+    padding-top: 6cqmin;
+    box-shadow:
+      inset 3px 3px 0 #e6c56e,
+      inset -3px -3px 0 #7a5a24,
+      inset 6px 6px 0 #2a2240,
+      0 0 5cqmin rgb(230 197 110 / 32%),
+      0 1cqmin 0 #07050c;
+  }
   .winner {
-    color: var(--star);
-    text-shadow: 0.4cqmin 0.4cqmin 0 var(--star-deep);
+    padding-bottom: 0.7cqmin;
+    font-size: 3.8cqmin;
+    color: #ffe9a3;
+    text-shadow:
+      0 0.35cqmin 0 #c08a2e,
+      0 0.7cqmin 0 #573a12;
   }
   .box p {
     margin: 0;

@@ -13,6 +13,8 @@
     paintSteady,
     readSource,
   } from "$theme/art/crt";
+  import { TEXTURE_CANVAS } from "$theme/art/canvas";
+  import { paintScreensaver } from "$theme/art/screensaver";
   import { loadRuleArt } from "$theme/art/scans";
   import { ruleWording } from "$ui/ruleWording";
   import { t } from "$i18n/en";
@@ -20,9 +22,17 @@
   /**
    * The CRT tube on the rules wall: switched off (dark glass) while the reader is empty; a card
    * going in switches it on and shows the matching red effect card (the rule's "then"); taking it
-   * out shuts it down. Swapping one card for another keeps it on. Always the same size.
+   * out shuts it down. Swapping one card for another keeps it on. Between matches the empty tube
+   * plays a screensaver, never during one: it would draw the eye. Always the same size.
    */
-  let { thenText }: { thenText: string | null } = $props();
+  let {
+    thenText,
+    waiting,
+  }: {
+    thenText: string | null;
+    /** between matches: with no card in, a clock melts and bounces about on it */
+    waiting: boolean;
+  } = $props();
 
   let canvas: HTMLCanvasElement | undefined = $state();
   let on = false;
@@ -57,6 +67,13 @@
     const ctx = canvas?.getContext("2d");
     if (!ctx) return;
     const moving = session.settings.animations;
+    const idle = moving && waiting && thenText === null;
+    const saver = idle ? document.createElement("canvas") : null;
+    if (saver) [saver.width, saver.height] = [CRT_W, CRT_H];
+    const picture = saver?.getContext("2d", TEXTURE_CANVAS) ?? null;
+    /** when the screensaver came on: it fades in, once the last card's picture has shut down */
+    let savingSince = 0;
+    let savedAt = 0;
     let frame = 0;
     let last = 0;
     let darkPainted = false;
@@ -69,6 +86,20 @@
       if (now - last < 33) return;
       last = now;
       const since = (now - switchedAt) / 1000;
+      if (picture && since > BEAM_OFF_S) {
+        // twelve pictures a second are plenty for it
+        if (now - savedAt < 80) return;
+        savedAt = now;
+        savingSince ||= now;
+        paintScreensaver(picture, now / 1000, t.rules.insertCard);
+        const level = Math.min(1, (now - savingSince) / 900);
+        paintCrt(ctx, {
+          source: picture.getImageData(0, 0, CRT_W, CRT_H),
+          beam: { ...BEAM_ON, level },
+          time: now / 1000,
+        });
+        return;
+      }
       // a dark tube needs painting only once
       const dark = !on && (since > BEAM_OFF_S || !moving);
       if (dark && darkPainted) return;
@@ -91,6 +122,10 @@
     frame = requestAnimationFrame(draw);
     return () => {
       cancelAnimationFrame(frame);
+      // the match starts (or a card goes in): the tube shuts down on what it was showing
+      if (!picture || !savingSince) return;
+      source = picture.getImageData(0, 0, CRT_W, CRT_H);
+      switchedAt = performance.now();
     };
   });
 </script>

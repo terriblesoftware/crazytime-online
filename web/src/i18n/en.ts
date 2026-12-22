@@ -74,6 +74,9 @@ export const en = {
     sayLayHint: "Say the typed time and lay card (Enter)",
     reportHint: "Report an error (E)",
     errorSplash: "ERROR!",
+    /** the classic look's stamp, and the line its reporter's name is written on */
+    errorStamp: "ERROR",
+    reportedByLine: "REPORTED BY",
     reportedBy: (name: string) => `${name.toUpperCase()} REPORTED AN ERROR`,
     seeErrors: "WHAT WENT WRONG",
     hideErrors: "HIDE DETAILS",
@@ -122,12 +125,15 @@ export const en = {
     matchCancelled: "MATCH CANCELLED",
   },
   sidebar: {
+    /** behind the panel in the setup tab */
+    bay: { screw: "Screw", putBack: "Put the panel back", note: "please\nput it back" },
     match: "MATCH",
     log: "LOG",
     lobby: "LOBBY",
     settings: "SETUP",
     client: "CLIENT",
     seatOrder: "MATCH · SEAT ORDER",
+    cards: (n: number) => `${n} card${n === 1 ? "" : "s"} left`,
     seatNote: "Same order for everyone. The player after you sits to your left.",
     actions: "ACTIONS",
     hostNote: "If the host leaves, the player who has been here longest becomes host.",
@@ -370,6 +376,7 @@ export const en = {
     title: "RULES",
     /** the rules wall (Rules.svelte): rack, dispenser, card reader + CRT, shredder */
     dispense: "ADD RULE",
+    insertCard: "INSERT RULE CARD",
     dispenseHint: "Dispense a new rule (host)",
     hostOnly: "Only the host can add rules",
     reader: "Card reader: click a rule or drag it here to read it",

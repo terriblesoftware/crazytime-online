@@ -6,9 +6,11 @@ import {
   LinearMipmapLinearFilter,
   Matrix3,
   Mesh,
+  RGBFormat,
   Scene,
   ShaderMaterial,
   SphereGeometry,
+  Vector3,
   WebGLCubeRenderTarget,
   type CubeTexture,
   type WebGLRenderer,
@@ -16,10 +18,11 @@ import {
 import { NOISE, RELATIVITY } from "$space/glsl";
 
 /**
- * The far sky: everything too distant to show parallax. A swirling violet nebula with bright
- * filament streaks and hot pink-white cores, cooler blue clouds, dark dust lanes and a fine dust of
+ * The far sky: everything too distant to show parallax. Banks of violet cloud lit from one side,
+ * drifting from indigo to rose, with thin bright filaments, dark dust lanes and a fine dust of
  * faint stars. It is expensive noise, so it is painted once into a cube map at high resolution;
- * every frame only looks it up, in the direction each pixel sees (bent by aberration at speed).
+ * every frame only looks it up, in the direction each pixel sees: bent round the black hole, and
+ * by aberration at speed.
  */
 const PAINT = /* glsl */ `
   ${NOISE}
@@ -28,41 +31,33 @@ const PAINT = /* glsl */ `
   void main() {
     vec3 d = normalize(vDir);
     vec3 o = vec3(uSeed * 13.7, uSeed * 5.1, uSeed * 9.3);
-
-    // domain warp: the nebula swirls and streams instead of looking like plain noise
-    vec3 q = d * 1.3 + o;
+    vec3 q = d * 1.1 + o;
     vec3 warp = vec3(fbm(q), fbm(q + vec3(5.2, 1.3, 2.8)), fbm(q + vec3(9.1, 4.7, 2.7)));
-    vec3 p = d * 1.6 + warp * 1.1 + o;
-
-    vec3 col = vec3(0.012, 0.005, 0.036);
-    // the violet body, in big swirling banks with dark space between
-    float body = smoothstep(-0.2, 0.7, fbm(p * 0.8));
-    col += body * body * vec3(0.17, 0.05, 0.4);
-    // a faint violet haze everywhere, so nothing is dead black
-    col += smoothstep(-0.6, 0.6, fbm(d * 0.7 + o)) * vec3(0.03, 0.012, 0.075);
-    // cooler blue clouds where the violet is thin
-    float blue = smoothstep(-0.1, 0.8, fbm(d * 0.8 + warp * 0.5 + vec3(20.0) + o));
-    col += blue * (1.0 - body * 0.7) * vec3(0.03, 0.05, 0.24);
-    // dark dust lanes
-    float lanes = smoothstep(0.0, 0.5, fbm(d * 2.6 + warp * 1.4 + vec3(3.0) + o));
-    // bright filaments, streaming along the warp, hottest where the body is thick
-    float fil = ridged(p * 2.2 + warp * 0.8);
-    float strands = pow(fil, 5.5) * (0.2 + body * 2.2);
-    float fine = pow(ridged(p * 7.0 + warp * 2.2 + vec3(7.0)), 7.0) * (0.15 + body);
-    col *= mix(1.0, 0.3, lanes * (1.0 - strands));
-    col += strands * vec3(0.6, 0.24, 1.05);
-    col += fine * vec3(0.62, 0.32, 1.05) * 1.4;
-    col += pow(strands, 2.6) * vec3(1.0, 0.62, 1.0) * 0.9; // pink-white cores
-    // glowing knots along the brightest strands
-    float knots = smoothstep(0.62, 0.95, fbm(p * 4.0 + vec3(11.0))) * strands;
-    col += knots * vec3(1.2, 0.8, 1.4);
-
-    // a fine dust of faint stars, denser in the nebula
+    vec3 p = d * 1.35 + warp * 0.9 + o;
+    vec3 col = vec3(0.012, 0.006, 0.038);
+    float bank = smoothstep(-0.35, 0.75, fbm(p * 0.8));
+    float front = smoothstep(-0.25, 0.8, fbm(p * 1.5 + vec3(4.0)));
+    // cloud is thicker away from the light: comparing two nearby spots shades it like a relief
+    vec3 sun = normalize(vec3(-0.5, 0.7, 0.2));
+    float relief = clamp(0.5 + (fbm(p * 1.5 + vec3(4.0)) - fbm((p + sun * 0.09) * 1.5 + vec3(4.0))) * 1.5, 0.0, 1.0);
+    float grain = 0.5 + 0.5 * fbm(p * 5.0 + warp * 2.0);
+    // the colour drifts across the sky: indigo, violet, a blush of rose
+    float hue = smoothstep(-0.5, 0.5, fbm(d * 0.7 + o + vec3(31.0)));
+    vec3 deep = mix(vec3(0.16, 0.035, 0.36), vec3(0.035, 0.06, 0.32), hue);
+    vec3 lit = mix(vec3(0.62, 0.2, 0.68), vec3(0.24, 0.28, 0.85), hue);
+    col += bank * bank * deep * (0.9 + 1.0 * grain);
+    col += front * front * bank * lit * (0.2 + relief * relief * 3.4) * (0.4 + 0.9 * grain);
+    // the filaments stay, thinner and further apart, brightest where the cloud is lit
+    float fil = pow(ridged(p * 2.1 + warp * 0.8), 5.5) * (0.15 + bank * 1.9);
+    col += fil * mix(vec3(0.85, 0.4, 1.0), vec3(0.45, 0.45, 1.1), hue) * (0.3 + relief * 0.7);
+    col += pow(fil, 2.2) * vec3(1.0, 0.7, 1.0) * 0.8;
+    // dust lanes in front
+    float lanes = smoothstep(0.15, 0.7, fbm(d * 2.4 + warp * 1.5 + vec3(3.0) + o));
+    col *= mix(1.0, 0.3, lanes);
     float h = hash13(floor(d * 1100.0) + o);
-    if (h > 0.994 - body * 0.006) col += vec3(0.5, 0.45, 0.85) * (0.3 + body) * (h - 0.98) * 30.0;
+    if (h > 0.9935 - bank * 0.006) col += mix(vec3(0.6, 0.55, 0.95), vec3(1.0, 0.8, 0.7), hash13(floor(d * 90.0))) * (0.3 + bank) * (h - 0.98) * 30.0;
     float h2 = hash13(floor(d * 420.0) + 17.0 + o);
     if (h2 > 0.9975) col += vec3(0.85, 0.8, 1.0) * 1.3;
-
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -70,7 +65,10 @@ const PAINT = /* glsl */ `
 /** paint the sky once into a cube map (`size` texels per face) */
 export function paintSky(renderer: WebGLRenderer, size = 1024, seed = 1): WebGLCubeRenderTarget {
   const target = new WebGLCubeRenderTarget(size, {
+    // HDR in 4 bytes a texel instead of 8: the sky is most of what a frame reads from memory
     type: HalfFloatType,
+    format: RGBFormat,
+    internalFormat: "R11F_G11F_B10F",
     generateMipmaps: true,
     minFilter: LinearMipmapLinearFilter,
     magFilter: LinearFilter,
@@ -107,6 +105,9 @@ export function makeSky(map: CubeTexture): { mesh: Mesh; material: ShaderMateria
       uMap: { value: map },
       uBeta: { value: 0 },
       uViewToWorld: { value: new Matrix3() },
+      /** where the black hole is (view space, unit length) and how big it looks (radians) */
+      uHoleAt: { value: new Vector3(0, 0, 1) },
+      uHoleSize: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vView;
@@ -120,9 +121,18 @@ export function makeSky(map: CubeTexture): { mesh: Mesh; material: ShaderMateria
       ${RELATIVITY}
       uniform samplerCube uMap;
       uniform mat3 uViewToWorld;
+      uniform vec3 uHoleAt;
+      uniform float uHoleSize;
       varying vec3 vView;
       void main() {
         vec3 seen = normalize(vView);
+        // light passing close to the hole is bent round it
+        float c1 = dot(seen, uHoleAt);
+        vec3 side = seen - uHoleAt * c1;
+        float s1 = length(side);
+        float angle = atan(s1, c1);
+        float from = angle - uHoleSize * uHoleSize * 1.6 / max(angle, 1e-3);
+        seen = uHoleAt * cos(from) + side / max(s1, 1e-4) * sin(from);
         vec3 src = seen;
         if (uBeta > 1e-4) {
           // where the light seen here really came from (moving fast, the sky crowds ahead)

@@ -104,7 +104,7 @@ button {
  * square rivets. No soft gradients, no blurred shadows. Light comes from the top left.
  *
  * .pix   a panel screwed on at its corners: outline, light bevel top/left, dark bevel bottom/right
- * .pbtn  a key with a hard thickness band that drops away when pressed
+ * .pbtn  a lit key of scratched plastic that sinks when pressed
  * .field an inset well
  */
 :root {
@@ -155,56 +155,126 @@ button {
   );
 }
 
+/* A lit key: thick, scratched plastic with a lamp under it, standing on a darker side in a dark
+   socket. The lamp comes up when you point at it. Pressing sinks the face by --down of its --tall
+   inside the key's own box, so nothing around it moves. */
 .pbtn {
-  --face: #3a3054;
-  --light: #5a4e7e;
-  --edge: #150f22;
+  --lamp: #7d6bb8;
+  --face: #322a4b;
+  --light: #5d5285;
+  --edge: #17122a;
+  --tall: 6px;
+  --down: 0px;
   position: relative;
+  isolation: isolate;
   font: 700 13px var(--font-pix);
   letter-spacing: 0.04em;
-  padding: 9px 16px 8px;
+  padding: calc(8px + var(--down)) 16px calc(7px + var(--tall) - var(--down));
   border: var(--px) solid #07050c;
   border-radius: 0;
-  background: var(--face);
-  color: var(--fg);
-  text-shadow: 0 var(--px) 0 #07050c;
-  box-shadow:
-    inset 0 var(--px) 0 var(--light),
-    inset 0 calc(var(--px) * -1) 0 var(--edge),
-    0 var(--px) 0 #07050c;
-  transform: translateY(0);
-  transition: transform 50ms steps(1);
+  background:
+    linear-gradient(#07050c, #07050c) 0 0 / 100% var(--down) no-repeat,
+    linear-gradient(rgb(0 0 0 / 0%), rgb(0 0 0 / 38%)) 0 100% / 100% calc(var(--tall) - var(--down)) no-repeat,
+    linear-gradient(var(--edge), var(--edge)) 0 100% / 100% calc(var(--tall) - var(--down)) no-repeat,
+    linear-gradient(var(--light), var(--light)) 0 var(--down) / 100% 2px no-repeat,
+    linear-gradient(var(--light), var(--light)) 0 0 / 2px 100% no-repeat,
+    var(--scratches) 0 var(--down) / 144px 144px,
+    linear-gradient(rgb(255 255 255 / 9%), transparent 45%, rgb(0 0 0 / 20%)),
+    var(--face);
+  image-rendering: pixelated;
+  color: #efe9ff;
+  text-shadow:
+    0 0 8px color-mix(in srgb, var(--lamp) 80%, #fff),
+    0 2px 0 rgb(0 0 0 / 40%);
 }
-.pbtn:hover:not(:disabled) {
-  --face: #443862;
+/* the lamp, shining through the face */
+.pbtn::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: var(--down) 0 calc(var(--tall) - var(--down));
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--lamp) 75%, transparent),
+    color-mix(in srgb, var(--lamp) 25%, transparent)
+  );
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--lamp) 45%, transparent);
+  opacity: 0.55;
+  transition: opacity 120ms steps(3);
+  pointer-events: none;
+}
+/* a glint runs over the face when you point at it */
+.pbtn::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: var(--down) 0 calc(var(--tall) - var(--down));
+  background: linear-gradient(
+      110deg,
+      transparent 40%,
+      rgb(255 255 255 / 26%) 40% 52%,
+      transparent 52% 56%,
+      rgb(255 255 255 / 15%) 56% 60%,
+      transparent 60%
+    )
+    no-repeat 130% 0 / 260% 100%;
+  pointer-events: none;
+}
+.pbtn:hover:not(:disabled)::before {
+  background-position: -40% 0;
+  transition: background-position 420ms linear;
+}
+/* no two neighbours are scratched alike */
+.pbtn:nth-child(even) {
+  background-position:
+    0 0,
+    0 100%,
+    0 100%,
+    0 var(--down),
+    0 0,
+    61px calc(37px + var(--down)),
+    0 0,
+    0 0;
+}
+.pbtn:hover:not(:disabled)::after,
+.pbtn:focus-visible::after {
+  opacity: 1;
 }
 .pbtn:active:not(:disabled) {
-  transform: translateY(var(--px));
-  box-shadow: inset 0 var(--px) 0 var(--edge);
+  --down: calc(var(--tall) - 1px);
 }
 .pbtn.primary {
-  --face: #6d4fc4;
-  --light: #9a7ee8;
-  --edge: #33226e;
+  --lamp: #a07bff;
+  --face: #4b34a0;
+  --light: #8e72ea;
+  --edge: #271860;
 }
-.pbtn.primary:hover:not(:disabled) {
-  --face: #7a5ad4;
+.pbtn.primary::after {
+  opacity: 0.9;
 }
 .pbtn.danger {
-  --face: #d23a2e;
-  --light: #f2705f;
-  --edge: #6e140d;
-}
-.pbtn.danger:hover:not(:disabled) {
-  --face: #e04436;
+  --lamp: #ff6a55;
+  --face: #7c2018;
+  --light: #c8503f;
+  --edge: #3f0c08;
 }
 .pbtn.small {
-  padding: 5px 10px 4px;
+  --tall: 5px;
+  padding: calc(4px + var(--down)) 10px calc(3px + var(--tall) - var(--down));
   font-size: 11px;
 }
+/* a dead key: stuck down, its lamp out */
 .pbtn:disabled {
-  opacity: 0.5;
+  --face: #2b253b;
+  --light: #3a334c;
+  --edge: #191426;
+  --down: calc(var(--tall) - 2px);
+  color: #857b9c;
+  text-shadow: none;
   cursor: not-allowed;
+}
+.pbtn:disabled::after {
+  opacity: 0;
 }
 
 .field {

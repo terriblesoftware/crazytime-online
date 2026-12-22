@@ -14,15 +14,15 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { makeBlackHole, type BlackHole } from "$space/blackHole";
 import { makeLogoClock, type LogoClock } from "$space/clocks";
-import { EMITTER_Y, FADE_TO, SAUCER_MODELS, SAUCER_PAINTS, makeSaucer, type Saucer } from "$space/saucer";
-import { ROCKET_PAINTS, makeRocket } from "$space/rocket";
+import { EMITTER_Y, makeAbductor } from "$space/abductor";
+import { makeLostTime } from "$space/lostTime";
+import { makePlanet } from "$space/planet";
+import { Post } from "$space/post";
 import { makeSky, paintSky } from "$space/sky";
+import { FLEET } from "$space/ships/fleet";
+import { FADE_TO, setShipTime } from "$space/ships/kit";
 import { makeStars } from "$space/stars";
 
 /**
@@ -30,7 +30,7 @@ import { makeStars } from "$space/stars";
  * it (stars pass with parallax, the gravity well and the melted clocks are landmarks seen in true
  * perspective), it can go relativistic (`setBeta`: the sky crowds ahead and shifts blue), and the
  * arrival cutscene flies the camera up into a flying saucer. Rendered small and scaled up with hard
- * pixels, with a lens pass that bends light round the black hole and a bloom for the glow.
+ * pixels and a glow (space/post.ts).
  */
 
 /** the arrival timeline, ms */
@@ -47,16 +47,11 @@ export const ABDUCTION = {
   pullTo: 4100,
 } as const;
 
-/** distant saucers drifting by now and then (decoration: other lobbies, symbolically) */
-const FLYERS = 14;
 /** beyond this a saucer has faded away into the haze */
 const FLYER_FAR = FADE_TO;
 
 /** size of one art pixel in CSS pixels */
 const PIXEL = 2;
-const UP = new Vector3(0, 1, 0);
-/** how much bigger the mothership is than the other saucers */
-const MOTHERSHIP_SCALE = 2.6;
 const smooth = (t: number) => t * t * (3 - 2 * t);
 function uniform(material: { uniforms: Record<string, { value: unknown } | undefined> }, name: string) {
   const u = material.uniforms[name];
@@ -64,84 +59,6 @@ function uniform(material: { uniforms: Record<string, { value: unknown } | undef
   return u;
 }
 const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
-
-const LENS = {
-  uniforms: {
-    tDiffuse: { value: null },
-    uHole: { value: new Vector2(-1, -1) },
-    uRadius: { value: 0 },
-    uAspect: { value: 1 },
-  },
-  vertexShader: /* glsl */ `
-    varying vec2 vUv;
-    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
-  `,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse;
-    uniform vec2 uHole;
-    uniform float uRadius;
-    uniform float uAspect;
-    varying vec2 vUv;
-    void main() {
-      if (uRadius <= 0.0) { gl_FragColor = texture2D(tDiffuse, vUv); return; }
-      vec2 d = (vUv - uHole) * vec2(uAspect, 1.0);
-      float r = length(d);
-      float rs = uRadius;
-      // light passing close is bent round: sample from where it really came from
-      float bent = r - rs * rs * 1.2 / max(r, 1e-4);
-      vec2 src = uHole + (d / max(r, 1e-4)) * bent / vec2(uAspect, 1.0);
-      vec3 col = texture2D(tDiffuse, src).rgb;
-      // the photon ring, and the shadow
-      float ring = exp(-pow((r - rs * 1.12) / (rs * 0.07), 2.0));
-      col += vec3(0.8, 0.6, 1.0) * ring * 0.8;
-      col *= smoothstep(rs * 1.0, rs * 1.06, r);
-      gl_FragColor = vec4(col, 1.0);
-    }
-  `,
-};
-
-const FINISH = {
-  uniforms: {
-    tDiffuse: { value: null },
-    uWhite: { value: 0 },
-    uBeam: { value: 0 },
-    uSize: { value: new Vector2(1, 1) },
-  },
-  vertexShader: LENS.vertexShader,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse;
-    uniform float uWhite;
-    uniform float uBeam;
-    uniform vec2 uSize;
-    varying vec2 vUv;
-    float bayer(vec2 p) {
-      vec2 q = mod(floor(p), 4.0);
-      float i = q.x + q.y * 4.0;
-      // 4x4 ordered dither
-      return mod(i * 7.0, 16.0) / 16.0 - 0.47;
-    }
-    void main() {
-      vec3 col = texture2D(tDiffuse, vUv).rgb;
-      // the painting's grade: deep blacks, high contrast, an indigo-violet cast
-      col = max(col - 0.012, 0.0);
-      col = pow(col, vec3(1.25)) * 1.45;
-      col *= vec3(1.0, 0.86, 1.0);
-      // soft limit so bright cores keep their colour
-      col = col / (1.0 + max(0.0, max(col.r, max(col.g, col.b)) - 1.0) * 0.6);
-      // a slight pixel-art palette: fewer levels, ordered dither between them
-      float levels = 40.0;
-      col = floor(col * levels + 0.5 + bayer(vUv * uSize) * 0.9) / levels;
-      // the tractor beam from above: cool light falling from the top of the view, with soft rays
-      if (uBeam > 0.0) {
-        float fall = pow(vUv.y, 2.2);
-        float rays = 0.8 + 0.2 * sin(vUv.x * 40.0 + vUv.y * 6.0);
-        col += vec3(0.45, 0.72, 1.0) * fall * rays * uBeam * 0.55;
-      }
-      col = mix(col, vec3(0.95, 0.98, 1.0), uWhite);
-      gl_FragColor = vec4(col, 1.0);
-    }
-  `,
-};
 
 type Mode =
   | { kind: "cruise" }
@@ -159,10 +76,15 @@ type Mode =
     };
 
 interface Flyer {
-  /** a saucer (spins as it drifts), or a rocket (flies nose first) */
-  readonly craft: { readonly group: Group; readonly materials: ShaderMaterial[] };
-  readonly kind: "saucer" | "rocket";
-  /** the mothership: much bigger, slower, and only now and then, far off */
+  readonly group: Group;
+  /** move its own parts (most ships turn, beat or run by themselves) */
+  readonly update: (t: number) => void;
+  /**
+   * how it goes: drifters turn by themselves, the rest
+   * fly nose first; "lost" things only tumble
+   */
+  readonly flight: "drift" | "ahead" | "lost";
+  /** the biggest ones: slower, and only now and then, far off */
   readonly rare: boolean;
   /** where it set off (out of sight), and its speed and heading (units per second) */
   readonly from: Vector3;
@@ -176,10 +98,7 @@ interface Flyer {
 export class Space {
   readonly canvas: HTMLCanvasElement;
   readonly #renderer: WebGLRenderer;
-  readonly #composer: EffectComposer;
-  readonly #lens: ShaderPass;
-  readonly #finish: ShaderPass;
-  readonly #bloom: UnrealBloomPass;
+  readonly #post: Post;
   /** the scene's parts by name, for benchmark() */
   readonly #parts = new Map<string, Object3D[]>();
   readonly #scene = new Scene();
@@ -189,10 +108,11 @@ export class Space {
   readonly #hole: BlackHole;
   /** the melted clock round the start screen's logo (shown by that screen only) */
   readonly #clock: LogoClock;
-  readonly #saucer: Saucer;
+  readonly #saucer = makeAbductor();
   readonly #flyers: Flyer[] = [];
-  /** scratch: a rocket's heading */
-  readonly #heading = new Vector3();
+  readonly #planet = makePlanet();
+  /** scratch: the point a ship flies towards */
+  readonly #ahead = new Vector3();
   /** fine dust lit by the beam round where you are taken: it streams down past you as you rise */
   readonly #dust: Points;
   readonly #dustMaterial: ShaderMaterial;
@@ -200,6 +120,8 @@ export class Space {
   #nextFlyer = 4;
   /** and when the next far-off one may (background traffic, far more often) */
   #nextFar = 1;
+  /** and when the next bit of lost time may tumble by (seldom) */
+  #nextLost = 25 + Math.random() * 60;
   readonly #timed: ShaderMaterial[];
   #mode: Mode = { kind: "cruise" };
   #beta = 0;
@@ -228,12 +150,16 @@ export class Space {
     this.#stars = stars.material;
     this.#scene.add(stars.points);
     this.#parts.set("stars", [stars.points]);
-    this.#hole = makeBlackHole(new Vector3(-170, -70, -360), new Vector3(0.25, 1, 0.55));
-    this.#scene.add(this.#hole.group);
+    this.#hole = makeBlackHole(
+      new Vector3(-170, -70, -360),
+      new Vector3(0.25, 1, 0.55),
+      new Vector3(0.24, 1, 0.12).normalize(),
+    );
+    this.#scene.add(this.#hole.group, this.#planet.group);
+    this.#parts.set("planet", [this.#planet.group]);
     this.#clock = makeLogoClock();
     this.#clock.mesh.visible = false;
     this.#scene.add(this.#clock.mesh);
-    this.#saucer = makeSaucer();
     this.#saucer.group.visible = false;
     this.#scene.add(this.#saucer.group);
 
@@ -272,75 +198,36 @@ export class Space {
       this.#dust.visible = false;
       this.#scene.add(this.#dust);
     }
-    // the traffic: mostly saucers, in every model and paint, and a couple of rockets
-    const { mothership, ...everyday } = SAUCER_MODELS;
-    const models = Object.values(everyday);
-    const paints = Object.values(SAUCER_PAINTS);
-    const rockets = Object.values(ROCKET_PAINTS);
-    for (let i = 0; i < FLYERS; i++) {
-      const rocket = i >= FLYERS - rockets.length;
-      let craft: Flyer["craft"];
-      if (rocket) {
-        craft = makeRocket(rockets[FLYERS - 1 - i] ?? ROCKET_PAINTS.retro);
-      } else {
-        const saucer = makeSaucer(
-          models[i % models.length] ?? SAUCER_MODELS.classic,
-          // the paints offset against the models, so every model comes in several colours
-          paints[(i + Math.floor(i / models.length)) % paints.length] ?? SAUCER_PAINTS.classic,
-        );
-        saucer.setBeam(0);
-        craft = saucer;
-      }
-      craft.group.visible = false;
-      craft.group.scale.setScalar(0.8 + Math.random() * 0.25);
-      this.#scene.add(craft.group);
+    // the traffic
+    const add = (group: Group, flight: Flyer["flight"], scale: number, options: Partial<Flyer> = {}) => {
+      group.visible = false;
+      group.scale.setScalar(scale);
+      this.#scene.add(group);
       this.#flyers.push({
-        craft,
-        kind: rocket ? "rocket" : "saucer",
+        group,
+        flight,
+        update: () => undefined,
         rare: false,
         from: new Vector3(),
         velocity: new Vector3(),
         start: 0,
         duration: 0,
         active: false,
+        ...options,
+      });
+    };
+    for (const { make, flight, rare } of Object.values(FLEET)) {
+      const ship = make();
+      add(ship.group, flight, rare ?? 0.85 + Math.random() * 0.25, {
+        rare: rare !== undefined,
+        update: ship.update,
       });
     }
+    for (const thing of makeLostTime()) add(thing, "lost", 0.55 + Math.random() * 0.2);
 
-    // and the mothership
-    {
-      const craft = makeSaucer(mothership, SAUCER_PAINTS.chrome);
-      craft.setBeam(0);
-      craft.group.visible = false;
-      craft.group.scale.setScalar(MOTHERSHIP_SCALE);
-      this.#scene.add(craft.group);
-      this.#flyers.push({
-        craft,
-        kind: "saucer",
-        rare: true,
-        from: new Vector3(),
-        velocity: new Vector3(),
-        start: 0,
-        duration: 0,
-        active: false,
-      });
-    }
+    this.#timed = [this.#stars, ...this.#hole.materials, this.#clock.material, ...this.#saucer.materials];
 
-    this.#timed = [
-      this.#stars,
-      ...this.#hole.materials,
-      this.#clock.material,
-      ...this.#saucer.materials,
-      ...this.#flyers.flatMap((f) => f.craft.materials),
-    ];
-
-    this.#composer = new EffectComposer(this.#renderer);
-    this.#composer.addPass(new RenderPass(this.#scene, this.#camera));
-    this.#lens = new ShaderPass(LENS);
-    this.#composer.addPass(this.#lens);
-    this.#bloom = new UnrealBloomPass(new Vector2(256, 256), 0.6, 0.3, 0.4);
-    this.#composer.addPass(this.#bloom);
-    this.#finish = new ShaderPass(FINISH);
-    this.#composer.addPass(this.#finish);
+    this.#post = new Post(this.#renderer);
 
     this.#resize();
     addEventListener("resize", this.#resize);
@@ -418,7 +305,7 @@ export class Space {
     return this.#flyers
       .filter((f) => f.active)
       .map((f) => {
-        const p = f.craft.group.position;
+        const p = f.group.position;
         const ndc = p.clone().project(this.#camera);
         return { x: ndc.x, y: ndc.y, distance: Math.round(p.distanceTo(this.#camera.position)) };
       });
@@ -468,8 +355,8 @@ export class Space {
     this.#mode = { kind: "cruise" };
     this.#saucer.group.visible = false;
     this.#dust.visible = false;
-    uniform(this.#finish, "uWhite").value = 0;
-    uniform(this.#finish, "uBeam").value = 0;
+    this.#post.uniforms.uWhite.value = 0;
+    this.#post.uniforms.uBeam.value = 0;
     if (!this.#running) this.#step(0, performance.now());
   }
 
@@ -483,6 +370,7 @@ export class Space {
   dispose(): void {
     this.setLive(false);
     removeEventListener("resize", this.#resize);
+    this.#post.dispose();
     this.#renderer.dispose();
   }
 
@@ -508,16 +396,17 @@ export class Space {
     for (const f of this.#flyers) {
       if (!f.active) continue;
       const age = t - f.start;
-      const g = f.craft.group;
+      const g = f.group;
       g.position.copy(f.from).addScaledVector(f.velocity, age);
-      if (f.kind === "saucer") {
-        // a saucer bobs, spins and sways as it drifts
-        g.position.y += Math.sin(t * 1.3 + f.start) * 2;
-        g.rotation.set(0, t * 0.4, Math.sin(t * 0.9 + f.start) * 0.12);
+      f.update(t);
+      if (f.flight === "ahead") {
+        g.lookAt(this.#ahead.copy(g.position).add(f.velocity));
+      } else if (f.flight === "lost") {
+        g.rotation.set(f.start + t * 0.31, t * 0.23, t * 0.17);
       } else {
-        // a rocket flies nose first, rolling slowly round its length
-        g.quaternion.setFromUnitVectors(UP, this.#heading.copy(f.velocity).normalize());
-        g.rotateY(t * 0.5 + f.start);
+        // it bobs and sways as it drifts
+        g.position.y += Math.sin(t * 1.3 + f.start) * 2;
+        g.rotation.set(0, 0, Math.sin(t * 0.9 + f.start) * 0.12);
       }
       if (age >= f.duration) {
         f.active = false;
@@ -535,20 +424,25 @@ export class Space {
       this.#nextFar = t + 1.5 + Math.random() * 3.5;
       this.#launch(t, eye, look, Math.random() < 0.8 ? "background" : "horizon");
     }
+    // and very seldom something lost in time tumbles by, quite near
+    if (t >= this.#nextLost) {
+      this.#nextLost = t + 70 + Math.random() * 110;
+      this.#launch(t, eye, look, "lost");
+    }
   }
 
   /** send an idle saucer along a line through a point in the view; both ends out of sight */
-  #launch(t: number, eye: Vector3, look: Quaternion, kind: "near" | "background" | "horizon"): void {
-    // any idle craft, so every model gets its turn (mostly saucers: most of the pool); now and
-    // then, far off, the mothership
-    const mothership = this.#flyers.find((f) => f.rare && !f.active);
-    const rare = mothership && kind !== "near" && Math.random() < 1 / 14;
-    const idles = this.#flyers.filter((f) => !f.active && !f.rare);
-    const idle = rare ? mothership : idles[Math.floor(Math.random() * idles.length)];
+  #launch(t: number, eye: Vector3, look: Quaternion, kind: "near" | "background" | "horizon" | "lost"): void {
+    // any idle craft, so every model gets its turn; now and then, far off, one of the giants
+    const rare = kind !== "near" && kind !== "lost" && Math.random() < 1 / 12;
+    const idles = this.#flyers.filter(
+      (f) => !f.active && f.rare === rare && (f.flight === "lost") === (kind === "lost"),
+    );
+    const idle = idles[Math.floor(Math.random() * idles.length)];
     if (!idle) return;
     const ahead = new Vector3(0, 0, -1).applyQuaternion(look);
     const lift =
-      kind === "near"
+      kind === "near" || kind === "lost"
         ? -0.2 + Math.random() * 0.6
         : kind === "background"
           ? 0.04 + Math.random() * 0.5
@@ -561,9 +455,11 @@ export class Space {
     const distance =
       kind === "near"
         ? 220 + Math.random() ** 1.5 * 480
-        : kind === "background"
-          ? 650 + Math.random() * 550
-          : 700 + Math.random() * 600;
+        : kind === "lost"
+          ? 130 + Math.random() * 90
+          : kind === "background"
+            ? 650 + Math.random() * 550
+            : 700 + Math.random() * 600;
     const via = eye.clone().addScaledVector(through, distance);
     if (!this.#inView(via)) return;
     // across the view (either way) for the background; off into the distance or out of it on
@@ -586,7 +482,7 @@ export class Space {
     if (heading.lengthSq() < 1e-3) return;
     heading.normalize();
     // walk out both ways until out of sight
-    const step = kind === "near" ? 20 : 40;
+    const step = kind === "near" || kind === "lost" ? 20 : 40;
     const from = via.clone();
     for (let i = 0; i < 300 && !this.#hidden(from, eye); i++) from.addScaledVector(heading, -step);
     const to = via.clone();
@@ -595,17 +491,19 @@ export class Space {
     const speed =
       kind === "near"
         ? 35 + Math.random() * 45
-        : kind === "background"
-          ? 40 + Math.random() * 50
-          : 50 + Math.random() * 60;
+        : kind === "lost"
+          ? 7 + Math.random() * 6
+          : kind === "background"
+            ? 40 + Math.random() * 50
+            : 50 + Math.random() * 60;
     idle.from.copy(from);
     // the big one drifts by slowly
     idle.velocity.copy(heading).multiplyScalar(idle.rare ? speed * 0.55 : speed);
     idle.start = t;
     idle.duration = from.distanceTo(to) / idle.velocity.length();
     idle.active = true;
-    idle.craft.group.position.copy(from);
-    idle.craft.group.visible = true;
+    idle.group.position.copy(from);
+    idle.group.visible = true;
   }
 
   /** render scale override for benchmark() (null: PIXEL) */
@@ -613,7 +511,7 @@ export class Space {
 
   /**
    * Dev tool: GPU time per frame (ms, median of `frames`) of the whole space, then with each part
-   * of the scene or each post pass switched off in turn (the difference is that part's cost), at
+   * of the scene or the glow switched off in turn (the difference is that part's cost), at
    * other render scales, plus the one-off cost of painting the sky. Needs
    * EXT_disjoint_timer_query_webgl2 (a real GPU).
    */
@@ -627,7 +525,7 @@ export class Space {
     this.#parts.set("clock", [this.#clock.mesh]);
     this.#parts.set(
       "saucers",
-      this.#flyers.map((f) => f.craft.group),
+      this.#flyers.map((f) => f.group),
     );
     const after = () => new Promise((r) => requestAnimationFrame(() => r(null)));
     const measure = async (): Promise<number> => {
@@ -667,15 +565,9 @@ export class Space {
       out[`- ${name}`] = Math.round((full - (await measure())) * 1000) / 1000;
       objects.forEach((o, i) => (o.visible = was[i] ?? true));
     }
-    for (const [name, pass] of [
-      ["lens pass", this.#lens],
-      ["bloom pass", this.#bloom],
-      ["finish pass", this.#finish],
-    ] as const) {
-      pass.enabled = false;
-      out[`- ${name}`] = Math.round((full - (await measure())) * 1000) / 1000;
-      pass.enabled = true;
-    }
+    this.#post.glow = false;
+    out["- glow"] = Math.round((full - (await measure())) * 1000) / 1000;
+    this.#post.glow = true;
     for (const scale of [3, 1.5, 1]) {
       this.#pixel = scale;
       this.#resize();
@@ -708,10 +600,9 @@ export class Space {
     // setting a canvas's size clears it (even to the same size): only when it really changes
     if (this.canvas.width === w && this.canvas.height === h) return;
     this.#renderer.setSize(w, h, false);
-    this.#composer.setSize(w, h);
+    this.#post.setSize(w, h);
     this.#camera.aspect = w / h;
     this.#camera.updateProjectionMatrix();
-    uniform(this.#finish, "uSize").value = new Vector2(w, h);
     if (!this.#running) this.#step(0, performance.now());
   };
 
@@ -792,6 +683,9 @@ export class Space {
     this.#fly(t, camera.position, cruiseLook);
 
     if (this.#clock.mesh.visible) this.#clock.update(t, camera);
+    setShipTime(t);
+    this.#planet.update(t);
+    this.#hole.face(camera);
     for (const m of this.#timed) {
       const u = m.uniforms.uTime;
       if (u) u.value = t;
@@ -803,19 +697,15 @@ export class Space {
     uniform(this.#stars, "uCamera").value = camera.position.clone();
     uniform(this.#stars, "uTravel").value = this.#travel.clone();
 
-    // where the black hole is on screen, for the lens
-    const centre = this.#hole.centre.clone().project(camera);
+    // where the black hole is and how big it looks, for the sky to bend round
     const toHole = this.#hole.centre.clone().sub(camera.position);
-    const ahead = toHole.dot(new Vector3(0, 0, -1).applyQuaternion(camera.quaternion)) > 0;
-    const angular = Math.atan((this.#hole.radius * 1.25) / toHole.length());
-    const radius = ahead ? Math.tan(angular) / Math.tan(((camera.fov / 2) * Math.PI) / 180) / 2 : 0;
-    uniform(this.#lens, "uHole").value = new Vector2(centre.x * 0.5 + 0.5, centre.y * 0.5 + 0.5);
-    uniform(this.#lens, "uRadius").value = radius;
-    uniform(this.#lens, "uAspect").value = camera.aspect;
-    uniform(this.#finish, "uWhite").value = white;
-    uniform(this.#finish, "uBeam").value = beamGlow;
+    uniform(this.#sky, "uHoleSize").value = Math.atan(this.#hole.radius / toHole.length());
+    uniform(this.#sky, "uHoleAt").value = toHole.transformDirection(camera.matrixWorldInverse);
 
-    this.#composer.render(dt);
+    this.#post.uniforms.uWhite.value = white;
+    this.#post.uniforms.uBeam.value = beamGlow;
+
+    this.#post.render(this.#scene, camera);
   }
 }
 

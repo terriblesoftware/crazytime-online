@@ -123,6 +123,8 @@ session.onCue((cue) => {
   }
 });
 
+export type SeatRow = ReturnType<typeof seatRows>[number];
+
 /** the match tab's list: the seat order, the same for everyone */
 export function seatRows(lobby: LobbyModel) {
   return (lobby.game.match?.seats ?? []).map((seat, i) => {
@@ -135,6 +137,8 @@ export function seatRows(lobby: LobbyModel) {
       bot: player?.bot ?? null,
       offline: player?.online === false,
       skin: player?.skin,
+      /** cards still in their pile */
+      cards: seat.hidden,
     };
   });
 }

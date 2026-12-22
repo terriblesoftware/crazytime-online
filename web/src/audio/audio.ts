@@ -17,7 +17,10 @@ export type Sfx =
   | "shuffle"
   | "win"
   | "chime"
-  | "deny";
+  | "deny"
+  | "ratchet"
+  | "clink"
+  | "clunk";
 
 // under the app's base path, like the art (a deployment may live in a subfolder)
 const BASE = import.meta.env.BASE_URL;
@@ -219,6 +222,22 @@ const SYNTHS: Record<Exclude<Sfx, "tick" | "tack">, (v: Voice) => void> = {
       v.tone("square", f, f, 220, 0.06, i * 90);
     });
     v.tone("triangle", 1567.98, 1567.98, 700, 0.06, 460);
+  },
+  // a screw being turned
+  ratchet: (v) => {
+    for (let i = 0; i < 9; i++) v.noise(12, "bandpass", 3400 - i * 90, 2200, 0.16, i * 72, 3);
+  },
+  // the screw landing somewhere below
+  clink: (v) => {
+    [0, 95, 150].forEach((at, i) => {
+      v.tone("triangle", 3100 - i * 260, 2900 - i * 260, 70, 0.07 / (i + 1), at);
+    });
+  },
+  // sheet metal coming out of its slot, or into it
+  clunk: (v) => {
+    v.tone("triangle", 210, 90, 130, 0.3);
+    v.noise(70, "bandpass", 900, 400, 0.4, 0, 1.4);
+    v.noise(40, "bandpass", 1700, 1100, 0.18, 55, 2);
   },
   chime: (v) => {
     v.tone("sine", 880, 880, 260, 0.12);

@@ -181,6 +181,12 @@ export function handSvg(kind: HandKind, skin: HandSkin = DEFAULT_SKIN): string {
   return `<svg viewBox="0 0 ${HAND_W} ${HAND_H}" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
 }
 
+/** a player's own colour, from their sleeve */
+export function playerColour(skin: HandSkin = DEFAULT_SKIN): string {
+  if (skin === "Robot") return "#5b7478";
+  return SLEEVES[skin.Human.sleeve]?.light ?? "#7a66a8";
+}
+
 /** 1px-per-pixel canvas for textures (scale with nearest-neighbour filtering) */
 export function handCanvas(kind: HandKind, skin: HandSkin = DEFAULT_SKIN): HTMLCanvasElement {
   const canvas = document.createElement("canvas");

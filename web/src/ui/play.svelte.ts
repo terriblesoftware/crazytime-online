@@ -12,7 +12,7 @@ import { lookChooser } from "$ui/lookChooser.svelte";
 import { t } from "$i18n/en";
 
 /** how long the NEW ROUND banner stays up */
-export const BANNER_MS = 1100;
+export const BANNER_MS = 1900;
 /** how long the ERROR! splash stays up */
 export const SPLASH_MS = 1100;
 

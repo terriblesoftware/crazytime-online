@@ -58,7 +58,7 @@
   style:--rules-max="{RULES_MAX}px"
   style:--side-width="{sideWidth}px"
 >
-  <Rules rules={lobby.game.rules} host={isHost(lobby)} />
+  <Rules rules={lobby.game.rules} host={isHost(lobby)} waiting={lobby.game.match === null} />
   <main class="stage">
     <Square {lobby} />
   </main>

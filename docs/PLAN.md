@@ -416,7 +416,25 @@ the error state either way, so such a move triggers no rules. "The winner of the
 goes next" does nothing if they left or are watching. The portal clock never hints at the count
 direction · D102 (user, 2026-12-22) bots are a normal part of the game, on by default
 (`CRAZYTIME_BOTS=0` turns them off); the autopilot the test scripts use has its own switch, off by
-default (`CRAZYTIME_DEV_AUTOPILOT=1`, set by `just server`) · D81 performance switches
+default (`CRAZYTIME_DEV_AUTOPILOT=1`, set by `just server`) · D103 (user, 2026-12-22; replaces the
+rockets and the thin lens of D92) picked from a page of concepts: thirteen ships of their own (src/space/ships: lens, pocket watch, halo, lantern, hourglass,
+orrery, clock tower, courier, manta, hauler, liner, shard, tuning fork) fly among the saucers;
+a truer black hole (gas in front of the shadow, the arch over it, the sky bent round it), a deeper
+nebula and a ringed planet; very seldom one gear, hand, spring or watch tumbles by. In the classic
+look: the match tab lists everyone's
+hand and cards left, NEW ROUND comes down on a sign, a cup and falling gears for the match winner, a
+gleam on the logo, and buttons are keys that sink. The space draws its glow and
+grading in one pass (src/space/post.ts), in under half the GPU time · D104 (user, 2026-12-22; round two of the concepts)
+new saucers instead of the old ones (src/space/ships/saucers.ts: the classic disc with small blinking
+lights, which also abducts you, and the bell, in five paints) and two rare motherships
+(ships/motherships.ts: the ark, a tube with turning rings, and the slab). In the classic look: a
+reported error is a red rubber stamp with the reporter's name; the lobby code is typed onto flap
+tiles; the rack shows its empty places; between matches a melting clock bounces about on the empty CRT
+(never during a match); buttons are scratched plastic lit from below. The side
+panel's empty wall, where there is room: on the match tab a window onto clockwork
+(src/space/clockwork.ts, ui/WorksWindow.svelte), always seen from straight in front, with wheels at
+0, 45 and 90 degrees; on the setup tab a seam and four small screws that nothing says come out, with a
+service bay behind the panel (ui/ServicePanel.svelte) · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

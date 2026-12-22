@@ -75,6 +75,8 @@ export function makeStars(count = 4200, seed = 3): { points: Points; material: S
         vGlint = size > 4.0 ? 1.0 : 0.0;
         vSize = size;
         gl_Position = projectionMatrix * vec4(dir * dist, 1.0);
+        // behind every ship and planet, however near its parallax makes it seem
+        gl_Position.z = gl_Position.w * 0.99999;
         // near stars a little bigger
         gl_PointSize = (size + (dist < 60.0 && size < 4.0 ? 1.0 : 0.0));
       }

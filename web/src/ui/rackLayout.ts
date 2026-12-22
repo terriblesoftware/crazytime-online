@@ -19,3 +19,17 @@ export function rackLayout(width: number, gap: number): RackLayout {
   const columns = share(3) >= MIN_CARD ? 3 : 2;
   return { columns, size: Math.max(1, share(columns)) };
 }
+
+/**
+ * How many places the rack shows: rows of them as far down as it reaches, and never fewer than the
+ * cards need, so there is always an empty place for the next rule unless the rack is full.
+ */
+export function rackPlaces(
+  cards: number,
+  { columns, size }: RackLayout,
+  height: number,
+  gap: number,
+): number {
+  const rows = Math.floor((height + gap) / (size + gap));
+  return Math.max(rows, Math.ceil(cards / columns)) * columns;
+}

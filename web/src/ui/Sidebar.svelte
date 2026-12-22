@@ -1,13 +1,16 @@
 <script lang="ts">
   import PerfToggles from "$ui/PerfToggles.svelte";
+  import PlayerPlate from "$ui/PlayerPlate.svelte";
   import Knob from "$ui/Knob.svelte";
+  import ServicePanel from "$ui/ServicePanel.svelte";
+  import WorksWindow from "$ui/WorksWindow.svelte";
   import { session } from "$app/session.svelte";
   import { isHost, isSpectating, playerName, type LobbyModel } from "$model/model";
   import { t } from "$i18n/en";
   import ErrorTrace from "$ui/ErrorTrace.svelte";
   import LobbyPanel from "$ui/LobbyPanel.svelte";
   import NameDialog from "$ui/NameDialog.svelte";
-  import { TABS, lobbySettings, panel, seatRows, hasAddedRules, spectate, botLevel } from "$ui/panel.svelte";
+  import { TABS, lobbySettings, panel, seatRows, hasAddedRules, spectate } from "$ui/panel.svelte";
   import { scrollTabs } from "$ui/logScroll.svelte";
   import { SETTINGS_FIELDS } from "$ui/settingsDraft";
 
@@ -85,7 +88,12 @@
     {/each}
   </div>
 
-  <div class="body" bind:this={body}>
+  <div
+    class="body"
+    class:walled={tab === "match" || tab === "settings"}
+    class:client={tab === "client"}
+    bind:this={body}
+  >
     {#if tab === "match"}
       <h3 class="label">{t.sidebar.seatOrder}</h3>
       {#if seats.length === 0}
@@ -93,21 +101,12 @@
       {:else}
         <ol class="players">
           {#each seats as seat (seat.id)}
-            <li class:me={seat.you} class:off={seat.offline}>
-              <span class="n">{seat.n}</span>
-              <span class="who">
-                {seat.name}
-                {#if seat.you}<em>{t.lobby.you}</em>{/if}
-                {#if seat.bot}<small class="tagline">
-                    {t.lobby.botDifficulty(botLevel(seat.bot))}
-                  </small>{/if}
-                {#if seat.offline}<small class="tagline">{t.lobby.offline}</small>{/if}
-              </span>
-            </li>
+            <PlayerPlate {seat} />
           {/each}
         </ol>
         <p class="note">{t.sidebar.seatNote}</p>
       {/if}
+      <div class="rest"><WorksWindow /></div>
     {:else if tab === "log"}
       <h3 class="label">{t.sidebar.actions}</h3>
       <ol class="log">
@@ -182,6 +181,7 @@
           {#if host}<button class="pbtn primary small apply" type="submit">{t.settings.apply}</button>{/if}
         </fieldset>
       </form>
+      <div class="rest"><ServicePanel /></div>
     {:else}
       <h3 class="label">{t.sidebar.clientSettings}</h3>
       <div class="console">
@@ -374,6 +374,26 @@
     padding: 14px;
     min-height: 0;
   }
+  /* the wall that is left under a tab's own things, down to the footer and out to the edges */
+  .walled {
+    display: flex;
+    flex-direction: column;
+  }
+  .client {
+    container-type: size;
+    padding-bottom: 4px;
+  }
+  .walled > :global(*) {
+    flex-shrink: 0;
+  }
+  .walled > .rest {
+    flex: 1 1 0;
+    min-height: 0;
+    position: relative;
+    margin: 0 -14px -14px;
+    overflow: hidden;
+    container-type: size;
+  }
   h3 {
     margin: 0 0 10px;
   }
@@ -389,41 +409,7 @@
     margin: 0 0 12px;
     padding: 0;
     display: grid;
-    gap: 4px;
-  }
-  .players li {
-    position: relative;
-    display: grid;
-    grid-template-columns: 22px 1fr auto;
-    align-items: center;
-    gap: 8px;
-    padding: 5px 8px;
-    border: 2px solid transparent;
-  }
-  .players li.me {
-    background: var(--panel-2);
-    border-color: var(--accent);
-  }
-  .players li.off {
-    opacity: 0.45;
-  }
-  .n {
-    font: 20px var(--font-term);
-    color: var(--muted);
-  }
-  .who {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .who em {
-    font-style: normal;
-    color: var(--muted);
-    margin-left: 4px;
-  }
-  .tagline {
-    display: block;
-    font: 9px var(--font-pix);
-    color: var(--muted);
+    gap: 7px;
   }
   .log {
     list-style: none;
@@ -564,7 +550,8 @@
   }
   /* a perforated steel grille in a recessed frame, the cone's shadow faintly behind it */
   .speaker {
-    height: 70px;
+    /* gives way when it is tight, so the client tab fits without scrolling */
+    height: clamp(44px, 100cqh - 730px, 70px);
     border: 3px solid #07050c;
     background:
       radial-gradient(closest-side, rgb(0 0 0 / 35%), transparent),
@@ -580,7 +567,7 @@
   .keys {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 5px 10px;
+    gap: 4px 10px;
     font-size: 13px;
   }
 </style>

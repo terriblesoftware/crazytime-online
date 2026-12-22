@@ -1,10 +1,12 @@
 /**
  * Feeding rule cards to the shredder on the rules wall. Its slot is wide: up to three cards fit
  * side by side, each in a free spot. A card offered to it (dropped in, or the card in the reader when
- * the shredder is clicked) waits in the slot for a confirmation; confirming sends every waiting card
- * in to be chewed up, and only once a card is gone is its rule removed. Refused straight away when
- * not allowed (not the host, a built-in rule), when the card is already there, or when the slot is
- * full. Pure; the server still decides whether a rule can be removed.
+ * the shredder is clicked) waits in the slot for a confirmation; confirming removes the rules of all
+ * the waiting cards and sends the cards in to be chewed up. The rules go right away, not once the
+ * chewing is done: by then the server has long taken them out, so a shredded card never comes back.
+ * Refused straight away when not allowed (not the host, a built-in rule), when the card is already
+ * there, or when the slot is full. A waiting card whose rule goes some other way (the rules are
+ * reset) goes with it. Pure; the server still decides whether a rule can be removed.
  */
 import type { CardSource } from "$input/cardDrag";
 
@@ -26,15 +28,16 @@ export type ShredEvent =
   | { readonly type: "offer"; readonly id: number; readonly from: CardSource; readonly allowed: boolean }
   | { readonly type: "confirm" }
   | { readonly type: "cancel" }
-  | { readonly type: "chewed"; readonly id: number };
+  | { readonly type: "chewed"; readonly id: number }
+  /** the rules in play changed */
+  | { readonly type: "rules"; readonly ids: readonly number[] };
 
 export type ShredOutcome =
   | { readonly kind: "refused" }
   /** the waiting cards go back where they came from */
   | { readonly kind: "returned"; readonly cards: readonly ShredCard[] }
-  | { readonly kind: "chewing"; readonly ids: readonly number[] }
-  /** this card is gone: remove its rule */
-  | { readonly kind: "remove"; readonly id: number };
+  /** these cards go in: remove their rules */
+  | { readonly kind: "chewing"; readonly ids: readonly number[] };
 
 export const SHRED_IDLE: ShredState = { cards: [] };
 
@@ -75,10 +78,11 @@ export function shredStep(
     case "chewed": {
       const card = state.cards.find((c) => c.id === event.id && c.phase === "chewing");
       if (!card) return { state };
-      return {
-        state: { cards: state.cards.filter((c) => c !== card) },
-        outcome: { kind: "remove", id: card.id },
-      };
+      return { state: { cards: state.cards.filter((c) => c !== card) } };
+    }
+    case "rules": {
+      const cards = state.cards.filter((c) => c.phase === "chewing" || event.ids.includes(c.id));
+      return { state: cards.length === state.cards.length ? state : { cards } };
     }
   }
 }

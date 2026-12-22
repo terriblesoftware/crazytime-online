@@ -192,6 +192,9 @@ fn route(message: ClientMessage) -> Route {
         ClientMessage::CancelMatch => host(HostMessage::CancelMatch),
         ClientMessage::AddBot(difficulty) => host(HostMessage::AddBot(difficulty)),
         ClientMessage::AddNewRule => host(HostMessage::AddNewRule),
+        ClientMessage::AddChosenRule { criteria, rule } => {
+            host(HostMessage::AddChosenRule { criteria, rule })
+        }
         ClientMessage::RemoveRule(id) => host(HostMessage::RemoveRule(id)),
     }
 }

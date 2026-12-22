@@ -91,10 +91,10 @@ await page.locator(".rack [data-rule]").last().click();
 await page.waitForTimeout(300);
 await page.locator(".shredder").click();
 await page.waitForTimeout(250);
-const cellsBefore = await page.locator(".rack .cell").count();
+const cellsBefore = await page.locator(".rack .cell[data-slot]").count();
 await page.locator(".shredder .key.yes").click();
 await page.waitForTimeout(80);
-if ((await page.locator(".rack .cell").count()) !== cellsBefore - 1) fail("the rack slot should go as soon as shredding starts");
+if ((await page.locator(".rack .cell[data-slot]").count()) !== cellsBefore - 1) fail("the rack slot should go as soon as shredding starts");
 await page.waitForTimeout(420);
 await wall.screenshot({ path: `${out}/7-chewing.png` });
 await page.waitForTimeout(800);
@@ -120,8 +120,24 @@ for (let i = 0; i < 3; i++) {
 }
 if ((await page.locator(".shredder .feeder").count()) !== 3) fail("three cards should wait side by side");
 await wall.screenshot({ path: `${out}/10-three.png` });
+// a shredded card never shows up in the rack again, not even for a moment
+await page.evaluate(() => {
+  const racked = () => [...document.querySelectorAll(".rack .cell[data-slot]")].map((c) => c.dataset.slot);
+  const seen = { fewest: racked().length, back: false };
+  globalThis.__racked = seen;
+  const look = () => {
+    const n = racked().length;
+    if (n > seen.fewest) seen.back = true;
+    seen.fewest = Math.min(seen.fewest, n);
+    requestAnimationFrame(look);
+  };
+  look();
+});
 await page.locator(".shredder .key.yes").click();
 await page.waitForFunction((n) => globalThis.__session.model.lobby.game.rules.length === n - 3, three, { timeout: 6000 }).catch(() => fail("not all three were shredded"));
+await page.waitForFunction(() => !document.querySelector(".shredder .feeder"), null, { timeout: 6000 }).catch(() => fail("cards stuck in the shredder"));
+await page.waitForTimeout(500);
+if (await page.evaluate(() => globalThis.__racked.back)) fail("a shredded card came back to the rack");
 await page.screenshot({ path: `${out}/9-page.png` });
 console.log(problems.length ? "FAIL" : "PASS", "rules wall");
 console.log("problems:", problems.length ? problems.join("\n") : "none");

@@ -817,3 +817,45 @@ fn level_infinity_never_makes_a_mistake() {
         }
     }
 }
+
+#[test]
+fn the_host_can_choose_the_cards_of_a_new_rule() {
+    let mut sim = three_players();
+    let choose = |criteria: &str| HostMessage::AddChosenRule {
+        criteria: criteria.into(),
+        rule: "next player is skipped in turn".into(),
+    };
+    let rules = |sim: &Sim| {
+        serde_json::to_value(sim.lobby.game().rule_manager.active_rules_info()).unwrap()
+    };
+    let refused = |sim: &Sim| {
+        sim.log("host")
+            .iter()
+            .filter(|m| matches!(m, ServerMessage::Error(ErrorMessage::RuleCardUnavailable)))
+            .count()
+    };
+    let sun = "When the revealed card is of type Sun";
+    sim.host(choose(sun));
+    assert_eq!(rules(&sim)[2]["criteria"]["english"], sun);
+    assert_eq!(
+        rules(&sim)[2]["rule"]["english"],
+        "next player is skipped in turn"
+    );
+
+    // a card in play, a default rule's card and one that does not exist: refused, nothing used up
+    sim.host(choose("When the revealed card is of type Watch"));
+    sim.host(HostMessage::AddChosenRule {
+        criteria: sun.into(),
+        rule: "next player should count 01:00".into(),
+    });
+    sim.host(choose("When the revealed card is of type TimeMachine"));
+    sim.host(choose("When it rains"));
+    assert_eq!(refused(&sim), 4);
+    assert_eq!(rules(&sim).as_array().unwrap().len(), 3);
+
+    // removed, both cards are free again (and nobody but the host can choose)
+    sim.host(HostMessage::RemoveRule(2));
+    sim.host(choose("When the revealed card is of type Watch"));
+    assert_eq!(rules(&sim).as_array().unwrap().len(), 3);
+    assert_eq!(refused(&sim), 4);
+}

@@ -24,6 +24,7 @@ import { makeSky, paintSky } from "$space/sky";
 import { FLEET } from "$space/ships/fleet";
 import { FADE_TO, setShipTime } from "$space/ships/kit";
 import { makeStars } from "$space/stars";
+import { SHORTEST_FRAME_MS } from "$lib/frames";
 
 /**
  * The space the whole game happens in: one 3D scene behind every screen. The ship cruises through
@@ -130,6 +131,9 @@ export class Space {
   #last = 0;
   #frame = 0;
   #running = false;
+  readonly #shown = new ResizeObserver(() => {
+    this.#resize();
+  });
   readonly #hosts: { el: HTMLElement; logoClock: boolean }[] = [];
 
   constructor() {
@@ -160,7 +164,6 @@ export class Space {
     this.#clock = makeLogoClock();
     this.#clock.mesh.visible = false;
     this.#scene.add(this.#clock.mesh);
-    this.#saucer.group.visible = false;
     this.#scene.add(this.#saucer.group);
 
     {
@@ -200,7 +203,6 @@ export class Space {
     }
     // the traffic
     const add = (group: Group, flight: Flyer["flight"], scale: number, options: Partial<Flyer> = {}) => {
-      group.visible = false;
       group.scale.setScalar(scale);
       this.#scene.add(group);
       this.#flyers.push({
@@ -232,6 +234,9 @@ export class Space {
     this.#resize();
     addEventListener("resize", this.#resize);
     this.#precompile();
+    // what is not in the air is taken out of the scene: three.js walks through hidden things too, every frame
+    for (const f of this.#flyers) this.#scene.remove(f.group);
+    this.#scene.remove(this.#saucer.group);
   }
 
   /**
@@ -254,6 +259,7 @@ export class Space {
   attach(host: HTMLElement, options: { logoClock?: boolean } = {}): void {
     this.#hosts.push({ el: host, logoClock: options.logoClock ?? false });
     host.appendChild(this.canvas);
+    this.#shown.observe(host);
     this.#showClock();
     this.#resize();
     // moving a WebGL canvas can leave it blank until it is drawn again: draw now, before the
@@ -269,10 +275,12 @@ export class Space {
   detach(host: HTMLElement): void {
     const i = this.#hosts.findLastIndex((h) => h.el === host);
     if (i >= 0) this.#hosts.splice(i, 1);
+    this.#shown.unobserve(host);
     const top = this.#hosts.at(-1);
     this.#showClock();
     if (top) {
       top.el.appendChild(this.canvas);
+      this.#resize();
       this.#step(0, performance.now());
     } else {
       // nobody is looking: stop drawing
@@ -289,10 +297,11 @@ export class Space {
     if (live) {
       this.#last = performance.now();
       const tick = (now: number) => {
+        this.#frame = requestAnimationFrame(tick);
+        if (this.#mode.kind === "cruise" && this.#beta === 0 && now - this.#last < SHORTEST_FRAME_MS) return;
         const dt = Math.min(0.1, (now - this.#last) / 1000);
         this.#last = now;
         this.#step(dt, now);
-        this.#frame = requestAnimationFrame(tick);
       };
       this.#frame = requestAnimationFrame(tick);
     } else {
@@ -344,7 +353,7 @@ export class Space {
       .add(new Vector3(0, 4, 0));
     this.#mode = { kind: "abduct", start: performance.now(), from, look, ufo, swoopFrom, swoopVia, side };
     this.#saucer.group.position.copy(ufo);
-    this.#saucer.group.visible = true;
+    this.#scene.add(this.#saucer.group);
     this.#dust.position.copy(from);
     this.#dust.visible = true;
     this.#saucer.setBeam(0);
@@ -353,7 +362,7 @@ export class Space {
   /** back to cruising (behind the bay door) */
   cruise(): void {
     this.#mode = { kind: "cruise" };
-    this.#saucer.group.visible = false;
+    this.#scene.remove(this.#saucer.group);
     this.#dust.visible = false;
     this.#post.uniforms.uWhite.value = 0;
     this.#post.uniforms.uBeam.value = 0;
@@ -370,6 +379,7 @@ export class Space {
   dispose(): void {
     this.setLive(false);
     removeEventListener("resize", this.#resize);
+    this.#shown.disconnect();
     this.#post.dispose();
     this.#renderer.dispose();
   }
@@ -410,18 +420,18 @@ export class Space {
       }
       if (age >= f.duration) {
         f.active = false;
-        g.visible = false;
+        this.#scene.remove(g);
       }
     }
     // now and then a nearer one (rare: most traffic keeps its distance)
     if (t >= this.#nextFlyer) {
-      this.#nextFlyer = t + (Math.random() < 0.1 ? 3 + Math.random() * 4 : 18 + Math.random() * 22);
+      this.#nextFlyer = t + (Math.random() < 0.1 ? 6 + Math.random() * 8 : 36 + Math.random() * 44);
       this.#launch(t, eye, look, "near");
     }
     // and the everyday traffic far off: tiny saucers drifting across the upper sky, now and then
     // one heading off into the horizon or out of it
     if (t >= this.#nextFar) {
-      this.#nextFar = t + 1.5 + Math.random() * 3.5;
+      this.#nextFar = t + 3 + Math.random() * 7;
       this.#launch(t, eye, look, Math.random() < 0.8 ? "background" : "horizon");
     }
     // and very seldom something lost in time tumbles by, quite near
@@ -503,7 +513,7 @@ export class Space {
     idle.duration = from.distanceTo(to) / idle.velocity.length();
     idle.active = true;
     idle.group.position.copy(from);
-    idle.group.visible = true;
+    this.#scene.add(idle.group);
   }
 
   /** render scale override for benchmark() (null: PIXEL) */
@@ -593,10 +603,14 @@ export class Space {
     return out;
   }
 
+  /** drawn as big as it is shown: the whole window on the start screen, the square game view at a table */
   readonly #resize = (): void => {
     const pixel = this.#pixel ?? PIXEL;
-    const w = Math.max(1, Math.ceil(innerWidth / pixel));
-    const h = Math.max(1, Math.ceil(innerHeight / pixel));
+    const box = this.#hosts.at(-1)?.el.getBoundingClientRect();
+    // (a place without a size yet: the window will do until it has one)
+    const [width, height] = box?.width && box.height ? [box.width, box.height] : [innerWidth, innerHeight];
+    const w = Math.max(1, Math.ceil(width / pixel));
+    const h = Math.max(1, Math.ceil(height / pixel));
     // setting a canvas's size clears it (even to the same size): only when it really changes
     if (this.canvas.width === w && this.canvas.height === h) return;
     this.#renderer.setSize(w, h, false);

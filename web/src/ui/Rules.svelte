@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
   import { rackLayout, rackPlaces } from "$ui/rackLayout";
   // pointer positions are screen px; the page may be zoomed to fit the screen (ui/zoom)
   import { zoom } from "$ui/zoom.svelte";
@@ -18,15 +20,18 @@
   import CrtScreen from "$ui/CrtScreen.svelte";
   import RuleFace from "$ui/RuleFace.svelte";
   import { arriving } from "$ui/arrivals.svelte";
+  import Hatch from "$ui/hatch/Hatch.svelte";
+  import { hatch } from "$ui/hatch/hatch.svelte";
 
   /**
    * The rules wall: a riveted machine panel. Up top, a rack with the active rule cards. Below it,
-   * a rule dispenser (a long engraved ADD RULE bar over its mail slot; host only) beside a card reader
+   * a rule dispenser (a long engraved ADD RULE bar over its mail slot; host only) under a locked hatch,
+   * behind which the host picks the cards of a rule themselves (hatch/Hatch.svelte), beside a card reader
    * holder sitting on a rack-mounted CRT. The CRT is off while the reader is empty (between matches a
    * clock melts and bounces about on it), and shows the
    * red effect card of the rule in the reader. At the bottom, a shredder slot and a cooling grille.
    * The host feeds the shredder a card (drop it in, or click the shredder to feed it the card in
-   * the reader); after a confirmation it pulls the card into the wall, then the rule is removed
+   * the reader); after a confirmation the rule is removed and its card pulled into the wall
    * ($input/shredder).
    *
    * Clicking a rule moves it into the reader (its rack slot stays empty) until you click anywhere
@@ -48,6 +53,7 @@
   const selectedId = $derived(panel.rule);
   let shredder: ShredState = $state(SHRED_IDLE);
   let dispensing = $state(false);
+  let plate: HTMLElement | undefined = $state();
   let drag: CardDragState = $state(DRAG_IDLE);
   /** the lifted card's size, taken from the card that was picked up */
   let dragWidth = $state(0);
@@ -59,13 +65,21 @@
   });
   /** the two default rules cannot be removed (server rule) */
   const removable = (rule: RuleInfo) => host && !isBuiltInRule(rule);
+  /** the rules of the cards at the shredder: a card is still being chewed when its rule is gone */
+  const fedRules = new SvelteMap<number, RuleInfo>();
   /** the cards at (or going into) the shredder, with their rules */
   const fed = $derived(
     shredder.cards.flatMap((card) => {
-      const rule = rules.find((r) => r.id === card.id);
+      const rule = fedRules.get(card.id);
       return rule ? [{ card, rule }] : [];
     }),
   );
+  $effect(() => {
+    const ids = rules.map((r) => r.id);
+    untrack(() => {
+      shred({ type: "rules", ids });
+    });
+  });
   const asking = $derived(isWaiting(shredder));
   /** the rack: a rule's slot goes the moment the shredder starts on its card */
   const racked = $derived(
@@ -103,19 +117,18 @@
         session.sfx("shuffle");
         if (ms > 0) setTimeout(() => session.sfx("shuffle"), ms * 0.5);
         for (const id of outcome.ids) {
+          session.send({ RemoveRule: id });
           setTimeout(() => {
             shred({ type: "chewed", id });
           }, ms);
         }
         return;
       }
-      case "remove":
-        session.send({ RemoveRule: outcome.id });
-        return;
     }
   }
 
   function offer(rule: RuleInfo, from: CardSource) {
+    fedRules.set(rule.id, rule);
     shred({ type: "offer", id: rule.id, from, allowed: removable(rule) });
   }
 
@@ -130,9 +143,14 @@
       session.sfx("deny");
       return;
     }
+    // behind the open hatch it makes the rule of the two cards picked there
+    if (!hatch.open) session.send("AddNewRule");
+    else if (!hatch.add()) {
+      session.sfx("deny");
+      return;
+    }
     dispensing = true;
     session.sfx("flip");
-    session.send("AddNewRule");
     setTimeout(() => (dispensing = false), 1100);
   }
 
@@ -277,8 +295,8 @@
   <div class="machine">
     <div class="feed">
       <div class="dispenser">
-        <!-- a locked hatch with a keyhole: decorative for now (it may later hold the host's tools) -->
-        <div class="lockplate" aria-hidden="true">
+        <!-- the locked hatch where the host makes their own rules -->
+        <div class="lockplate" bind:this={plate} aria-hidden="true">
           <span class="hinge top"></span>
           <span class="hinge bottom"></span>
           <svg class="lock" viewBox="0 0 24 24" shape-rendering="crispEdges">
@@ -296,6 +314,7 @@
             <rect x="13" y="10" width="1" height="6" fill="#2a2433" />
           </svg>
         </div>
+        {#if plate}<Hatch {plate} {host} />{/if}
         <button
           class="bar"
           class:locked={!host}
@@ -594,6 +613,7 @@
 
   /* the dispenser: a long, thin engraved bar above the output mail slot */
   .dispenser {
+    position: relative;
     display: grid;
     grid-template-rows: 1fr auto auto;
     gap: 8px;
@@ -601,7 +621,7 @@
     padding-bottom: 14px;
   }
   /* a hatch in the wall, hinged on its left and held shut by the lock near its top (no screws:
-     the key is what opens it; decorative for now) */
+     the key is what opens it: hatch/Hatch.svelte) */
   .lockplate {
     position: relative;
     display: grid;

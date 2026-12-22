@@ -388,6 +388,14 @@ export const en = {
     insertCard: "INSERT RULE CARD",
     dispenseHint: "Dispense a new rule (host)",
     hostOnly: "Only the host can add rules",
+    /** behind the hatch: two piles of cards to make a rule of */
+    hatch: {
+      open: "Make your own rule (host)",
+      leave: "Back out",
+      criteria: "Green cards",
+      effect: "Red cards",
+      putBack: "Put it back on the pile",
+    },
     reader: "Card reader: click a rule or drag it here to read it",
     shredHint:
       "Drop a rule card in here, or click to feed it the card in the reader, to remove the rule (host; the two built-in rules stay)",
@@ -589,6 +597,7 @@ export const en = {
     RulePoolExhausted: "Every rule is already in play.",
     UnknownPlayer: "That player is not here anymore.",
     UnknownRule: "That rule is gone already.",
+    RuleCardUnavailable: "One of those cards is in a rule already.",
     CannotKickSelf: "You cannot kick yourself.",
     BotsDisabled: "Bots are turned off on this server.",
     AutopilotDisabled: "The autopilot is off on this server (CRAZYTIME_DEV_AUTOPILOT=1 turns it on).",

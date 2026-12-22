@@ -32,6 +32,7 @@ function snapshot(players = 3): LobbyInfo {
     game: {
       settings,
       active_rules: [],
+      rule_cards: { criteria: [], rules: [] },
       last_match_winner: null,
       auto_start_paused: false,
       next_match_at: null,

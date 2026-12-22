@@ -52,6 +52,7 @@ describe("cuesFor", () => {
           current_match: null,
           last_match_winner: null,
           active_rules: [],
+          rule_cards: { criteria: [], rules: [] },
           auto_start_paused: false,
           next_match_at: null,
         },

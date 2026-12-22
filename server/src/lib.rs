@@ -156,6 +156,8 @@ pub enum ErrorMessage {
     RulePoolExhausted,
     UnknownPlayer,
     UnknownRule,
+    /// a card chosen for a new rule does not exist, or is in a rule in play
+    RuleCardUnavailable,
     /// the host cannot kick themselves
     CannotKickSelf,
     /// this server does not allow bots (CRAZYTIME_BOTS=0)
@@ -200,7 +202,13 @@ pub enum ClientMessage {
     /// dev servers only: let the server play your seat at this level (`null` to take over again)
     SetAutopilot(Option<BotDifficulty>),
     // game
+    /// host: add a rule of a random criteria and effect
     AddNewRule,
+    /// host: add a rule of this criteria and this effect (their English texts, from `RuleCards`)
+    AddChosenRule {
+        criteria: String,
+        rule: String,
+    },
     RemoveRule(usize),
     /// host: remove every added rule
     ResetRules,

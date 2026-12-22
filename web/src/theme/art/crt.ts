@@ -245,6 +245,83 @@ const bandAt = (t: number) => ((t * 0.35) % 1.5) * 2 - 1.5;
 /** how much the rolling band brightens a row */
 const bandGain = (v: number, band: number) => 0.07 * Math.max(0, 1 - Math.abs(v - band) * 4);
 
+/** where a tube pixel looks in the opened-up picture: the byte of the spot's upper left neighbour, the
+ * steps to the ones right and below, and how far it lies towards them */
+interface Lookup {
+  readonly at: Uint32Array;
+  readonly right: Uint8Array;
+  readonly below: Uint16Array;
+  readonly fx: Float64Array;
+  readonly fy: Float64Array;
+}
+let lookup: Lookup | null = null;
+
+/** the lookups for the whole picture (the beam fully open), worked out once */
+function openLookup(): Lookup {
+  if (lookup) return lookup;
+  const g = tube();
+  const n = CRT_W * CRT_H;
+  const l = {
+    at: new Uint32Array(n),
+    right: new Uint8Array(n),
+    below: new Uint16Array(n),
+    fx: new Float64Array(n),
+    fy: new Float64Array(n),
+  };
+  for (let p = 0; p < n; p++) {
+    if (!g.glass[p]) continue;
+    const x = (((g.su[p] ?? 0) + 1) / 2) * (CRT_W - 1);
+    const y = (((g.sv[p] ?? 0) + 1) / 2) * (CRT_H - 1);
+    const [x0, y0] = [Math.floor(x), Math.floor(y)];
+    l.at[p] = (y0 * CRT_W + x0) * 4;
+    l.right[p] = x0 < CRT_W - 1 ? 4 : 0;
+    l.below[p] = y0 < CRT_H - 1 ? CRT_W * 4 : 0;
+    l.fx[p] = x - x0;
+    l.fy[p] = y - y0;
+  }
+  lookup = l;
+  return l;
+}
+
+/** the opened-up picture: what `renderTube` paints for it, without its sums for a squeezed beam */
+function renderOpen(d: Uint8ClampedArray, src: Uint8ClampedArray, rowGain: (y: number) => number): void {
+  const { glass, vignette, shade, glare } = tube();
+  const { at, right, below, fx, fy } = openLookup();
+  let p = 0;
+  for (let y = 0; y < CRT_H; y++) {
+    const gain = rowGain(y);
+    for (let x = 0; x < CRT_W; x++, p++) {
+      const i = p * 4;
+      d[i + 3] = 255;
+      if (!glass[p]) {
+        d[i] = d[i + 1] = d[i + 2] = 0;
+        continue;
+      }
+      const dark = vignette[p] ?? 1;
+      const k = (shade[p] ?? 1) * gain;
+      const shine = glare[p] ?? 0;
+      const u = fx[p] ?? 0;
+      const v = fy[p] ?? 0;
+      const a = at[p] ?? 0;
+      const b = a + (right[p] ?? 0);
+      const c = a + (below[p] ?? 0);
+      const e = b + (below[p] ?? 0);
+      const wa = (1 - u) * (1 - v);
+      const wb = u * (1 - v);
+      const wc = (1 - u) * v;
+      const we = u * v;
+      const red = (src[a] ?? 0) * wa + (src[b] ?? 0) * wb + (src[c] ?? 0) * wc + (src[e] ?? 0) * we;
+      const green =
+        (src[a + 1] ?? 0) * wa + (src[b + 1] ?? 0) * wb + (src[c + 1] ?? 0) * wc + (src[e + 1] ?? 0) * we;
+      const blue =
+        (src[a + 2] ?? 0) * wa + (src[b + 2] ?? 0) * wb + (src[c + 2] ?? 0) * wc + (src[e + 2] ?? 0) * we;
+      d[i] = Math.max(15 * dark, red * k) + shine;
+      d[i + 1] = Math.max(18 * dark, green * k * 1.01) + shine;
+      d[i + 2] = Math.max(17 * dark, blue * k * 1.03) + shine;
+    }
+  }
+}
+
 function bilinear(src: Uint8ClampedArray, x: number, y: number, c: number): number {
   const x0 = Math.max(0, Math.min(CRT_W - 1, Math.floor(x)));
   const y0 = Math.max(0, Math.min(CRT_H - 1, Math.floor(y)));
@@ -279,8 +356,13 @@ function renderTube(
   const d = out.data;
   const src = frame.source?.data;
   const { level, scaleX, scaleY, flash } = frame.beam;
+  const gainAt = (y: number) => (1 + (band === null ? 0 : bandGain(g.rowV[y] ?? 0, band))) * flicker * level;
+  if (src && scaleX === 1 && scaleY === 1 && flash === 0) {
+    renderOpen(d, src, gainAt);
+    return out;
+  }
   for (let y = 0; y < CRT_H; y++) {
-    const rowGain = (1 + (band === null ? 0 : bandGain(g.rowV[y] ?? 0, band))) * flicker * level;
+    const rowGain = gainAt(y);
     for (let x = 0; x < CRT_W; x++) {
       const p = y * CRT_W + x;
       const i = p * 4;

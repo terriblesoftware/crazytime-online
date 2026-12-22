@@ -5,8 +5,8 @@
  * scaled up with hard pixels; where the door is open the picture is see-through.
  */
 
-/** how long the steam hangs about, in seconds */
-export const STEAM_S = 4.6;
+/** how long the haze takes to fade once the doors start to open, in ms */
+export const HAZE_MS = 7000;
 
 const HEAD = `
 precision highp float;
@@ -14,9 +14,8 @@ uniform vec2 uRes;
 uniform float uTime;
 uniform float uFree; // 1 once it is unlocked
 uniform float uOpen; // 0..1: how far it has opened
-uniform float uSteam; // seconds since it began to
+uniform float uHaze; // 1..0: what is left of the haze
 const float HOLE = -1.0;
-const float STEAM = ${STEAM_S.toFixed(2)};
 const vec3 STEEL = vec3(0.196, 0.176, 0.275);
 const vec3 RED = vec3(1.0, 0.2, 0.17);
 const vec3 GREEN = vec3(0.35, 1.0, 0.52);
@@ -185,27 +184,15 @@ vec3 lamps(vec2 p, float h, vec3 n) {
   return c + vec3(0.72, 0.62, 1.0) * leak * max(0.0, dot(n, normalize(e))) * 0.006 / (dot(e, e) + 0.002);
 }
 /**
- * steam from the seam as the pressure goes: billows roll out to both sides, slower and slower, growing
- * and rising as they do; then they do not fade but come apart, from their thin places inwards
+ * the haze in the air before the doors: faint, uneven and grainy like old film. It is there from the
+ * start, never moves (nor do the doors move it) and only thins out, everywhere at once
  */
 vec4 over(vec2 p) {
-  float s = uSteam;
-  if (s <= 0.0 || s >= STEAM) return vec4(0.0);
-  // (its shape is the seam's at first, and soon only its own)
-  float x = p.x - seam(p.y) * exp(-s * 2.2);
-  float d = abs(x);
-  float slow = 1.0 - exp(-s / 1.1);
-  float reach = 0.05 + 0.62 * slow * (0.75 + 0.5 * noise(vec2(p.y * 5.0 + 9.0 * sign(x), s * 0.35)));
-  // the cloud's own space: pulled out from the middle to both sides, rising, growing as it ages
-  vec2 q = vec2(x / (0.75 + 1.5 * slow), p.y - 0.05 * s) / (1.0 + 0.3 * s) + vec2(3.1, 0.0);
-  q += 0.06 * vec2(noise(q * 9.0 + s * 0.5), noise(q * 9.0 + 17.0 - s * 0.4));
-  float n = noise(q * 8.0) * 0.45 + noise(q * 17.0 + 3.0) * 0.28 + noise(q * 37.0 + 5.0 + s * 0.3) * 0.17 + noise(q * 80.0) * 0.1;
-  float body = smoothstep(reach, reach * 0.2, d) * smoothstep(0.0, 0.3, s);
-  // what is needed to be seen rises with age, sooner at the edges
-  float need = mix(0.22, 0.7, s / STEAM) + 0.22 * (1.0 - body);
-  float a = body * smoothstep(need, need + 0.34, n) * mix(1.0, 0.7, s / STEAM);
-  a = floor(clamp(a, 0.0, 1.0) * 9.0 + bayer(gl_FragCoord.xy)) / 9.0;
-  return vec4(mix(vec3(0.62, 0.58, 0.78), vec3(0.86, 0.83, 0.96), smoothstep(0.3, 0.75, n)), a * 0.85);
+  if (uHaze <= 0.0) return vec4(0.0);
+  float n = noise(p * 2.3 + 11.0) * 0.55 + noise(p * 5.2 + 4.0) * 0.3 + noise(p * 12.0) * 0.15;
+  float grain = hash(floor(gl_FragCoord.xy) + 0.5);
+  float a = (0.05 + 0.3 * smoothstep(0.25, 0.8, n)) * (0.7 + 0.6 * grain);
+  return vec4(vec3(0.6, 0.56, 0.74), a * uHaze);
 }
 `;
 
@@ -269,9 +256,9 @@ void main() {
 
 export interface BayDoor {
   readonly canvas: HTMLCanvasElement;
-  /** `seconds` runs the beacons; `free`: unlocked (green); `open`: 0 shut .. 1 gone; `steam`:
-   * seconds since it began to open */
-  draw(seconds: number, free: boolean, open: number, steam: number): void;
+  /** `seconds` runs the beacons; `free`: unlocked (green); `open`: 0 shut .. 1 gone; `haze`:
+   * 1 all of it .. 0 none */
+  draw(seconds: number, free: boolean, open: number, haze: number): void;
 }
 
 /** screen pixels to one of the door's */
@@ -312,16 +299,16 @@ export function bayDoor(): BayDoor | null {
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const at = (name: string) => gl.getUniformLocation(program, name);
-  const [res, time, unlocked, opened, steamed] = [
+  const [res, time, unlocked, opened, hazed] = [
     at("uRes"),
     at("uTime"),
     at("uFree"),
     at("uOpen"),
-    at("uSteam"),
+    at("uHaze"),
   ];
   const door: BayDoor = {
     canvas,
-    draw(seconds, free, open, steam) {
+    draw(seconds, free, open, haze) {
       const [w, h] = [Math.ceil(innerWidth / PIXEL), Math.ceil(innerHeight / PIXEL)];
       if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
       gl.viewport(0, 0, w, h);
@@ -329,11 +316,11 @@ export function bayDoor(): BayDoor | null {
       gl.uniform1f(time, seconds);
       gl.uniform1f(unlocked, free ? 1 : 0);
       gl.uniform1f(opened, open);
-      gl.uniform1f(steamed, steam);
+      gl.uniform1f(hazed, haze);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
   };
   kept = { door, gl };
-  door.draw(0, false, 0, 0);
+  door.draw(0, false, 0, 1);
   return door;
 }

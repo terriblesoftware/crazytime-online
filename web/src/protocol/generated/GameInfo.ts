@@ -2,12 +2,13 @@
 import type { ActiveGameSettings } from "./ActiveGameSettings";
 import type { MatchInfo } from "./MatchInfo";
 import type { PlayerId } from "./PlayerId";
+import type { RuleCards } from "./RuleCards";
 import type { RuleInfo } from "./RuleInfo";
 
 /**
  * the game part of the lobby snapshot
  */
-export type GameInfo = { settings: ActiveGameSettings, current_match: MatchInfo | null, last_match_winner: PlayerId | null, active_rules: Array<RuleInfo>, auto_start_paused: boolean, 
+export type GameInfo = { settings: ActiveGameSettings, current_match: MatchInfo | null, last_match_winner: PlayerId | null, active_rules: Array<RuleInfo>, rule_cards: RuleCards, auto_start_paused: boolean, 
 /**
  * set while an automatic match start is pending
  */

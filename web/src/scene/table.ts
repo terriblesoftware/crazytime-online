@@ -1,3 +1,4 @@
+import { SHORTEST_FRAME_MS } from "$lib/frames";
 import { t } from "$i18n/en";
 import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture } from "pixi.js";
 import type { Card } from "$protocol/generated/Card";
@@ -161,6 +162,8 @@ export class TableScene {
   #portalAngle = 0;
   #portalSwirl = 0;
   #portalTime = 0;
+  /** ms since the clock was last painted */
+  #portalWait = 0;
   /** dev only: a fixed urgency to preview the melt */
   #urgencyPreview: number | null = null;
   #urgency = 0;
@@ -1262,9 +1265,12 @@ export class TableScene {
   // ---------------------------------------------------------------- portal clock
 
   #drawPortal(deltaMs: number): void {
+    this.#portalWait += deltaMs;
+    if (this.#portalWait < SHORTEST_FRAME_MS) return;
+    const dt = Math.min(0.05, this.#portalWait / 1000);
+    this.#portalWait = 0;
     const ctx = this.#portalCanvas.getContext("2d", TEXTURE_CANVAS);
     if (!ctx) return;
-    const dt = Math.min(0.05, deltaMs / 1000);
     const u = this.#urgencyPreview ?? this.#urgency;
     // the hands tick backwards: about one tick a second when calm, faster and faster as time runs out, then spinning freely
     this.#portalAngle -= dt * (6 + u * u * 1400);

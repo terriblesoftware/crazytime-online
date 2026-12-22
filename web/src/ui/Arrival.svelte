@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { STEAM_S, bayDoor } from "$theme/art/bayDoor";
+  import { HAZE_MS, bayDoor } from "$theme/art/bayDoor";
   import { ABDUCTION, getSpace } from "$space/engine";
   import SpaceBackdrop from "$ui/SpaceBackdrop.svelte";
 
@@ -12,7 +12,7 @@
    */
   let { done, abduct }: { done: () => void; abduct: boolean } = $props();
 
-  /** `clear`: the doors are gone, the last steam comes apart over a lobby that can be used already */
+  /** `clear`: the doors are gone, the last of the haze fades over a lobby that can be used already */
   type Phase = "abduct" | "door" | "unlock" | "open" | "clear";
   // svelte-ignore state_referenced_locally (the cutscene is decided once, when it starts)
   let phase: Phase = $state(abduct ? "abduct" : "door");
@@ -37,10 +37,10 @@
     const draw = (now: number) => {
       if (opening) openedAt ??= now;
       const since = openedAt === null ? 0 : now - openedAt;
-      door.draw(now / 1000, phase !== "door", Math.min(1, since / OPENING), since / 1000);
+      door.draw(now / 1000, phase !== "door", Math.min(1, since / OPENING), Math.max(0, 1 - since / HAZE_MS));
       frame = requestAnimationFrame(draw);
     };
-    door.draw(0, false, 0, 0);
+    door.draw(0, false, 0, 1);
     frame = requestAnimationFrame(draw);
     return () => {
       cancelAnimationFrame(frame);
@@ -66,7 +66,7 @@
         at(aboard + settle + 400, () => (phase = "unlock"));
         at(aboard + settle + 700, () => (phase = "open"));
         at(aboard + settle + 700 + OPENING, () => (phase = "clear"));
-        at(aboard + settle + 700 + STEAM_S * 1000, done);
+        at(aboard + settle + 700 + HAZE_MS, done);
       });
     });
     return () => {
@@ -86,7 +86,7 @@
     if (abduct) getSpace()?.cruise();
     phase = "open";
     timers.push(setTimeout(() => (phase = "clear"), OPENING));
-    timers.push(setTimeout(done, STEAM_S * 1000));
+    timers.push(setTimeout(done, HAZE_MS));
   }
 </script>
 

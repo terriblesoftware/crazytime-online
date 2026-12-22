@@ -21,7 +21,7 @@ use crate::{
         },
     },
     lobby::{Ctx, PlayerId},
-    rules::{Activation, RuleEffect, RuleInfo, RuleManager},
+    rules::{Activation, RuleCards, RuleEffect, RuleInfo, RuleManager},
     timers::TimerKey,
 };
 
@@ -245,6 +245,7 @@ impl GameState {
             current_match: self.current_match.as_ref().map(MatchState::info),
             last_match_winner: self.last_match_winner,
             active_rules: self.rule_manager.active_rules_info(),
+            rule_cards: self.rule_manager.cards().clone(),
             auto_start_paused: self.auto_start_paused,
             next_match_at: self.next_match_at,
         }
@@ -1019,6 +1020,7 @@ pub struct GameInfo {
     pub current_match: Option<MatchInfo>,
     pub last_match_winner: Option<PlayerId>,
     pub active_rules: Vec<RuleInfo>,
+    pub rule_cards: RuleCards,
     pub auto_start_paused: bool,
     /// set while an automatic match start is pending
     pub next_match_at: Option<DateTime<Utc>>,

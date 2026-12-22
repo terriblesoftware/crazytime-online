@@ -22,6 +22,7 @@ function lobby(you: number, players: number, match = false): LobbyModel {
     game: {
       settings: {} as NonNullable<LobbyModel["game"]>["settings"],
       rules: [],
+      ruleCards: { criteria: [], rules: [] },
       lastMatchWinner: null,
       autoStartPaused: false,
       nextMatchAt: null,

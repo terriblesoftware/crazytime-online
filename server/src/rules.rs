@@ -194,6 +194,15 @@ impl Description {
     }
 }
 
+/// every card a rule can be made of (without the two default rules'), in a fixed order: the ones that
+/// are not in an active rule can be chosen for a new one
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct RuleCards {
+    criteria: Vec<Description>,
+    rules: Vec<Description>,
+}
+
 /// what a move activated: nothing, one rule, or a double rule (several match, none applies)
 pub enum Activation {
     None,
@@ -205,6 +214,10 @@ pub enum Activation {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RulePoolExhausted;
 
+/// a chosen criteria or rule effect does not exist, or is in an active rule already
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuleCardUnavailable;
+
 #[derive(Debug)]
 pub struct RuleManager {
     game_rules: BTreeMap<usize, (Criteria, Rule)>,
@@ -212,6 +225,7 @@ pub struct RuleManager {
     // these are for selecting new active rules from
     criteria_pool: Vec<Criteria>,
     rule_pool: Vec<Rule>,
+    cards: RuleCards,
 }
 
 /// the two rules every game starts with (ids 0 and 1): they stay, and everyone knows them
@@ -498,6 +512,16 @@ impl RuleManager {
             ),
         ];
 
+        let cards = RuleCards {
+            criteria: criteria_pool
+                .iter()
+                .map(|criteria| criteria.description.clone())
+                .collect(),
+            rules: rule_pool
+                .iter()
+                .map(|rule| rule.description.clone())
+                .collect(),
+        };
         criteria_pool.shuffle(rng);
         rule_pool.shuffle(rng);
 
@@ -506,7 +530,12 @@ impl RuleManager {
             next_game_rule_id: 2,
             criteria_pool,
             rule_pool,
+            cards,
         }
+    }
+
+    pub fn cards(&self) -> &RuleCards {
+        &self.cards
     }
 
     /// which rule (if any) this move activates; two or more matching criteria cancel out
@@ -598,15 +627,41 @@ impl RuleManager {
         let (Some(criteria), Some(rule)) = (self.criteria_pool.pop(), self.rule_pool.pop()) else {
             return Err(RulePoolExhausted);
         };
+        Ok(self.activate(criteria, rule))
+    }
+
+    /// makes a new rule of the criteria and the effect with these (English) texts; returns Err if
+    /// either is not in its pool (nothing is consumed in that case)
+    pub fn add_chosen_rule(
+        &mut self,
+        criteria: &str,
+        rule: &str,
+    ) -> Result<RuleInfo, RuleCardUnavailable> {
+        let criteria = self
+            .criteria_pool
+            .iter()
+            .position(|c| c.description.english == criteria)
+            .ok_or(RuleCardUnavailable)?;
+        let rule = self
+            .rule_pool
+            .iter()
+            .position(|r| r.description.english == rule)
+            .ok_or(RuleCardUnavailable)?;
+        let criteria = self.criteria_pool.remove(criteria);
+        let rule = self.rule_pool.remove(rule);
+        Ok(self.activate(criteria, rule))
+    }
+
+    fn activate(&mut self, criteria: Criteria, rule: Rule) -> RuleInfo {
         let (criteria_desc, rule_desc) = (criteria.description.clone(), rule.description.clone());
         let id = self.next_game_rule_id;
         self.next_game_rule_id += 1;
         self.game_rules.insert(id, (criteria, rule));
-        Ok(RuleInfo {
+        RuleInfo {
             id,
             rule: rule_desc,
             criteria: criteria_desc,
-        })
+        }
     }
 
     /// returns true if the rule was successfully removed

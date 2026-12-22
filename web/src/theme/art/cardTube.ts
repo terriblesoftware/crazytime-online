@@ -3,9 +3,10 @@ import { TEXTURE_CANVAS } from "$theme/art/canvas";
 /**
  * The liquid in the glass tubes of the classic look's seat order (ui/CardTube.svelte): a tube on its
  * side, filled from the left. The colours belong to the tube, deep at its foot and bright at its far
- * end, and the liquid shows as much of them as there is of it; fizz and a few bigger bubbles drift
- * up to the surface, and the light in the glass lies over it all. Then the tube itself: its wall and
- * its two turned steel caps.
+ * end, and the liquid shows as much of them as there is of it. It is not evenly mixed: thicker and
+ * thinner streaks of it curl slowly through one another. Fizz and a few small bubbles drift up to the
+ * surface, and the light in the glass lies over it all. Then the tube itself: its wall and its two
+ * turned steel caps.
  */
 export const TUBE_W = 104;
 export const TUBE_H = 28;
@@ -26,6 +27,12 @@ const DEEP = [6, 44, 66] as const;
 const BODY = [26, 142, 176] as const;
 const BRIGHT = [128, 236, 250] as const;
 
+/** from deep to body by `low`, and on to bright by `high` */
+const blend = (deep: number, body: number, bright: number, low: number, high: number) => {
+  const dark = deep + (body - deep) * low;
+  return dark + (bright - dark) * high;
+};
+
 /** `seed`: every tube fizzes a little differently */
 export function tubePainter(
   canvas: HTMLCanvasElement,
@@ -37,21 +44,56 @@ export function tubePainter(
   let state = (seed * 7919 + 4243) % 2147483647;
   const rand = () => (state = (state * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 5; i++) rand();
-  const fizz: Bubble[] = Array.from({ length: 46 }, () => ({
+  const fizz: Bubble[] = Array.from({ length: 22 }, () => ({
     x: rand() * TUBE_W,
     y: 3 + rand() * (TUBE_H - 6),
-    r: rand() < 0.25 ? 0.9 : 0.55,
-    speed: 2 + rand() * 5,
+    r: 0.6 + rand() * 0.5,
+    speed: 4 + rand() * 6,
     sway: rand() * 6,
   }));
-  const big: Bubble[] = [2.9, 2.1, 1.6, 1.4].map((r, i) => ({
-    x: ((i + rand()) / 4) * TUBE_W,
-    y: 8 + rand() * (TUBE_H - 16),
+  const sizes = [3.4, 2.8, 2.4, 2, 1.8];
+  const big: Bubble[] = sizes.map((r, i) => ({
+    x: ((((i * 3) % 5) + rand() * 0.8) / 5) * TUBE_W,
+    y: r + 2 + rand() * (TUBE_H - 2 * r - 4),
     r,
-    speed: 3.5 + rand() * 3,
+    speed: 5 + rand() * 5,
     sway: rand() * 6,
   }));
   const picture = new ImageData(TUBE_W, TUBE_H);
+  /** the streaks, one value for every 2 x 2 pixels (`across` x `down` of them) */
+  const [across, down] = [TUBE_W / 2, TUBE_H / 2];
+  const streaks = new Float32Array(across * down);
+  const phase = rand() * 40;
+  /**
+   * How thick the liquid is, thin and bright .. thick and dark: streaks lying along the tube, bent by
+   * slower and wider currents. A spot's bends are a part from its column plus a part from its row, so
+   * the sines of each are worked out once a column and row, and put together (sin(a + b)) a spot.
+   */
+  const column = new Float32Array(across * 4);
+  const mix = (end: number, s: number) => {
+    const columns = Math.min(across, Math.ceil(end / 2));
+    for (let i = 0; i < columns; i++) {
+      const x = i * 2;
+      const bendX = x + 5 * Math.sin(x * 0.07 - s * 0.35);
+      const bendY = 6 * Math.sin(x * 0.085 - s * 0.6 + phase) + 2.5 * Math.sin(x * 0.19 + s * 0.45);
+      const a = bendY * 0.36 + bendX * 0.05 - s * 0.4;
+      const b = bendX * 0.13 - bendY * 0.24 - s * 0.7 + phase;
+      column.set([Math.sin(a), Math.cos(a), Math.sin(b), Math.cos(b)], i * 4);
+    }
+    for (let j = 0; j < down; j++) {
+      const y = j * 2;
+      const bendX = 9 * Math.sin(y * 0.16 + s * 0.5 + phase);
+      const a = y * 0.36 + bendX * 0.05;
+      const b = bendX * 0.13 - y * 0.24;
+      const [sinA, cosA, sinB, cosB] = [Math.sin(a), Math.cos(a), Math.sin(b), Math.cos(b)];
+      for (let i = 0; i < columns; i++) {
+        const c = i * 4;
+        const long = (column[c] ?? 0) * cosA + (column[c + 1] ?? 0) * sinA;
+        const slant = (column[c + 2] ?? 0) * cosB + (column[c + 3] ?? 0) * sinB;
+        streaks[j * across + i] = 1 - 0.42 * (0.62 * long + 0.38 * slant);
+      }
+    }
+  };
 
   /** `level` 0..1; `slosh`: how far the surface leans, in pixels */
   return (level, seconds, slosh) => {
@@ -59,6 +101,7 @@ export function tubePainter(
     // (the last card still shows)
     const end = level > 0 ? Math.max(6, level * TUBE_W) : 0;
     const { data } = picture;
+    if (level > 0) mix(end, seconds);
     for (let y = 0; y < TUBE_H; y++) {
       const v = ((y + 0.5) / TUBE_H) * 2 - 1;
       /** 1 in the middle of the tube, 0 at the glass */
@@ -68,15 +111,17 @@ export function tubePainter(
       for (let x = 0; x < TUBE_W; x++) {
         const i = (y * TUBE_W + x) * 4;
         const under = edge - x;
-        let [r, g, b] = [9, 13, 24];
+        let r = 9;
+        let g = 13;
+        let b = 24;
         if (level > 0 && under > 0) {
-          const light = (0.3 + 0.5 * (x / TUBE_W)) * (0.55 + 0.45 * round);
+          const streak = streaks[(y >> 1) * across + (x >> 1)] ?? 1;
+          const light = (0.3 + 0.5 * (x / TUBE_W)) * (0.55 + 0.45 * round) * streak;
           const low = clamp(light * 2);
           const high = clamp(light * 2 - 1) * 0.75;
-          [r, g, b] = [0, 1, 2].map((c) => {
-            const dark = (DEEP[c] ?? 0) + ((BODY[c] ?? 0) - (DEEP[c] ?? 0)) * low;
-            return dark + ((BRIGHT[c] ?? 0) - dark) * high;
-          }) as [number, number, number];
+          r = blend(DEEP[0], BODY[0], BRIGHT[0], low, high);
+          g = blend(DEEP[1], BODY[1], BRIGHT[1], low, high);
+          b = blend(DEEP[2], BODY[2], BRIGHT[2], low, high);
           // the surface has a bright skin
           const skin = under < 1.6 ? 0.75 : under < 3.4 ? 0.28 : 0;
           r += (214 - r) * skin;
@@ -94,28 +139,38 @@ export function tubePainter(
 
     const at = (p: Bubble) => ({
       x: (p.x + p.speed * seconds) % TUBE_W,
-      y: p.y + Math.sin(seconds * 0.9 + p.sway) * 0.9,
+      y: p.y + Math.sin(seconds * 1.3 + p.sway) * 1.1,
     });
     for (const p of fizz) {
       const { x, y } = at(p);
       if (x > end - 5) continue;
-      ctx.fillStyle = `rgb(214 252 255 / ${String(0.28 + 0.4 * (x / TUBE_W))})`;
+      ctx.fillStyle = `rgb(214 252 255 / ${String(0.4 + 0.4 * (x / TUBE_W))})`;
       ctx.beginPath();
       ctx.arc(x, y, p.r, 0, Math.PI * 2);
       ctx.fill();
     }
     for (const p of big) {
       const { x, y } = at(p);
-      if (x > end - p.r - 4 || x < p.r) continue;
+      // it grows out of the foot, and is gone where it meets the surface
+      const r = Math.min(p.r, x * 0.6);
+      if (x > end - r - 2.5 || r < 0.8) continue;
       ctx.beginPath();
-      ctx.arc(x, y, p.r, 0, Math.PI * 2);
-      ctx.fillStyle = "rgb(160 240 252 / 45%)";
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = "rgb(150 240 255 / 42%)";
       ctx.fill();
-      ctx.strokeStyle = "rgb(6 60 84 / 70%)";
-      ctx.lineWidth = 0.7;
+      ctx.strokeStyle = "rgb(224 252 255 / 92%)";
+      ctx.lineWidth = 0.9;
       ctx.stroke();
-      ctx.fillStyle = "rgb(255 255 255 / 85%)";
-      ctx.fillRect(x - p.r * 0.5, y - p.r * 0.6, p.r * 0.7, p.r * 0.6);
+      // dark under it, and a gleam on it
+      ctx.beginPath();
+      ctx.arc(x, y, r + 0.7, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.strokeStyle = "rgb(4 52 76 / 75%)";
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x - r * 0.32, y - r * 0.36, Math.max(0.6, r * 0.26), 0, Math.PI * 2);
+      ctx.fillStyle = "#fff";
+      ctx.fill();
     }
 
     // the light in the glass: a long gleam along the top, a faint one below

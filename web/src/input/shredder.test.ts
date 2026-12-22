@@ -13,16 +13,14 @@ function play(...events: ShredEvent[]) {
 const offer = (id: number, allowed = true) => ({ type: "offer", id, from: "rack", allowed }) as const;
 const confirm = { type: "confirm" } as const;
 const cancel = { type: "cancel" } as const;
+const rules = (...ids: number[]) => ({ type: "rules", ids }) as const;
 const chewed = (id: number) => ({ type: "chewed", id }) as const;
 
 describe("shredder", () => {
-  it("asks first, chews, and only then removes the rule", () => {
+  it("asks first, then removes the rule and chews its card", () => {
     expect(play(offer(4)).state.cards).toEqual([{ id: 4, from: "rack", spot: 1, phase: "waiting" }]);
     expect(play(offer(4), confirm).outcome).toEqual({ kind: "chewing", ids: [4] });
-    expect(play(offer(4), confirm, chewed(4))).toEqual({
-      state: SHRED_IDLE,
-      outcome: { kind: "remove", id: 4 },
-    });
+    expect(play(offer(4), confirm, chewed(4))).toEqual({ state: SHRED_IDLE });
   });
 
   it("takes up to three cards side by side, middle first", () => {
@@ -50,6 +48,16 @@ describe("shredder", () => {
       cards: [{ id: 5, from: "rack", spot: 0, phase: "waiting" }],
     });
     expect(step.state.cards.map((c) => c.id)).toEqual([4]);
+  });
+
+  it("chews on when a card's rule is gone, but lets go of a waiting one", () => {
+    const { state } = play(offer(4), offer(5), confirm, offer(6), offer(7), rules(1, 7));
+    expect(state.cards.map((c) => [c.id, c.phase])).toEqual([
+      [4, "chewing"],
+      [5, "chewing"],
+    ]);
+    const same = play(offer(4)).state;
+    expect(shredStep(same, rules(4)).state).toBe(same);
   });
 
   it("refuses cards it may not take, and ignores stray events", () => {

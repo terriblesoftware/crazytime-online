@@ -78,6 +78,11 @@ pub enum HostMessage {
     StartMatch,
     StartRound,
     AddNewRule,
+    /// add a rule of this criteria and this effect (their English texts)
+    AddChosenRule {
+        criteria: String,
+        rule: String,
+    },
     RemoveRule(usize),
     /// remove every added rule (the two default rules stay)
     ResetRules,
@@ -392,6 +397,15 @@ impl Lobby {
                     .rule_manager
                     .add_rule()
                     .map_err(|_| ErrorMessage::RulePoolExhausted)?;
+                self.broadcaster
+                    .broadcast(ServerMessage::RuleAdded(rule_info));
+            }
+            HostMessage::AddChosenRule { criteria, rule } => {
+                let rule_info = self
+                    .game
+                    .rule_manager
+                    .add_chosen_rule(&criteria, &rule)
+                    .map_err(|_| ErrorMessage::RuleCardUnavailable)?;
                 self.broadcaster
                     .broadcast(ServerMessage::RuleAdded(rule_info));
             }

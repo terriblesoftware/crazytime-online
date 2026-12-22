@@ -241,6 +241,7 @@ function fromGameInfo(info: GameInfo): GameModel {
   return {
     settings: info.settings,
     rules: info.active_rules,
+    ruleCards: info.rule_cards,
     lastMatchWinner: info.last_match_winner,
     autoStartPaused: info.auto_start_paused,
     nextMatchAt: info.next_match_at,

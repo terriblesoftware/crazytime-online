@@ -1,39 +1,15 @@
 <script lang="ts">
-  import { session } from "$app/session.svelte";
-  import { DUST_SETTLED_S, dustPainter } from "$theme/art/stampDust";
   import { t } from "$i18n/en";
 
   /**
-   * Somebody reported an error: a red rubber stamp in the middle of the table, with a little dust
-   * round it that settles at once (theme/art/stampDust.ts); up for `ms`. Kept calm on purpose: it
-   * comes up often.
+   * Somebody reported an error: a red rubber stamp in the middle of the table, which goes a little
+   * dark and out of focus behind it; up for `ms`. Kept calm on purpose: it comes up often.
    */
   let { by, ms }: { by: string; ms: number } = $props();
-  /** when it hits, into the stamp's fall */
-  const HIT = 130;
-
-  let dust: HTMLCanvasElement | undefined = $state();
-  $effect(() => {
-    if (!dust) return;
-    const paint = dustPainter(dust);
-    if (!session.settings.animations) {
-      paint(DUST_SETTLED_S);
-      return;
-    }
-    const start = performance.now();
-    let frame = requestAnimationFrame(function draw(now) {
-      const seconds = (now - start - HIT) / 1000;
-      paint(seconds);
-      if (seconds < DUST_SETTLED_S) frame = requestAnimationFrame(draw);
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-    };
-  });
 </script>
 
 <div class="splash timed" style:--hold="{ms}ms">
-  <canvas bind:this={dust} aria-hidden="true"></canvas>
+  <div class="dim" aria-hidden="true"></div>
   <div class="ink">
     <b>{t.game.errorStamp}</b>
     <span>{t.game.reportedByLine} <em>{by}</em></span>
@@ -48,9 +24,6 @@
     display: grid;
     place-items: center;
     pointer-events: none;
-    /* the light goes from the table towards the stamp */
-    background: radial-gradient(closest-side, rgb(12 6 20 / 50%) 25%, transparent 75%);
-    animation: away var(--hold) steps(8) forwards;
   }
   @keyframes away {
     85% {
@@ -60,12 +33,21 @@
       opacity: 0;
     }
   }
-  canvas {
+  /* fades by itself, not with the whole splash: inside a see-through parent it could not blur the table */
+  .dim {
     position: absolute;
     inset: 0;
-    width: 100%;
-    height: 100%;
-    image-rendering: pixelated;
+    background: rgb(10 5 18 / 58%);
+    backdrop-filter: blur(3px);
+    mask: radial-gradient(closest-side, #000 35%, transparent 88%);
+    animation:
+      dim 140ms linear backwards,
+      away var(--hold) linear forwards;
+  }
+  @keyframes dim {
+    from {
+      opacity: 0;
+    }
   }
   .ink {
     position: relative;
@@ -85,7 +67,9 @@
         14.7cqmin,
       linear-gradient(112deg, #000 62%, rgb(0 0 0 / 55%) 70%, #000 82%);
     mask-composite: intersect;
-    animation: stamp 140ms ease-in backwards;
+    animation:
+      stamp 140ms ease-in backwards,
+      away var(--hold) linear forwards;
   }
   b {
     display: block;

@@ -307,7 +307,7 @@ export function paintPortal(ctx: CanvasRenderingContext2D, s: PortalState): void
   const out = frameImage;
   const d = out.data;
   d.fill(0);
-  const blend = (x: number, y: number, c: RGB, a: number) => {
+  const blend = (x: number, y: number, red: number, green: number, blue: number, a: number) => {
     const xi = Math.round(x);
     const yi = Math.round(y);
     if (xi < 0 || yi < 0 || xi >= PORTAL_W || yi >= PORTAL_H || a <= 0) return;
@@ -315,7 +315,10 @@ export function paintPortal(ctx: CanvasRenderingContext2D, s: PortalState): void
     const base = (d[i + 3] ?? 0) / 255;
     const outA = a + base * (1 - a);
     if (outA <= 0) return;
-    for (let k = 0; k < 3; k++) d[i + k] = ((c[k] ?? 0) * a + (d[i + k] ?? 0) * base * (1 - a)) / outA;
+    const keep = base * (1 - a);
+    d[i] = (red * a + (d[i] ?? 0) * keep) / outA;
+    d[i + 1] = (green * a + (d[i + 1] ?? 0) * keep) / outA;
+    d[i + 2] = (blue * a + (d[i + 2] ?? 0) * keep) / outA;
     d[i + 3] = outA * 255;
   };
 
@@ -323,7 +326,7 @@ export function paintPortal(ctx: CanvasRenderingContext2D, s: PortalState): void
   const pulse = 0.7 + 0.3 * Math.sin(s.time * (2 + u * 10));
   for (const g of GLOW) {
     const a = g.a * pulse;
-    if (g.h < a * 1.6) blend(g.x, g.y, [150, 70, 240], a);
+    if (g.h < a * 1.6) blend(g.x, g.y, 150, 70, 240, a);
   }
 
   // the orbit (the astrolabe ring): back half behind the clock, front half over it
@@ -331,7 +334,7 @@ export function paintPortal(ctx: CanvasRenderingContext2D, s: PortalState): void
   const orb = s.time * 1.1;
   const drawOrbit = (front: boolean) => {
     if (orbit <= 0) return;
-    for (const p of ORBIT) if (p.front === front) blend(p.x, p.y, [190, 150, 240], 0.75 * orbit);
+    for (const p of ORBIT) if (p.front === front) blend(p.x, p.y, 190, 150, 240, 0.75 * orbit);
     const o = orbitPoint(orb);
     if (o.front !== front) return;
     for (let oy = -4; oy <= 4; oy++) {
@@ -340,7 +343,7 @@ export function paintPortal(ctx: CanvasRenderingContext2D, s: PortalState): void
         if (r > 4) continue;
         const c: RGB =
           r > 3.2 ? [40, 10, 70] : ox + oy < -3 ? [250, 225, 255] : r > 2 ? [110, 40, 190] : [170, 90, 240];
-        blend(o.x + ox, o.y + oy, c, orbit);
+        blend(o.x + ox, o.y + oy, ...c, orbit);
       }
     }
   };
@@ -387,12 +390,28 @@ export function paintPortal(ctx: CanvasRenderingContext2D, s: PortalState): void
       }
       if (sx < 0 || sy < 0 || sx >= S || sy >= S) continue;
       const i = (sy * S + sx) * 4;
-      const a = (face[i + 3] ?? 0) / 255;
-      if (a <= 0) continue;
-      let c: RGB = [face[i] ?? 0, face[i + 1] ?? 0, face[i + 2] ?? 0];
+      const a = face[i + 3] ?? 0;
+      if (a === 0) continue;
+      let red = face[i] ?? 0;
+      let green = face[i + 1] ?? 0;
+      let blue = face[i + 2] ?? 0;
       // spinning, the clock heats up: a purple glow seeping in from the middle
-      if (spin > 0) c = mix(c, [190, 120, 255], spin * 0.3 * inward);
-      blend(x, y, c, a);
+      if (spin > 0) {
+        const heat = spin * 0.3 * inward;
+        red += (190 - red) * heat;
+        green += (120 - green) * heat;
+        blue += (255 - blue) * heat;
+      }
+      if (a < 255) {
+        blend(x, y, red, green, blue, a / 255);
+        continue;
+      }
+      // nearly all of the clock is solid: nothing shows through
+      const o = (y * PORTAL_W + x) * 4;
+      d[o] = red;
+      d[o + 1] = green;
+      d[o + 2] = blue;
+      d[o + 3] = 255;
     }
   }
 
@@ -403,8 +422,8 @@ export function paintPortal(ctx: CanvasRenderingContext2D, s: PortalState): void
       const fall = (s.time * (16 + k * 5) + k * 9) % 22;
       const y0 = CY + 30 + (DRIP[col] ?? 0) * melt + fall;
       const a = melt * (1 - fall / 22);
-      blend(col, y0, [180, 110, 250], a);
-      blend(col, y0 + 1, [120, 50, 210], a);
+      blend(col, y0, 180, 110, 250, a);
+      blend(col, y0 + 1, 120, 50, 210, a);
     }
   }
 

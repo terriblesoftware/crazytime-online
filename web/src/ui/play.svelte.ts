@@ -8,6 +8,7 @@ import type { RuleInfo } from "$protocol/generated/RuleInfo";
 import { formatCount } from "$protocol/counts";
 import { tag } from "$protocol/tagged";
 import { arriving } from "$ui/arrivals.svelte";
+import { hatch } from "$ui/hatch/hatch.svelte";
 import { lookChooser } from "$ui/lookChooser.svelte";
 import { t } from "$i18n/en";
 
@@ -113,6 +114,8 @@ class Play {
           this.#clearTable();
           break;
         case "rule-added":
+          // the host picking cards behind the hatch knows their rule: no show, it is just there
+          if (hatch.open) break;
           this.reveals = [...this.reveals, cue.rule];
           arriving.add(cue.rule.id);
           break;

@@ -8,6 +8,7 @@ import type { MatchTerminationType } from "$protocol/generated/MatchTerminationT
 import type { PlayerAction } from "$protocol/generated/PlayerAction";
 import type { PlayerId } from "$protocol/generated/PlayerId";
 import type { RoundTerminationType } from "$protocol/generated/RoundTerminationType";
+import type { RuleCards } from "$protocol/generated/RuleCards";
 import type { RuleInfo } from "$protocol/generated/RuleInfo";
 
 /**
@@ -38,6 +39,8 @@ export interface LobbyModel {
 export interface GameModel {
   readonly settings: ActiveGameSettings;
   readonly rules: readonly RuleInfo[];
+  /** every card a rule can be made of (the default rules' aside), in play or not */
+  readonly ruleCards: RuleCards;
   readonly lastMatchWinner: PlayerId | null;
   readonly autoStartPaused: boolean;
   /** ISO server time of a pending automatic match start */

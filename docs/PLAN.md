@@ -69,10 +69,17 @@ are refused). Clicking the shredder feeds it
 the card in the reader. Either way the card waits in the slot (up to three at once; one answer covers all waiting cards) while a green ✓ and a red ✗ key appear on
 the blank metal beside it, with an "Are you sure?" note popping out above them; on ✓ the card is
 pulled into the wall jerkily (nothing comes out: the shredder is inside the wall) and its rack slot
-goes at once; when the card is gone the rule is removed (`$input/shredder`). Then a cooling grille. ADD RULE pushes a card back out of the
+goes at once, and so does the rule: a shredded card never comes back (`$input/shredder`). Then a cooling grille. ADD RULE pushes a card back out of the
 dispenser's slit. New rule (`RuleAdded`): centre reveal of both cards with flip, skippable by
 click/key, then that very card flies into its rack slot, which stays empty until it lands (never two
 copies; the reader is left as it was).
+Over the ADD RULE bar is a locked hatch (user, 2026-12-23; host only, `ui/hatch`): click the keyhole and a
+key goes in and turns, the hatch swings open (`space/keyHatch.ts`) and the screen moves in with it,
+all in 1.2 s. Behind it lie two piles, one card thick for every green and red card that is not in a
+rule; the mouse's height goes through a pile and shows that card, a click drops it into the
+slot under the pile, and ADD RULE (outside: a random rule) makes a rule of the two
+(`AddChosenRule`; the server refuses cards already in play), as many as you like. The host sees no reveal of
+these. Esc, the × or a click outside goes back. Classic look only.
 
 ### Game square
 - **Table** (D22): regular N-gon (3→hexagon, 4→octagon, ≥5 one edge per seat), metal rail + gem rivets;
@@ -457,10 +464,10 @@ rules to remove), a label that changes keeps the room of its longest (ui/OneOf.s
 room is always free (theme/scrollbars.ts), the classic lobby's list of players is as tall as the
 screen allows, however many there are, and scrolls, the QR code comes up over what is there;
 e2e/steady.mjs measures it. The arrival's bay door is two blast doors on rams (a shader,
-theme/art/bayDoor.ts), pulled apart slowly at one constant speed as in the old raycasters, with steam
-that comes apart instead of fading. The error stamp is small and calm (user,
-2026-12-22: the big one was too dramatic), with a thin haze of dust that settles at once
-(theme/art/stampDust.ts). Changing D105: on a desktop the minimal look's result comes up in front of
+theme/art/bayDoor.ts), pulled apart slowly at one constant speed as in the old raycasters, behind a
+faint still haze that is there from the start and slowly fades (user: moving steam looked uncanny). The error stamp is small and calm (user,
+2026-12-22: the big one was too dramatic), and the table
+goes a little dark and out of focus behind it (user: dust there looked odd). Changing D105: on a desktop the minimal look's result comes up in front of
 the table with the Start and Pause keys on it (over the keys only on phones, after a match once the
 gold dial has shown the winner), and the starter is marked by the dial's rim behind their seat and not
 by a hand (D107: by a word). The theme chooser closes on a click beside it, except the first time · D107 (user, 2026-12-22;
@@ -473,7 +480,9 @@ player's cards against the biggest pile (ui/CardTube.svelte) · D81 performance 
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long
-as with animations; checked by e2e/stillplay.mjs and the suite with STILL=1) · D74 hand sprites from inspiration/hand.png + upside_down_hand.png; palm side paler.
+as with animations; checked by e2e/stillplay.mjs and the suite with STILL=1). The 3D space is drawn at the size it is shown (at a table only the square
+game view), with only the ships in the air in its scene; space and the portal clock are drawn at most
+about 60 times a second, also on faster screens (lib/frames.ts) · D74 hand sprites from inspiration/hand.png + upside_down_hand.png; palm side paler.
 
 ## Appendix B — Sources
 

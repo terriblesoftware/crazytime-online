@@ -1,14 +1,15 @@
 import { TEXTURE_CANVAS } from "$theme/art/canvas";
 
 /**
- * The dust the error stamp knocks out of the table (classic look): a cloud bursting from under the
- * plate on all sides, thinning as it rolls out, and a haze that stays round it, so the stamp sits
- * in the picture and not on top of it. Painted small, in a few dithered shades, scaled up with hard
+ * The dust round the error stamp (classic look): a thin haze that creeps out from under the plate
+ * and then lies still, so the stamp sits in the picture and not on top of it. Painted small, in a few dithered shades, scaled up with hard
  * pixels; the space round the table shows through it.
  */
 
 /** the picture is this many pixels square */
 export const DUST_SIZE = 190;
+/** how long until it lies still */
+export const DUST_SETTLED_S = 0.45;
 
 const TILE = 128;
 /** cloudy noise, 0..1, that repeats every TILE pixels */
@@ -46,9 +47,8 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => 
 /** the dust's shades, thin to thick */
 const SHADES = [
   [58, 47, 86],
-  [96, 82, 128],
-  [146, 131, 172],
-  [198, 186, 214],
+  [84, 71, 114],
+  [112, 98, 142],
 ] as const;
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -59,17 +59,15 @@ export function dustPainter(canvas: HTMLCanvasElement): (seconds: number) => voi
   const sample = (x: number, y: number) =>
     noise[(Math.floor(y) & (TILE - 1)) * TILE + (Math.floor(x) & (TILE - 1))] ?? 0;
   const picture = new ImageData(DUST_SIZE, DUST_SIZE);
-  // the plate it bursts from under: as wide as the stamp, turned as it is
+  // the plate it comes from under: as wide as the stamp, turned as it is
   const [cos, sin] = [Math.cos(0.14), Math.sin(0.14)];
-  const [wide, high] = [0.35, 0.13];
+  const [wide, high] = [0.2, 0.075];
 
   /** `seconds` since the stamp hit */
   return (seconds) => {
-    const t = Math.max(0, seconds);
-    /** how far the front has rolled, how much of the burst is left, how thick the haze is */
-    const front = 0.4 * (1 - Math.exp(-t / 0.2));
-    const burst = Math.exp(-t / 0.42);
-    const haze = clamp(t / 0.12) * 0.55;
+    const done = clamp(seconds / DUST_SETTLED_S);
+    /** how far out it reaches */
+    const reach = 0.17 * (1 - (1 - done) ** 3);
     const { data } = picture;
     for (let y = 0; y < DUST_SIZE; y++)
       for (let x = 0; x < DUST_SIZE; x++) {
@@ -80,34 +78,22 @@ export function dustPainter(canvas: HTMLCanvasElement): (seconds: number) => voi
         const dx = Math.abs(u) - wide;
         const dy = Math.abs(v) - high;
         const out = Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(0, Math.max(dx, dy));
-        // the billows ride outwards with the front, and slowly turn over
-        const r = Math.hypot(px, py) + 0.001;
-        const ride = front * 95;
-        const n =
-          sample(x - (px / r) * ride, y - (py / r) * ride) * 0.62 +
-          sample(x * 1.9 - (px / r) * ride * 1.4 + 40, y * 1.9 - (py / r) * ride * 1.4 + t * 9) * 0.38;
-        const reach = front * (0.62 + 0.75 * n);
-        const ahead = clamp((reach - out) / 0.05);
-        const crest = Math.exp(-(((reach - out) / 0.075) ** 2));
-        const thick =
-          t === 0
-            ? 0
-            : ahead * burst * (0.35 + 0.95 * crest) * clamp(n * 2.6 - 0.62) +
-              haze * clamp(1 - (out + 0.02) / 0.3) * clamp(n * 1.7 - 0.25) * 0.8;
-        const level = clamp(thick) * 5 + (BAYER[(y & 3) * 4 + (x & 3)] ?? 0) - 0.5;
-        const step = Math.min(4, Math.floor(level));
+        const n = sample(x, y) * 0.62 + sample(x * 1.9 + 40, y * 1.9) * 0.38;
+        const thick = reach === 0 ? 0 : clamp(1 - (out + 0.02) / reach) * clamp(n * 1.9 - 0.3);
+        const level = thick * 4 + (BAYER[(y & 3) * 4 + (x & 3)] ?? 0) - 0.5;
+        const step = Math.min(SHADES.length, Math.floor(level));
         const i = (y * DUST_SIZE + x) * 4;
         const shade = SHADES[step - 1];
         if (!shade) {
           data[i + 3] = 0;
           continue;
         }
-        // red ink in what comes from right under the plate
-        const ink = clamp(1 - Math.abs(out) / 0.05) * 0.4;
+        // a little red ink in what comes from right under the plate
+        const ink = clamp(1 - Math.abs(out) / 0.04) * 0.25;
         data[i] = shade[0] + (226 - shade[0]) * ink;
         data[i + 1] = shade[1] * (1 - ink * 0.7);
         data[i + 2] = shade[2] * (1 - ink * 0.7);
-        data[i + 3] = 70 + step * 38;
+        data[i + 3] = 60 + step * 36;
       }
     ctx?.putImageData(picture, 0, 0);
   };

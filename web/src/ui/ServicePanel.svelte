@@ -138,17 +138,9 @@
       var(--seam),
       1px 1px 0 #261e3c;
   }
-  /* no screws left: it has come a hair out of its slot, and gives when you point at it */
+  /* no screws left: it looks the same, and a click takes it off */
   .loose .plate {
     cursor: pointer;
-    transform: translateY(2px) rotate(0.4deg);
-    box-shadow:
-      var(--seam),
-      inset 2px 2px 0 2px #2f2648,
-      2px 3px 0 1px rgb(0 0 0 / 35%);
-  }
-  .loose .plate:hover {
-    transform: scale(1.015);
   }
   /* down there its top edge stays in sight */
   .leaving .plate,

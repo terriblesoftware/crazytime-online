@@ -2,12 +2,13 @@
   import { handSvg, playerColour } from "$theme/art/hands";
   import { botLevel, type SeatRow } from "$ui/panel.svelte";
   import { t } from "$i18n/en";
+  import CardTube from "$ui/CardTube.svelte";
 
-  /** one player in the match tab: their hand in their own colour, their name and their pile */
-  let { seat }: { seat: SeatRow } = $props();
-
-  // two cards to an edge; past sixteen the pile only counts on
-  const edges = $derived(Math.min(8, Math.ceil(seat.cards / 2)));
+  /**
+   * one player in the match tab: their hand in their own colour, their name, and how many cards
+   * they have left: the number, and a glass tube as full as that is of the biggest pile (`most`)
+   */
+  let { seat, most }: { seat: SeatRow; most: number } = $props();
 </script>
 
 <li class:me={seat.you} class:off={seat.offline} style:--c={playerColour(seat.skin)}>
@@ -23,9 +24,7 @@
     {#if seat.offline}<small>{t.lobby.offline}</small>{/if}
   </span>
   <span class="cards" class:few={seat.cards <= 3} title={t.sidebar.cards(seat.cards)}>
-    <span class="pile" aria-hidden="true">
-      {#each { length: edges }, i (i)}<u style:bottom="{i * 3}px"></u>{/each}
-    </span>
+    <CardTube level={seat.cards / most} seed={seat.id} />
     <b>{seat.cards}</b>
   </span>
 </li>
@@ -58,13 +57,13 @@
       inset 0 -8px 0 rgb(0 0 0 / 18%),
       2px 0 0 #07050c;
   }
-  i {
+  .face i {
     position: absolute;
     left: 9px;
     top: 5px;
     width: 27px;
   }
-  i :global(svg) {
+  .face i :global(svg) {
     display: block;
     width: 100%;
     height: auto;
@@ -94,8 +93,8 @@
   }
   .cards {
     display: flex;
-    align-items: flex-end;
-    gap: 6px;
+    align-items: center;
+    gap: 7px;
     color: #cfc6e4;
   }
   .cards b {
@@ -105,20 +104,5 @@
   }
   .few b {
     color: var(--star);
-  }
-  .pile {
-    position: relative;
-    width: 22px;
-    height: 25px;
-  }
-  u {
-    position: absolute;
-    left: 0;
-    width: 100%;
-    height: 3px;
-    background: #2d5fae;
-    box-shadow:
-      inset 0 1px 0 #e2b935,
-      0 1px 0 #10183c;
   }
 </style>

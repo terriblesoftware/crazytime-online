@@ -1,8 +1,8 @@
 @import "@fontsource-variable/inter/index.css";
 
 /*
- * The minimal look (docs/PLAN.md D89): flat shapes, soft and rounded, on deep indigo. Violet is for what you can do, amber for time (the typed
- * digits, who starts, the winner), red only for errors. Everything hangs off `html.min` (set by the session when the
+ * The minimal look (docs/PLAN.md D89): flat shapes, soft and rounded, on deep indigo. Violet is for what you can do and for the winner, red only
+ * for errors, and there is no yellow (D107). Everything hangs off `html.min` (set by the session when the
  * look is "minimal"), so the classic look is untouched. Dark by default; data-theme picks light or
  * the system's choice. The card scans are the only pictures.
  */
@@ -21,10 +21,6 @@ html.min {
   /* a solid red key, white on it */
   --m-hard: light-dark(#d1322f, #e24440);
   --m-danger-soft: light-dark(rgb(207 55 52 / 12%), rgb(255 107 104 / 16%));
-  --m-time: light-dark(#93600a, #ffc45a);
-  /* the same as a filled shape, and what is written on it */
-  --m-time-fill: light-dark(#f2a51f, #ffc45a);
-  --m-on-time: #221600;
   --m-table: light-dark(#d9cff8, #2b2355);
   --m-table-line: light-dark(#b5a5ea, #54478f);
   --m-shade: light-dark(rgb(40 30 70 / 18%), rgb(0 0 0 / 35%));

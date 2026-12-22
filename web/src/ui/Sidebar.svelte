@@ -107,7 +107,7 @@
       {:else}
         <ol class="players">
           {#each seats as seat (seat.id)}
-            <PlayerPlate {seat} />
+            <PlayerPlate {seat} most={Math.max(1, ...seats.map((s) => s.cards))} />
           {/each}
         </ol>
         <p class="note">{t.sidebar.seatNote}</p>

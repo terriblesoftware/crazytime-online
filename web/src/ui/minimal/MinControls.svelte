@@ -211,7 +211,7 @@
     font: 800 calc(37px * var(--k, 1)) / 1 var(--m-font);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-    color: var(--m-time);
+    color: var(--m-text);
   }
   .time.said {
     font-size: calc(15px * var(--k, 1));
@@ -225,7 +225,7 @@
   }
   /* the clock is on: a cursor where the first digit goes */
   .empty.on {
-    background: linear-gradient(var(--m-time) 0 0) 0.06em 100% / 0.52em 3px no-repeat;
+    background: linear-gradient(var(--m-accent) 0 0) 0.06em 100% / 0.52em 3px no-repeat;
     animation: blink 1.1s steps(2, jump-none) infinite;
   }
   @keyframes blink {
@@ -336,8 +336,8 @@
   .controls .wonkey {
     height: calc(107px * var(--k, 1));
     gap: 12px;
-    background: var(--m-time-fill);
-    color: var(--m-on-time);
+    background: var(--m-accent);
+    color: var(--m-on-accent);
   }
   .controls.panel .wonkey {
     height: calc(95px * var(--k, 1));

@@ -9,10 +9,15 @@
   /**
    * What everyone is waiting for, between matches and rounds (minimal look), with the host's keys to
    * start and to pause. It stands in the display while there is nothing to type, so it covers no
-   * card; whoever watches has it where the controls would be. Always two lines, each on one row,
-   * so nothing jumps as the state changes.
+   * card; whoever watches has it where the controls would be. On desktops the keys are in the middle
+   * of the table instead (`stacked`), always in the same spot. Always two lines, each on one row, so
+   * nothing jumps as the state changes.
    */
-  let { lobby, keys = true }: { lobby: LobbyModel; keys?: boolean } = $props();
+  let {
+    lobby,
+    keys = true,
+    stacked = false,
+  }: { lobby: LobbyModel; keys?: boolean; stacked?: boolean } = $props();
   const W = t.min.wait;
 
   const view = $derived.by(() => {
@@ -62,14 +67,14 @@
   });
 </script>
 
-<div class="wait">
+<div class="wait" class:stacked>
   <p>
     <strong>{view.text}</strong>
     <span>{view.note}</span>
   </p>
   {#if keys && view.pause}
     <button
-      class="m-btn"
+      class="m-btn pause"
       aria-label={view.paused ? W.resume : W.pause}
       onclick={() => session.send({ SetAutoStartPaused: !view.paused })}
     >
@@ -78,7 +83,7 @@
   {/if}
   {#if keys && view.go}
     <button class="m-btn primary" aria-label={view.go} disabled={!view.can} onclick={view.start}>
-      {W.start}
+      {stacked ? view.go : W.start}
     </button>
   {/if}
 </div>
@@ -118,5 +123,35 @@
     padding: 0 calc(16px * var(--k, 1));
     border-radius: 10px;
     font-size: calc(15px * var(--k, 1));
+  }
+  /* the start key in the middle under the two lines, the pause key beside it; --ks: smaller on a
+     small table (MinGame) */
+  .stacked {
+    position: relative;
+    flex-direction: column;
+    gap: calc(9px * var(--ks, 1));
+    height: auto;
+    text-align: center;
+  }
+  .stacked p {
+    flex: none;
+    width: 100%;
+    font-size: max(11px, calc(13px * var(--ks, 1)));
+  }
+  .stacked strong {
+    font-size: calc(16px * var(--ks, 1));
+  }
+  .wait.stacked .m-btn {
+    align-self: center;
+    width: calc(144px * var(--ks, 1));
+    height: calc(44px * var(--ks, 1));
+    padding: 0;
+    font-size: max(12px, calc(15px * var(--ks, 1)));
+  }
+  .wait.stacked .pause {
+    position: absolute;
+    left: calc(50% + 79px * var(--ks, 1));
+    bottom: 0;
+    width: calc(44px * var(--ks, 1));
   }
 </style>

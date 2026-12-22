@@ -1138,7 +1138,8 @@ export class TableScene {
       const index = this.#seatIndex(Number(id));
       if (index < 0 || count <= 0) continue;
       const pile = this.#stack(count, tops[Number(id)] ?? null);
-      const at = this.#revealedPoint(index);
+      // from its base, as #drawPiles does, or the pile would jump by the depth of its cards
+      const at = this.#revealedBase(index);
       pile.position.set(at.x, at.y);
       pile.rotation = seatRotation(index, g.seats);
       this.#tableFx.addChild(pile);
@@ -1156,8 +1157,8 @@ export class TableScene {
       if (piles.length > 0) this.#hooks.sound?.("shuffle");
       await Promise.all(
         piles.map(({ pile, count }, k) => {
-          // face down, then into the middle
-          const facedown = this.#stack(count, null);
+          // face down where it lies (as deep as it was), then into the middle
+          const facedown = this.#stack(count, null, this.#depthLimit(true));
           facedown.position.copyFrom(pile.position);
           facedown.rotation = pile.rotation;
           pile.destroy({ children: true });

@@ -25,7 +25,11 @@ const problems = [];
 async function open(look) {
   const { browser, page, problems: errors } = await launch({ width: 1440, height: 900 });
   await page.addInitScript(
-    (l) => localStorage.setItem("chaoz.settings", JSON.stringify({ look: l, lookChosen: true, backdrop: "still" })),
+    (l) =>
+      localStorage.setItem(
+        "chaoz.settings",
+        JSON.stringify({ look: l, lookChosen: true, backdrop: "still" }),
+      ),
     look,
   );
   await page.goto("http://localhost:5173/");
@@ -52,6 +56,14 @@ async function open(look) {
   for (const [w, h] of SIZES) {
     await page.setViewportSize({ width: w, height: h });
     await page.waitForTimeout(900);
+    // the sidebar slides to its new width, which the rules column gets: measure once it is there
+    await page.waitForFunction(
+      () =>
+        !document
+          .querySelector("aside.side")
+          .getAnimations()
+          .some((a) => a.playState === "running"),
+    );
     const m = await page.evaluate(() => {
       const box = (el) => el?.getBoundingClientRect();
       // the table's square (its column may be wider: the table sits in the middle of it)
@@ -93,18 +105,23 @@ async function open(look) {
     }
     const [cl, cr, ct, cb, cw, ch] = m.canvas;
     if (cr > m.side + 1) problems.push(`${at}: the table runs under the sidebar (${cr} > ${m.side})`);
-    if (cl < m.stage[0] - 1 || cr > m.stage[1] + 1) problems.push(`${at}: the table is wider than its square`);
+    if (cl < m.stage[0] - 1 || cr > m.stage[1] + 1)
+      problems.push(`${at}: the table is wider than its square`);
     // the rules column: wide enough for two cards side by side, never so wide it squeezes the rack
     const rulesWidth = m.rulesWidth / m.zoom;
-    if (rulesWidth < 335 || rulesWidth > 425) problems.push(`${at}: the rules column is ${rulesWidth.toFixed(0)} px wide`);
+    if (rulesWidth < 335 || rulesWidth > 425)
+      problems.push(`${at}: the rules column is ${rulesWidth.toFixed(0)} px wide`);
     // the sidebar, narrower on squarer screens, still holds its tabs
     if (m.tabsOverflow) problems.push(`${at}: the sidebar's tabs do not fit`);
     if (cb > m.viewport[1] + 1 || ct < -1) problems.push(`${at}: the table is cut off at the top or bottom`);
     if (Math.abs(cw - (m.stage[1] - m.stage[0])) > 2)
-      problems.push(`${at}: the table does not fill its square (${cw.toFixed(0)} of ${(m.stage[1] - m.stage[0]).toFixed(0)})`);
+      problems.push(
+        `${at}: the table does not fill its square (${cw.toFixed(0)} of ${(m.stage[1] - m.stage[0]).toFixed(0)})`,
+      );
     // drawn at its real size: the buffer is the shown size times the screen density
     const expected = Math.round(cw * Math.min(2, m.dpr));
-    if (Math.abs(m.buffer[0] - expected) > 3) problems.push(`${at}: the table is drawn at ${m.buffer[0]} px for ${expected}`);
+    if (Math.abs(m.buffer[0] - expected) > 3)
+      problems.push(`${at}: the table is drawn at ${m.buffer[0]} px for ${expected}`);
     for (const [size, top, bottom] of m.cards) {
       if (size < 87) problems.push(`${at}: a rule card is too small to read (${size.toFixed(0)} px)`);
       // two or three to a row, never one huge card (out of proportion with the machine below)
@@ -128,7 +145,9 @@ async function open(look) {
       [".table .cloth", ".under .pad", ".under .error-btn", ".bottom", ".rules-col", ".side"]
         .map((sel) => [sel, document.querySelector(sel)?.getBoundingClientRect()])
         .filter(([, r]) => r && r.width > 0)
-        .filter(([, r]) => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1)
+        .filter(
+          ([, r]) => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1,
+        )
         .map(([sel]) => sel),
     );
     for (const sel of off) problems.push(`minimal ${w}x${h}: ${sel} is off screen`);

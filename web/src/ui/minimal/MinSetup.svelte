@@ -238,7 +238,7 @@
     box-shadow: 0 2px 0 var(--m-accent);
   }
   .changed input {
-    color: var(--m-time);
+    color: var(--m-accent);
   }
   .apply {
     position: sticky;

@@ -62,6 +62,11 @@
     ]);
   });
 
+  /** how far under the table's middle the start key is, whatever it starts */
+  const keyY = $derived(Math.min(stageW, tableH ?? 0) * 0.15);
+  /** how big it is: smaller on a small table, to stay clear of the seats */
+  const keyK = $derived(Math.max(0.7, Math.min(1, Math.min(stageW, tableH ?? 0) / 620)));
+
   let menu = $state(false);
   /** the invite is open over the table (before a match) */
   let inviting = $state(false);
@@ -86,8 +91,11 @@
 
 <svelte:window onkeydown={keydown} />
 
-<!-- (while the result is up in front of the table, its keys are on it) -->
-{#snippet waiting()}<MinWait {lobby} keys={!(fits && resultUp)} />{/snippet}
+<!-- (on desktops what everyone waits for is in the middle of the table, and the display is off) -->
+{#snippet waiting()}
+  {#if fits && !watching && !match?.round}<span class="blank" aria-hidden="true">00:00</span>
+  {:else}<MinWait {lobby} keys={!fits} />{/if}
+{/snippet}
 
 {#snippet controls(layout: "phone" | "panel")}
   <MinControls
@@ -115,24 +123,29 @@
     class="table-area"
     class:fitted={tableH !== null}
     style:height={tableH === null ? null : `${tableH}px`}
+    style:--key-y="{keyY}px"
+    style:--ks={keyK}
   >
     <MinTable {lobby} urgency={play.urgency} pulse={play.pulse} />
 
     {#if !match && !play.showWinner}
       {@const m = play.matchState(lobby)}
-      <!-- the lobby's code in the middle of the table, to read out (the invite opens over it); what
-           starts the match is in the display, with the controls (MinWait) -->
-      <div class="middle">
+      <!-- the lobby's code in the middle of the table, to read out (the invite opens over it);
+           on desktops with what starts the match, else that is in the display (MinWait) -->
+      <div class="middle" class:keyed={fits}>
         {#if m.winner !== null || m.cancelled}
           <p class="over" class:won={m.winner !== null}>
             {m.winner !== null ? t.min.wait.wins(m.winner) : t.min.wait.cancelled}
           </p>
         {/if}
-        <small>{t.min.code}</small>
-        <b>{lobby.code.slice(0, 3)}<br />{lobby.code.slice(3)}</b>
+        {#if !fits || (m.winner === null && !m.cancelled)}<small>{t.min.code}</small>{/if}
+        <b>
+          {lobby.code.slice(0, 3)}{#if !fits}<br />{/if}{lobby.code.slice(3)}
+        </b>
         <button class="m-btn" aria-expanded={inviting} onclick={() => (inviting = !inviting)}>
           {t.min.invite}
         </button>
+        {#if fits}<div class="go"><MinWait {lobby} stacked /></div>{/if}
       </div>
       {#if inviting}
         <div class="invite-pop" role="dialog" aria-label={t.min.invite}>
@@ -509,17 +522,35 @@
     margin-right: -0.06em;
     user-select: text;
   }
-  .middle .m-btn {
+  .middle > .m-btn {
     min-height: clamp(32px, 8.4cqmin, 44px);
     padding: 0 1.2em;
     font-size: 1.05em;
+  }
+  /* its start key is where every start key is, and the rest above that */
+  .middle.keyed {
+    top: auto;
+    bottom: calc(50% - var(--key-y) - 22px * var(--ks));
+    translate: -50% 0;
+  }
+  .middle.keyed b {
+    font-size: 7.4cqmin;
+  }
+  .blank {
+    font: 800 calc(37px * var(--k, 1)) / 1 var(--m-font);
+    font-variant-numeric: tabular-nums;
+    color: color-mix(in srgb, var(--m-muted) 38%, transparent);
+  }
+  .go {
+    width: 46cqmin;
+    margin-top: 3.4cqmin;
   }
   .over {
     margin: 0 0 0.5em;
     font: 800 1.25em/1.15 var(--m-font);
   }
   .won {
-    color: var(--m-time);
+    color: var(--m-accent);
   }
   .invite-pop {
     position: absolute;

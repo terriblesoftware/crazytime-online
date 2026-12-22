@@ -38,7 +38,7 @@ export const en = {
     you: "(you)",
     /** a bot's difficulty, 1 (easiest) to 4, and ∞ (flawless) */
     difficulty: (level: string) => `DIFFICULTY ${level}`,
-    botDifficulty: (level: string) => `BOT · DIFFICULTY ${level}`,
+    botDifficulty: (level: string) => `BOT · LEVEL ${level}`,
     offline: "offline",
     /** a spectator, in the lobby list */
     watching: "WATCHING",
@@ -420,6 +420,8 @@ export const en = {
   /** the minimal look's own words: sentence case, and only as many as needed */
   min: {
     close: "Close",
+    /** in the empty place of whoever starts the round */
+    starts: "Starts",
     host: "Host game",
     join: "Join",
     enterCode: "Enter a lobby code",

@@ -10,8 +10,9 @@
   /**
    * How a round or a match ended (D105): who takes the cards, the reason, what was expected and who
    * reported it; or the final count; and what starts the next one. On a desktop in front of the
-   * table (D106); where there is no room for that, over the keys, which do nothing then, so the table
-   * stays in view. The log has the whole trace.
+   * table (D106), where only the part with the keys stays once the rest is closed; where there is no
+   * room for that, over the keys, which do nothing then, so the table stays in view. The log has the
+   * whole trace.
    */
   let { lobby, over }: { lobby: LobbyModel; over: "table" | "keys" } = $props();
   const name = (id: number) => playerName(lobby, id);
@@ -32,6 +33,10 @@
           (a, b) => Number(b.id === won) - Number(a.id === won) || a.hidden - b.hidden,
         ),
   );
+  /** between rounds with nothing (more) to tell: just what starts the next one */
+  const bare = $derived(
+    over === "table" && match !== null && !match.round && !play.showVerdict && play.splash === null,
+  );
   const skin = (id: number) => lobby.players.find((p) => p.id === id)?.skin;
   function close() {
     play.showVerdict = false;
@@ -39,8 +44,15 @@
   }
 </script>
 
-{#if verdict || count.length > 0}
-  <div class="result {over}" class:verdict={verdict !== null} class:final={verdict === null} role="status">
+{#if bare}
+  <div class="result over-table bare"><div class="next"><MinWait {lobby} stacked /></div></div>
+{:else if verdict || count.length > 0}
+  <div
+    class="result over-{over}"
+    class:verdict={verdict !== null}
+    class:final={verdict === null}
+    role="status"
+  >
     <button class="close dismiss" aria-label={t.min.close} onclick={close}>
       <Icon name="close" size={18} />
     </button>
@@ -72,7 +84,7 @@
         </ol>
       {/if}
     </div>
-    <div class="next"><MinWait {lobby} /></div>
+    <div class="next"><MinWait {lobby} stacked={over === "table"} /></div>
   </div>
 {/if}
 
@@ -95,26 +107,41 @@
       translate: 0 32px;
     }
   }
-  .table {
+  .over-table {
     z-index: 11;
     width: min(430px, calc(100% - 24px));
     height: fit-content;
-    max-height: calc(100% - 24px);
-    margin: auto;
+    /* its start key is where it always is (--key-y, set by MinGame: how far under the table's middle);
+       the card grows upwards from there */
+    --foot: calc(50% - var(--key-y) - 24px - 22px * var(--ks));
+    inset: auto 0 var(--foot);
+    max-height: calc(100% - var(--foot) - 12px);
+    margin: 0 auto;
     border-radius: 24px;
     box-shadow:
       inset 0 0 0 1.5px var(--m-line),
       0 16px 40px var(--m-shade);
     --k: 1;
   }
-  .table .body {
+  .over-table .body {
     padding: 20px 20px 14px;
   }
-  .table .next {
+  .over-table .next {
+    height: auto;
     margin: 0 12px 12px;
+    padding: 12px;
   }
-  /* the dial turns gold with the winner's name first */
-  .table.final {
+  /* (not for a moment that is over at once) */
+  .bare {
+    width: 300px;
+    animation-delay: 300ms;
+    animation-fill-mode: backwards;
+  }
+  .over-table.bare .next {
+    margin-top: 12px;
+  }
+  /* the dial turns violet with the winner's name first */
+  .over-table.final {
     animation-delay: 2400ms;
     animation-fill-mode: backwards;
   }
@@ -210,8 +237,8 @@
     /* clear of the close key, which sits on the bar's end */
     padding: 0 46px 0 8px;
     border-radius: 14px;
-    background: var(--m-time-fill);
-    color: var(--m-on-time);
+    background: var(--m-accent);
+    color: var(--m-on-accent);
     font-size: 17px;
   }
   .first span:last-child {
@@ -221,7 +248,7 @@
   .final .close {
     top: calc(10px * var(--k, 1) + 7px);
     right: calc(10px * var(--k, 1) + 4px);
-    color: var(--m-on-time);
+    color: var(--m-on-accent);
   }
   .next {
     flex: none;

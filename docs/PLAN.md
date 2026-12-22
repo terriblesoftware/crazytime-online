@@ -434,7 +434,7 @@ tiles; the rack shows its empty places; between matches a melting clock bounces 
 panel's empty wall, where there is room: on the lobby tab a window onto clockwork
 (src/space/clockwork.ts, ui/WorksWindow.svelte), always seen from straight in front, with wheels at
 0, 45 and 90 degrees; on the match tab a seam and four small screws that nothing says come out; without
-them the panel hangs loose and a click takes it off the service bay behind it (ui/ServicePanel.svelte) · D105 (user, 2026-12-22; picked from
+them a click takes the panel off the service bay behind it (ui/ServicePanel.svelte) · D105 (user, 2026-12-22; picked from
 concepts, changes D89/D91) the minimal look redrawn: deep indigo and violet, amber only for time
 (typed digits, who starts, the winner) and red only for errors; the table is a clock dial whose hand
 points at the starter and whose rim runs out in red at the end of a turn; the display shows the last
@@ -458,11 +458,18 @@ room is always free (theme/scrollbars.ts), the classic lobby's list of players i
 screen allows, however many there are, and scrolls, the QR code comes up over what is there;
 e2e/steady.mjs measures it. The arrival's bay door is two blast doors on rams (a shader,
 theme/art/bayDoor.ts), pulled apart slowly at one constant speed as in the old raycasters, with steam
-that comes apart instead of fading. The error stamp knocks dust out of the table
+that comes apart instead of fading. The error stamp is small and calm (user,
+2026-12-22: the big one was too dramatic), with a thin haze of dust that settles at once
 (theme/art/stampDust.ts). Changing D105: on a desktop the minimal look's result comes up in front of
 the table with the Start and Pause keys on it (over the keys only on phones, after a match once the
 gold dial has shown the winner), and the starter is marked by the dial's rim behind their seat and not
-by a hand. The theme chooser closes on a click beside it, except the first time · D81 performance switches
+by a hand (D107: by a word). The theme chooser closes on a click beside it, except the first time · D107 (user, 2026-12-22;
+changes D105/D106) no yellow in the minimal look, it does not go with the violet: typed digits are
+white, the winner, the win key and the cursor violet. Whoever starts the round has the word "Starts"
+in the empty place of their first card, instead of any symbol. On desktops the key that starts a match
+or a round is always in the same spot in the middle of the table, on the result card, on what is left
+of it once closed, or under the lobby code; the display above the keypad has no keys there. In the classic look's seat order a glass tube shows each
+player's cards against the biggest pile (ui/CardTube.svelte) · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

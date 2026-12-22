@@ -166,7 +166,7 @@
     font: 800 24px var(--m-font);
   }
   .slots .caret {
-    border-color: var(--m-time);
+    border-color: var(--m-accent);
   }
   .code input {
     position: absolute;

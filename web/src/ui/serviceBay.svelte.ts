@@ -2,7 +2,7 @@ import { session } from "$app/session.svelte";
 
 /**
  * The panel in the sidebar's wall and its four screws. A screw turns out and drops; without any, the
- * panel sits loose in its slot. A click takes it out and down, and it stays there until somebody
+ * panel still sits in its slot. A click takes it out and down, and it stays there until somebody
  * puts it back. Kept outside
  * the component, so it is as you left it when you come back to the tab.
  */

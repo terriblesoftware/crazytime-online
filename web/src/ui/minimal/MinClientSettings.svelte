@@ -30,6 +30,7 @@
     {#each VOLUMES as [key, label] (key)}
       <label class="slider" style:--v={session.settings[key]}>
         <span>{label}</span><b>{Math.round(session.settings[key] * 100)}</b>
+        <span class="track" aria-hidden="true"><i></i><i></i></span>
         <input
           type="range"
           min="0"
@@ -126,31 +127,67 @@
   }
   .sound {
     display: grid;
-    gap: 14px;
+    gap: 10px;
     padding: 14px;
   }
   .slider {
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: 8px;
+    gap: 5px 8px;
     font: 500 16px/1.2 var(--m-font);
   }
   .slider b {
     font-variant-numeric: tabular-nums;
     color: var(--m-muted);
   }
+  /* like the volume on Android: the filled part, a thin tall bar with a gap on either side, and
+     the empty part with a dot at its end; at 0 nothing is filled. The input over it is only the bar */
+  .track,
   .slider input {
-    grid-column: 1 / -1;
+    grid-area: 2 / 1 / 3 / -1;
+    height: 40px;
+  }
+  .track {
+    --bar-w: 4px;
+    --gap: 5px;
+    --at: calc((100% - var(--bar-w)) * var(--v));
+    position: relative;
+  }
+  .track i {
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    overflow: hidden;
+  }
+  .track i:first-child {
+    left: 0;
+    width: max(0px, var(--at) - var(--gap));
+    border-radius: 10px 3px 3px 10px;
+    background: var(--m-accent);
+  }
+  .track i:last-child {
+    left: min(100%, var(--at) + var(--bar-w) + var(--gap));
+    right: 0;
+    border-radius: 3px 10px 10px 3px;
+    background: var(--m-raised);
+  }
+  .track i:last-child::after {
+    content: "";
+    position: absolute;
+    top: calc(50% - 2.5px);
+    right: 11px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--m-accent);
+  }
+  .slider input {
+    position: relative;
     appearance: none;
     width: 100%;
-    height: 30px;
     margin: 0;
     border-radius: 10px;
-    background: linear-gradient(
-      90deg,
-      var(--m-accent) calc((100% - 14px) * var(--v) + 14px),
-      var(--m-raised) calc((100% - 14px) * var(--v) + 14px)
-    );
+    background: none;
     cursor: grab;
   }
   .slider input:focus-visible,
@@ -163,25 +200,19 @@
     outline: 2px solid var(--m-accent);
     outline-offset: -2px;
   }
-  /* the thumb is a white bar inside the filled part, with room round it */
   .slider input::-webkit-slider-thumb {
     appearance: none;
-    box-sizing: border-box;
-    width: 14px;
-    height: 20px;
-    border: solid transparent;
-    border-width: 0 4px;
-    border-radius: 7px;
-    background: var(--m-on-accent) padding-box;
+    width: 4px;
+    height: 40px;
+    border-radius: 2px;
+    background: var(--m-accent);
   }
   .slider input::-moz-range-thumb {
-    box-sizing: border-box;
-    width: 14px;
-    height: 20px;
-    border: solid transparent;
-    border-width: 0 4px;
-    border-radius: 7px;
-    background: var(--m-on-accent) padding-box;
+    width: 4px;
+    height: 40px;
+    border: 0;
+    border-radius: 2px;
+    background: var(--m-accent);
   }
   .slider input::-moz-range-track {
     background: none;

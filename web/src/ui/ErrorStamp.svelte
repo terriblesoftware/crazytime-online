@@ -1,28 +1,30 @@
 <script lang="ts">
   import { session } from "$app/session.svelte";
-  import { dustPainter } from "$theme/art/stampDust";
+  import { DUST_SETTLED_S, dustPainter } from "$theme/art/stampDust";
   import { t } from "$i18n/en";
 
   /**
-   * Somebody reported an error: a big red rubber stamp comes down on the table and knocks the dust
-   * out of it (theme/art/stampDust.ts); up for `ms`.
+   * Somebody reported an error: a red rubber stamp in the middle of the table, with a little dust
+   * round it that settles at once (theme/art/stampDust.ts); up for `ms`. Kept calm on purpose: it
+   * comes up often.
    */
   let { by, ms }: { by: string; ms: number } = $props();
   /** when it hits, into the stamp's fall */
-  const HIT = 235;
+  const HIT = 130;
 
   let dust: HTMLCanvasElement | undefined = $state();
   $effect(() => {
     if (!dust) return;
     const paint = dustPainter(dust);
     if (!session.settings.animations) {
-      paint(0.35);
+      paint(DUST_SETTLED_S);
       return;
     }
     const start = performance.now();
     let frame = requestAnimationFrame(function draw(now) {
-      paint((now - start - HIT) / 1000);
-      frame = requestAnimationFrame(draw);
+      const seconds = (now - start - HIT) / 1000;
+      paint(seconds);
+      if (seconds < DUST_SETTLED_S) frame = requestAnimationFrame(draw);
     });
     return () => {
       cancelAnimationFrame(frame);
@@ -47,7 +49,7 @@
     place-items: center;
     pointer-events: none;
     /* the light goes from the table towards the stamp */
-    background: radial-gradient(closest-side, rgb(12 6 20 / 72%) 30%, rgb(12 6 20 / 25%));
+    background: radial-gradient(closest-side, rgb(12 6 20 / 50%) 25%, transparent 75%);
     animation: away var(--hold) steps(8) forwards;
   }
   @keyframes away {
@@ -67,11 +69,11 @@
   }
   .ink {
     position: relative;
-    max-width: 84%;
-    padding: 2.6cqmin 4.6cqmin 2cqmin;
-    border: 1.4cqmin solid #e2382b;
-    outline: 0.5cqmin solid #e2382b;
-    outline-offset: 0.8cqmin;
+    max-width: 52%;
+    padding: 1.5cqmin 2.7cqmin 1.2cqmin;
+    border: 0.8cqmin solid #e2382b;
+    outline: 0.3cqmin solid #e2382b;
+    outline-offset: 0.5cqmin;
     rotate: -8deg;
     text-align: center;
     color: #e2382b;
@@ -83,33 +85,29 @@
         14.7cqmin,
       linear-gradient(112deg, #000 62%, rgb(0 0 0 / 55%) 70%, #000 82%);
     mask-composite: intersect;
-    animation: stamp 260ms cubic-bezier(0.5, 0, 0.9, 0.5) backwards;
+    animation: stamp 140ms ease-in backwards;
   }
   b {
     display: block;
-    font: 700 14cqmin/0.95 var(--font-pix);
+    font: 700 8cqmin/0.95 var(--font-pix);
     letter-spacing: 0.04em;
   }
   span {
     display: block;
-    margin-top: 1.2cqmin;
-    padding-top: 1cqmin;
-    border-top: 0.6cqmin solid;
-    font: 2.2cqmin var(--font-pix);
+    margin-top: 0.7cqmin;
+    padding-top: 0.7cqmin;
+    border-top: 0.35cqmin solid;
+    font: 1.5cqmin var(--font-pix);
   }
   em {
-    font: 4.4cqmin/0.9 var(--font-hand);
+    font: 3cqmin/0.9 var(--font-hand);
     color: #ffd9c9;
     overflow-wrap: anywhere;
   }
   @keyframes stamp {
-    0% {
-      transform: scale(3.2);
+    from {
+      transform: scale(1.35);
       opacity: 0;
-    }
-    92% {
-      transform: scale(0.94);
-      opacity: 1;
     }
   }
 </style>

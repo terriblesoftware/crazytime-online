@@ -52,7 +52,7 @@
   const seats = $derived(
     tableSeats(lobby).map((seat, i, all) => ({ ...seat, angle: 90 + (i * 360) / all.length })),
   );
-  /** the table itself says it (D105): red when an error is reported, gold when somebody has won */
+  /** the table itself says it (D105): red when an error is reported, violet when somebody has won */
   const moment = $derived.by(() => {
     if (play.splash) {
       const { reporter, key } = play.splash;
@@ -65,7 +65,6 @@
   });
   /** a word as large as fits between the seats (cqmin), by its length */
   const fitting = (word: string) => Math.min(14, Math.max(4.6, 70 / Math.max(1, word.length)));
-  const starter = $derived(seats.find((seat) => seat.starts) ?? null);
   const angleOf = (id: PlayerId) => seats.find((seat) => seat.id === id)?.angle ?? null;
   const nameOf = (id: PlayerId) => playerName(lobby, id);
   const skinOf = (id: PlayerId) => lobby.players.find((p) => p.id === id)?.skin;
@@ -158,8 +157,7 @@
   style:--reveal="{REVEAL_MS}ms"
   style:--bubble="{BUBBLE_MS + FADE_MS}ms"
 >
-  <!-- a clock's dial (D105): its rim is gold behind the seat of whoever starts the round, and in a
-       turn's last seconds it runs out in red -->
+  <!-- a clock's dial (D105): in a turn's last seconds its rim runs out in red -->
   <svg
     class="dial"
     class:tick={pulse % 2 === 1}
@@ -179,17 +177,6 @@
         transform="rotate({i * 6})"
       />
     {/each}
-    {#if starter}
-      <!-- wide enough to show on both sides of the card, never as far as the next seat -->
-      {@const wide = Math.min(44, 320 / seats.length)}
-      <circle
-        r="96.5"
-        class="starts"
-        pathLength="360"
-        stroke-dasharray="{wide} 360"
-        transform="rotate({starter.angle - wide / 2})"
-      />
-    {/if}
     {#if urgency > 0}
       <circle
         r="96.5"
@@ -201,7 +188,7 @@
     {/if}
     {#if moment}
       {#key moment.key}
-        <!-- red spreads from the seat of whoever reported; gold from the middle, after the rim -->
+        <!-- red spreads from the seat of whoever reported; violet from the middle, after the rim -->
         <clipPath id="min-dial"><circle r="100" /></clipPath>
         <g clip-path="url(#min-dial)">
           {#if moment.kind === "error"}
@@ -257,7 +244,7 @@
       style:top="calc(50% + {p.y}cqmin)"
     >
       <!-- a seat is a place, not a control: you lay with the keys -->
-      <div class="slot" class:starts={seat.starts} class:waiting={seat.waiting}>
+      <div class="slot" class:waiting={seat.waiting}>
         {#if seat.waiting}
           <span class="lobbyhand"><FlatHand skin={seat.skin} /></span>
         {:else if top}
@@ -284,8 +271,9 @@
               />{:else}<span class="card blank"></span>{/if}
           </button>
         {:else}
-          <!-- nothing revealed (yet), or nobody sitting here -->
-          <span class="empty"></span>
+          <!-- nothing revealed (yet), or nobody sitting here; whoever starts the round is told so
+               where their first card goes -->
+          <span class="empty" class:starts={seat.starts}>{seat.starts ? t.min.starts : ""}</span>
         {/if}
         {#if match}<span class="count" aria-label={t.min.hidden(seat.hidden)}>{seat.hidden}</span>{/if}
       </div>
@@ -394,11 +382,6 @@
     stroke-width: 7;
     transition: stroke-dasharray 120ms linear;
   }
-  .dial .starts {
-    fill: none;
-    stroke: var(--m-time-fill);
-    stroke-width: 7;
-  }
   .spread {
     fill: var(--m-hard);
     transform-box: fill-box;
@@ -406,7 +389,7 @@
     animation: spread 420ms cubic-bezier(0.3, 0, 0.3, 1);
   }
   .spread.won {
-    fill: var(--m-time-fill);
+    fill: var(--m-accent);
     animation: spread 380ms 520ms cubic-bezier(0.2, 0, 0.2, 1) backwards;
   }
   @keyframes spread {
@@ -416,7 +399,7 @@
   }
   .round {
     fill: none;
-    stroke: var(--m-time-fill);
+    stroke: var(--m-accent);
     stroke-width: 7;
     stroke-dasharray: 100 100;
     animation: round 620ms cubic-bezier(0.4, 0, 0.4, 1);
@@ -442,7 +425,7 @@
     animation: word 260ms 120ms backwards ease-out;
   }
   .moment.won {
-    color: var(--m-on-time);
+    color: var(--m-on-accent);
     animation-delay: 760ms;
   }
   .moment b {
@@ -557,11 +540,6 @@
     background: var(--m-surface);
     border-radius: 50%;
   }
-  .slot.starts {
-    box-shadow:
-      0 0 0 3px var(--m-bg),
-      0 0 0 5px var(--m-time-fill);
-  }
   .card {
     display: block;
     width: 100%;
@@ -606,11 +584,17 @@
     background: var(--m-raised);
   }
   .empty {
-    display: block;
+    display: grid;
+    place-items: center;
     width: 100%;
     height: 100%;
     border: 2px dashed var(--m-line);
     border-radius: 6.7%;
+  }
+  .empty.starts {
+    border-color: var(--m-accent);
+    color: var(--m-text);
+    font: 700 max(11px, calc(var(--card) * 0.21)) / 1 var(--m-font);
   }
   .lobbyhand {
     display: block;

@@ -40,7 +40,8 @@ impl Sim {
             "TESTAB".parse_code(),
             host,
             LobbyConfig {
-                dev_bots: true,
+                bots: true,
+                autopilot: true,
                 seed: Some(seed),
             },
         );

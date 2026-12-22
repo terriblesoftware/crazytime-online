@@ -196,7 +196,7 @@ Robustness: fix every panic in `bugs_todo.txt` (reconnect races, unwraps after l
 `revealed_card_stacks` cleaned on leave; last-player leave broadcasts; errors for silent no-ops.
 
 Dev bots (D39): in-process players with policies (correct / error rate / hit delay distribution / idle),
-added via a dev-only host message; used by the dev panel and E2E.
+added by the host (on by default, D102).
 
 Any further rule-behaviour change is confirmed with the user first.
 
@@ -414,7 +414,9 @@ reaction time of someone's mistake is no mistake, also when a rule had fixed who
 they say (a wrong move used to use that up); after the reaction time it is one. The table stays in
 the error state either way, so such a move triggers no rules. "The winner of the previous match
 goes next" does nothing if they left or are watching. The portal clock never hints at the count
-direction · D81 performance switches
+direction · D102 (user, 2026-12-22) bots are a normal part of the game, on by default
+(`CRAZYTIME_BOTS=0` turns them off); the autopilot the test scripts use has its own switch, off by
+default (`CRAZYTIME_DEV_AUTOPILOT=1`, set by `just server`) · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

@@ -16,7 +16,7 @@
 //!   the table out of nowhere, and only use the wrong hand when another rule hits that way;
 //! - each bot independently notices (or misses) an error, so reports race like real ones.
 //!
-//! Bots only exist on servers started with `CRAZYTIME_DEV_BOTS=1` (or in tests).
+//! Hosts can add bots unless the server runs with `CRAZYTIME_BOTS=0`.
 
 use std::time::Duration;
 

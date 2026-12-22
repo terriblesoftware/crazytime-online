@@ -82,6 +82,18 @@ enum Keepalive {
     AwaitingPong,
 }
 
+/// an on/off setting from the environment: 1 or 0
+fn switch(name: &str, default: bool) -> color_eyre::Result<bool> {
+    match std::env::var(name) {
+        Ok(value) => match value.trim() {
+            "1" => Ok(true),
+            "0" => Ok(false),
+            _ => Err(eyre!("{name}={value:?} is neither 1 (on) nor 0 (off)")),
+        },
+        Err(_) => Ok(default),
+    }
+}
+
 #[tokio::main]
 async fn main() -> color_eyre::Result<()> {
     // errors are for whoever runs the server: what went wrong and what to do, not where in the code
@@ -92,10 +104,13 @@ async fn main() -> color_eyre::Result<()> {
     tracing_subscriber::fmt::init();
 
     let config = CoordinatorConfig {
-        dev_bots: std::env::var("CRAZYTIME_DEV_BOTS").is_ok_and(|value| value == "1"),
+        bots: switch("CRAZYTIME_BOTS", true)?,
+        autopilot: switch("CRAZYTIME_DEV_AUTOPILOT", false)?,
     };
-    if config.dev_bots {
-        tracing::warn!("dev bots enabled: hosts can add computer players");
+    if config.autopilot {
+        tracing::warn!(
+            "autopilot enabled (development): players can have their seat played for them"
+        );
     }
 
     let (lobby_coordinator_tx, lobby_coordinator_rx) = mpsc::unbounded_channel();

@@ -76,8 +76,8 @@ in
 
     bots = mkOption {
       type = types.bool;
-      default = false;
-      description = "Let hosts add computer players to their lobbies (CRAZYTIME_DEV_BOTS).";
+      default = true;
+      description = "Let hosts add computer players to their lobbies (CRAZYTIME_BOTS).";
     };
 
     logLevel = mkOption {
@@ -98,9 +98,9 @@ in
       environment = {
         CRAZYTIME_ADDRESS = cfg.address;
         CRAZYTIME_PORT = toString cfg.port;
+        CRAZYTIME_BOTS = if cfg.bots then "1" else "0";
         RUST_LOG = cfg.logLevel;
       }
-      // lib.optionalAttrs cfg.bots { CRAZYTIME_DEV_BOTS = "1"; }
       // lib.optionalAttrs cfg.serveWeb { CRAZYTIME_WEB_DIR = "${cfg.webPackage}"; };
 
       serviceConfig = {

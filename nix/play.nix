@@ -3,7 +3,7 @@
 #   nix run github:…/crazytime-online          # then open http://localhost:1212
 #
 # Settings come from the environment as for the bare server (CRAZYTIME_ADDRESS, CRAZYTIME_PORT,
-# CRAZYTIME_DEV_BOTS, RUST_LOG); CRAZYTIME_WEB_DIR may point at another built client.
+# CRAZYTIME_BOTS, RUST_LOG); CRAZYTIME_WEB_DIR may point at another built client.
 {
   writeShellApplication,
   server,

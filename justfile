@@ -31,9 +31,9 @@ protocol-drift: gen
 nix-build:
     nix build .#server .#web .#play --no-link
 
-# Dev servers
+# Dev servers (the autopilot plays your seat in the bench and the e2e scripts)
 server:
-    cd server && cargo run
+    cd server && CRAZYTIME_DEV_AUTOPILOT=1 cargo run
 
 web:
     cd web && pnpm dev

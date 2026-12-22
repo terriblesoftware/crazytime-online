@@ -1,6 +1,6 @@
 // The one-process setup: the game server serving the web client it was built with
 // (CRAZYTIME_WEB_DIR, `nix run`). A production build, so only through the screen: host, add two
-// bots, start, and see the cards dealt and a round begin. The server needs CRAZYTIME_DEV_BOTS=1.
+// bots, start, and see the cards dealt and a round begin.
 // usage: node selfhost.mjs [url]
 import { launch } from "./lib.mjs";
 

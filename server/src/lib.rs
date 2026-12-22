@@ -158,8 +158,10 @@ pub enum ErrorMessage {
     UnknownRule,
     /// the host cannot kick themselves
     CannotKickSelf,
-    /// adding bots requires the server to run with CRAZYTIME_DEV_BOTS=1
-    DevBotsDisabled,
+    /// this server does not allow bots (CRAZYTIME_BOTS=0)
+    BotsDisabled,
+    /// the autopilot is for development only (CRAZYTIME_DEV_AUTOPILOT=1)
+    AutopilotDisabled,
     /// a card was laid less than `game::MIN_LAY_INTERVAL` after the player's previous one
     LayingTooFast,
     /// a hit came less than `game::MIN_HIT_INTERVAL` after the player's previous one
@@ -193,7 +195,7 @@ pub enum ClientMessage {
     SetAutoStartPaused(bool),
     /// host: end the current match without a winner
     CancelMatch,
-    /// host, dev servers only: add a computer player
+    /// host: add a computer player
     AddBot(BotDifficulty),
     /// dev servers only: let the server play your seat at this level (`null` to take over again)
     SetAutopilot(Option<BotDifficulty>),

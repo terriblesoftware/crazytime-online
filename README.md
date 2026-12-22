@@ -20,9 +20,8 @@ there is a single address to open and share, `http://<host>:1212`. Pick whicheve
 | no Nix                                      | [Without Nix](#without-nix)                   |
 | NixOS, and want it as a service             | [NixOS service](#nixos-service)               |
 
-Players open the address in a browser; the host shares the lobby's invite link. To play against
-computer players, start the server with bots allowed (`CRAZYTIME_DEV_BOTS=1`, see
-[Settings](#settings)).
+Players open the address in a browser; the host shares the lobby's invite link, and
+can add computer players in the Lobby tab.
 
 ### Nix, no installation
 
@@ -34,10 +33,10 @@ nix run github:terriblesoftware/crazytime-online
 # then open http://localhost:1212
 ```
 
-Settings are environment variables, e.g. with bots on another port:
+Settings are environment variables, e.g. another port and no computer players:
 
 ```sh
-CRAZYTIME_DEV_BOTS=1 CRAZYTIME_PORT=8080 nix run github:terriblesoftware/crazytime-online
+CRAZYTIME_BOTS=0 CRAZYTIME_PORT=8080 nix run github:terriblesoftware/crazytime-online
 ```
 
 If flakes are not enabled on your machine, add
@@ -110,7 +109,7 @@ inputs.chaoz-time.url = "github:terriblesoftware/crazytime-online";
   services.chaoz-time = {
     enable = true;
     serveWeb = true;         # serve the web client too: one address for the whole game
-    # bots = true;           # let hosts add computer players
+    # bots = false;          # don't let hosts add computer players
     # port = 1212;
     # address = "127.0.0.1"; # the default: for a reverse proxy on the same machine (below)
     # address = "0.0.0.0"; openFirewall = true;   # or serve it directly
@@ -188,7 +187,7 @@ The server reads environment variables (the NixOS module sets them from its opti
 | `CRAZYTIME_ADDRESS`   | `0.0.0.0` | Address to listen on (`127.0.0.1` behind a reverse proxy).         |
 | `CRAZYTIME_PORT`      | `1212`    | Port for the game (HTTP and WebSockets).                           |
 | `CRAZYTIME_WEB_DIR`   | unset     | A built client (`web/dist`) to serve on the same address.          |
-| `CRAZYTIME_DEV_BOTS`  | unset     | `1` lets hosts add computer players.                               |
+| `CRAZYTIME_BOTS`      | `1`       | `0` stops hosts from adding computer players.                      |
 | `RUST_LOG`            | unset     | Log filter, e.g. `info` or `debug`.                                |
 
 All state is in memory: a lobby ends when its last player leaves, and a restart ends all games.

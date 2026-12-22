@@ -100,8 +100,10 @@ pub enum LobbyStatus {
 
 #[derive(Debug, Clone, Default)]
 pub struct LobbyConfig {
-    /// allow `AddBot` (dev servers only)
-    pub dev_bots: bool,
+    /// allow `AddBot`
+    pub bots: bool,
+    /// allow `SetAutopilot` (dev servers only: with it anyone can have their seat played for them)
+    pub autopilot: bool,
     /// fixed RNG seed for reproducible tests; random otherwise
     pub seed: Option<u64>,
 }
@@ -116,7 +118,8 @@ pub struct Lobby {
     game: GameState,
     timers: Timers,
     rng: StdRng,
-    dev_bots: bool,
+    bots_allowed: bool,
+    autopilot_allowed: bool,
     /// sessions that stopped belonging to this lobby; the coordinator stops routing them here
     released_sessions: Vec<SessionId>,
     /// what each autopilot player intends to do when its think-timer fires, and when that is
@@ -141,7 +144,8 @@ impl Lobby {
             game,
             timers: Timers::default(),
             rng,
-            dev_bots: config.dev_bots,
+            bots_allowed: config.bots,
+            autopilot_allowed: config.autopilot,
             released_sessions: Vec::new(),
             bot_plans: HashMap::new(),
             bot_moves_seen: None,
@@ -344,12 +348,12 @@ impl Lobby {
                 }
             }
             LobbyMessage::SetAutopilot(level) => {
-                if self.dev_bots {
+                if self.autopilot_allowed {
                     self.set_autopilot(player_id, level.map(BotPolicy::for_difficulty));
                     self.timers.cancel(TimerKey::Bot(player_id));
                     self.bot_plans.remove(&player_id);
                 } else {
-                    self.reply_error(&player_id, ErrorMessage::DevBotsDisabled);
+                    self.reply_error(&player_id, ErrorMessage::AutopilotDisabled);
                 }
             }
             LobbyMessage::PerformAction(action) => {
@@ -456,8 +460,8 @@ impl Lobby {
                     });
             }
             HostMessage::AddBot(difficulty) => {
-                if !self.dev_bots {
-                    return Err(ErrorMessage::DevBotsDisabled);
+                if !self.bots_allowed {
+                    return Err(ErrorMessage::BotsDisabled);
                 }
                 if self.players.len() >= self.settings.max_players {
                     return Err(ErrorMessage::LobbyFull);

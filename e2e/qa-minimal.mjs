@@ -61,33 +61,35 @@ await page.getByRole("button", { name: "INVITE" }).first().click();
 await page.waitForTimeout(200);
 await shot(page, "lobby-invite");
 await page.locator(".invite-pop").getByRole("button", { name: "Close" }).click();
-const cloth = () => page.evaluate(() => document.querySelector(".cloth")?.getBoundingClientRect().width);
+const cloth = () => page.evaluate(() => document.querySelector(".dial")?.getBoundingClientRect().width);
 const lobbyCloth = await cloth();
 
 // ---- bots from the menu
 await openMenu();
 if (!tall || true) await tab("LOBBY");
 for (let i = 0; i < 4; i++) {
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("button", { name: "Add a bot" }).click();
   await page.waitForTimeout(150);
 }
 await page.waitForTimeout(300);
 await shot(page, "menu-lobby-bots");
 note((await page.evaluate(() => globalThis.__session.model.lobby.players.length)) === 5, "adding 4 bots did not give 5 players");
 // change a bot's level, pick and kick another
-await page.locator("[role=option]").nth(1).getByRole("radio", { name: "4" }).click();
+await page.locator(".player .line").nth(1).click();
+await page.locator(".player").nth(1).getByRole("radio", { name: "4" }).click();
 await page.waitForTimeout(300);
 note(
   (await page.evaluate(() => globalThis.__session.model.lobby.players[1].bot)) === "Level4",
   "a bot's level 4 did not stick",
 );
-await page.locator("[role=option]").nth(4).click();
+await page.locator(".player .line").nth(4).click();
 await page.waitForTimeout(150);
 await shot(page, "menu-lobby-picked");
 await page.getByRole("button", { name: "Kick" }).click();
 await page.waitForTimeout(400);
 note((await page.evaluate(() => globalThis.__session.model.lobby.players.length)) === 4, "kick did not remove the picked bot");
-// rename, skin
+// rename, skin (under your own name)
+await page.locator(".player .line").nth(0).click();
 await page.getByRole("button", { name: "Change name" }).first().click();
 await page.locator("input[aria-label='YOUR NAME']").fill("Tester");
 await page.getByRole("button", { name: "Save" }).click();
@@ -100,8 +102,8 @@ await shot(page, "menu-lobby-you");
 
 // lobby settings: a long turn timeout, auto rounds quick
 await tab("SETUP");
-await page.locator("label", { hasText: "Action timeout" }).locator("input").fill("60");
-await page.locator("label", { hasText: "Auto-start next round" }).locator("input").fill("2");
+await page.locator("label", { hasText: "Time for a turn" }).locator("input").fill("60");
+await page.locator("label", { hasText: "Next round" }).locator("input").fill("2");
 await shot(page, "menu-setup");
 await page.getByRole("button", { name: "Apply" }).click();
 await page.waitForTimeout(300);
@@ -109,7 +111,7 @@ note(
   (await page.evaluate(() => globalThis.__session.model.lobby.settings.action_timeout_rate)) === 60000,
   "settings apply did not reach the server",
 );
-await tab("CLIENT");
+await tab("DEVICE");
 await shot(page, "menu-client");
 await tab("MATCH");
 await shot(page, "menu-match-empty");
@@ -166,7 +168,7 @@ await send(page, { SetAutopilot: null });
 
 // ---- the menu during a match, every tab
 await openMenu();
-for (const name of ["MATCH", "LOG", "LOBBY", "SETUP", "CLIENT"]) {
+for (const name of ["MATCH", "LOG", "LOBBY", "SETUP", "DEVICE"]) {
   await tab(name);
   await shot(page, `menu-${name.toLowerCase()}`);
 }
@@ -188,7 +190,7 @@ await openMenu();
 await page.getByRole("button", { name: "LEAVE LOBBY" }).click();
 await page.waitForTimeout(150);
 await shot(page, "leave-ask");
-await page.getByRole("button", { name: "LEAVE", exact: true }).click();
+await page.getByRole("button", { name: "Leave", exact: true }).click();
 await page.waitForTimeout(600);
 await shot(page, "left");
 note((await page.evaluate(() => globalThis.__session.model.lobby)) === null, "leaving did not leave");

@@ -52,10 +52,10 @@ await page.locator(".invite-pop").getByRole("button", { name: "Close" }).click()
 const strip = page.locator("button.strip");
 if (await strip.count()) await strip.click();
 await wait(250);
-await page.locator(".card").first().click();
+await page.locator(".rule .row").first().click();
 await wait(300);
 await shot("rules-open");
-await page.locator(".card.on").click();
+await page.locator(".rule.on .row").click();
 if (await strip.count()) await strip.click();
 
 // a new rule arrives (the host adds one)
@@ -118,7 +118,7 @@ await send(page, { SetAutopilot: null });
 await wait(600);
 await shot("match-over");
 
-for (const tab of ["MATCH", "LOG", "LOBBY", "SETUP", "CLIENT"]) {
+for (const tab of ["MATCH", "LOG", "LOBBY", "SETUP", "DEVICE"]) {
   await menu(tab);
   await shot(`menu-${tab.toLowerCase()}`);
 }

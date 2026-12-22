@@ -298,16 +298,15 @@
       0 0.3cqmin 0 #b8a04a,
       0 0.6cqmin 0 #07050c;
   }
-  /* out of cards: one tall gold key in the place of both */
+  /* out of cards: one tall gold key in the place of both, no wider than they are */
   .won {
-    width: 7.6cqmin;
     height: calc(5.2cqmin * 2 + 1cqmin);
     aspect-ratio: auto;
-    padding: 0 0.4cqmin;
+    padding: 0;
     line-height: 1.6;
     text-align: center;
     color: #2a1d05;
-    font: 700 1.6cqmin var(--font-pix);
+    font: 700 1.35cqmin/1.6 var(--font-pix);
     background: #e6c35c;
     border-color: #6e5414;
     box-shadow:

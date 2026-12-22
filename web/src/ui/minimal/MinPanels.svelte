@@ -2,7 +2,7 @@
   import { session } from "$app/session.svelte";
   import { isHost, isSpectating, playerName, type LobbyModel } from "$model/model";
   import type { BotDifficulty } from "$protocol/generated/BotDifficulty";
-  import { DEFAULT_SKIN, SKIN_TONES, SLEEVES } from "$theme/art/hands";
+  import { SKIN_TONES, SLEEVES } from "$theme/art/hands";
   import { t } from "$i18n/en";
   import ErrorTrace from "$ui/ErrorTrace.svelte";
   import {
@@ -14,24 +14,24 @@
     setSkin,
     skinParts,
     type Tab,
-    hasAddedRules,
     spectate,
     botLevel,
   } from "$ui/panel.svelte";
   import { scrollTabs } from "$ui/logScroll.svelte";
-  import { SETTINGS_FIELDS } from "$ui/settingsDraft";
-  import FlatHand from "$ui/minimal/FlatHand.svelte";
+  import HandDisc from "$ui/minimal/HandDisc.svelte";
   import Icon, { type IconName } from "$ui/minimal/Icon.svelte";
   import MinInvite from "$ui/minimal/MinInvite.svelte";
   import MinClientSettings from "$ui/minimal/MinClientSettings.svelte";
   import MinRename from "$ui/minimal/MinRename.svelte";
+  import MinSetup from "$ui/minimal/MinSetup.svelte";
 
   /**
-   * The sidebar's five tabs in the minimal look: a column beside the table on wide screens, a
-   * full sheet on phones. Which tab, the picked player, the settings draft and what each tab lists
-   * (in which order) are the classic sidebar's own (ui/panel.svelte.ts); only the drawing differs.
+   * The sidebar's five tabs in the minimal look (D105): a column beside the table on wide screens;
+   * on phones a sheet from below with the tabs under your thumb (`tabsBelow`). Which tab, the picked
+   * player, the settings draft and what each tab lists (in which order) are the classic sidebar's
+   * own (ui/panel.svelte.ts); only the drawing differs.
    */
-  let { lobby }: { lobby: LobbyModel } = $props();
+  let { lobby, tabsBelow = false }: { lobby: LobbyModel; tabsBelow?: boolean } = $props();
 
   const ICONS: Readonly<Record<Tab, IconName>> = {
     match: "clock",
@@ -45,17 +45,33 @@
   const tab = $derived(panel.tab(lobby));
   const host = $derived(isHost(lobby));
   const me = $derived(lobby.players.find((p) => p.id === lobby.you));
-  const mySkin = $derived(me?.skin ?? DEFAULT_SKIN);
-  const human = $derived(skinParts(mySkin));
+  const human = $derived(skinParts(me?.skin));
   const seats = $derived(seatRows(lobby));
-  const keys = $derived(panel.hostKeys(lobby));
-  const draft = $derived(lobbySettings.draft);
+  const most = $derived(Math.max(1, ...seats.map((seat) => seat.cards)));
   $effect(() => {
     lobbySettings.follow(lobby.settings);
   });
 
+  /** a new bot is as good as the last one you set */
   let newBot: BotDifficulty = $state("Level2");
   const watching = $derived(isSpectating(lobby));
+
+  function about(player: LobbyModel["players"][number]): string {
+    const parts = [
+      player.id === lobby.you
+        ? player.id === lobby.host
+          ? M.youHost
+          : M.you
+        : player.id === lobby.host
+          ? M.isHost
+          : player.bot
+            ? M.bot(botLevel(player.bot))
+            : null,
+      player.online ? null : M.offline,
+      player.spectating ? M.watching : null,
+    ].filter((part) => part !== null);
+    return parts.length > 0 ? parts.join(", ") : M.playing;
+  }
 
   let body: HTMLElement | undefined = $state();
   scrollTabs(
@@ -64,7 +80,7 @@
   );
 </script>
 
-<div class="panels">
+{#snippet tabs()}
   <div class="tabs" role="tablist">
     {#each TABS as id (id)}
       <button
@@ -76,39 +92,63 @@
           session.sfx("click");
         }}
       >
-        <Icon name={ICONS[id]} size={20} /><span>{t.sidebar[id]}</span>
+        <Icon name={ICONS[id]} size={22} /><span>{M.tabs[id]}</span>
       </button>
     {/each}
   </div>
+{/snippet}
 
+{#snippet swatches(what: "tone" | "sleeve")}
+  <div
+    class="swatches"
+    role="group"
+    aria-label={what === "tone" ? M.skinTone : M.sleeve}
+    style:--n={SKIN_TONES.length}
+  >
+    {#each what === "tone" ? SKIN_TONES.map((c) => c.base) : SLEEVES.map((c) => c.light) as colour, i (i)}
+      <button
+        class="swatch"
+        aria-pressed={human[what] === i}
+        style:background={colour}
+        aria-label={what === "tone" ? t.sidebar.skinToneN(i + 1) : t.sidebar.sleeveN(i + 1)}
+        onclick={() => {
+          if (what === "tone") setSkin(i, human.sleeve);
+          else setSkin(human.tone, i);
+        }}
+      ></button>
+    {/each}
+  </div>
+{/snippet}
+
+<div class="panels" class:below={tabsBelow}>
+  {#if !tabsBelow}{@render tabs()}{/if}
+
+  <h2>{tab === "lobby" ? M.playersN(lobby.players.length) : M.titles[tab]}</h2>
   <div class="body" bind:this={body}>
     {#if tab === "match"}
-      <div class="m-group">
-        <span class="m-label">{t.sidebar.seatOrder}</span>
-        {#if seats.length === 0}
-          <p class="m-note">{t.game.waitingTitle}</p>
-        {:else}
-          <ol class="list">
-            {#each seats as seat (seat.id)}
-              <li class:off={seat.offline}>
-                <span class="n">{seat.n}</span>
-                <span class="who">
-                  {seat.name}
-                  {#if seat.you}<span class="tag accent">{M.you}</span>{/if}
-                  {#if seat.bot}<span class="tag">
-                      {t.lobby.botDifficulty(botLevel(seat.bot))}
-                    </span>{/if}
-                  {#if seat.offline}<span class="tag">{t.lobby.offline}</span>{/if}
-                </span>
-              </li>
-            {/each}
-          </ol>
-          <p class="m-note">{t.sidebar.seatNote}</p>
-        {/if}
-      </div>
+      {#if seats.length === 0}
+        <p class="m-note">{t.game.waitingText}</p>
+      {:else}
+        <!-- the seat order, joined by a line, since it goes round the table -->
+        <ol class="order">
+          {#each seats as seat (seat.id)}
+            <li class:off={seat.offline}>
+              <HandDisc skin={seat.skin} size={38} />
+              <span class="who">
+                {seat.name}
+                {#if seat.you || seat.offline}<small>
+                    {[seat.you ? M.you : "", seat.offline ? M.offline : ""].filter(Boolean).join(", ")}
+                  </small>{/if}
+              </span>
+              <span class="bar" aria-hidden="true"><i style:width="{(seat.cards / most) * 100}%"></i></span>
+              <b aria-label={t.sidebar.cards(seat.cards)}>{seat.cards}</b>
+            </li>
+          {/each}
+        </ol>
+        <p class="m-note">{t.sidebar.seatNote}</p>
+      {/if}
     {:else if tab === "log"}
-      <div class="m-group log">
-        <span class="m-label">{t.sidebar.actions}</span>
+      <div class="log">
         {#each session.log as entry (entry.id)}
           {#if entry.trace}
             <div class="trace">
@@ -120,217 +160,105 @@
             </div>
           {:else}
             <div class="entry {entry.kind}">
-              <span class="at">{entry.at === null ? "" : `${entry.at.toFixed(1)}s`}</span>
+              <span class="at">{entry.at === null ? "" : `${entry.at.toFixed(1)} s`}</span>
               <span>{entry.text}</span>
             </div>
           {/if}
         {/each}
       </div>
     {:else if tab === "lobby"}
-      <div class="m-group">
-        <span class="m-label">{t.sidebar.players} · {lobby.players.length}</span>
-        <!-- pick someone, then use the host's keys under the list (as in the classic look) -->
-        <ul class="list" role="listbox" aria-label={t.sidebar.players}>
-          {#each lobby.players as player (player.id)}
-            {@const level = player.bot ? BOT_LEVELS.indexOf(player.bot) : -1}
-            <li
-              role="option"
-              aria-selected={panel.picked === player.id}
-              tabindex="0"
-              class:picked={panel.picked === player.id}
-              class:off={!player.online}
-              onclick={() => panel.toggle(player.id)}
-              onkeydown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  panel.toggle(player.id);
-                }
-              }}
-            >
-              <span class="avatar"><FlatHand skin={player.skin} /></span>
-              <span class="who">
-                {player.name}
-                {#if player.id === lobby.you}<span class="tag accent">{M.you}</span>{/if}
-                {#if player.id === lobby.host}<span class="tag">{t.lobby.host}</span>{/if}
-                {#if !player.online}<span class="tag">{t.lobby.offline}</span>{/if}
-                {#if player.spectating}<span class="tag">{t.lobby.watching}</span>{/if}
-              </span>
-              {#if player.bot}
-                <div class="m-seg levels" role="radiogroup" aria-label={t.lobby.botLevel(player.name)}>
-                  {#each BOT_LEVELS as l, i (l)}
-                    <button
-                      role="radio"
-                      aria-checked={i === level}
-                      disabled={!host}
-                      onclick={(e) => {
-                        // a level, not a pick of the player
-                        e.stopPropagation();
-                        session.send({ SetBotDifficulty: [player.id, l] });
-                      }}
-                    >
-                      {botLevel(l)}
-                    </button>
-                  {/each}
-                </div>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-        {#if host}
-          <div class="keys" aria-label={t.lobby.hostKeys}>
-            <button class="m-btn small" disabled={!keys.canMakeHost} onclick={() => panel.makeHost()}>
-              {M.makeHost}
-            </button>
-            <button class="m-btn small danger" disabled={!keys.canKick} onclick={() => panel.kick()}>
-              {M.kick}
-            </button>
-            <span class="m-note">{keys.player?.name ?? t.lobby.hostKeys}</span>
-          </div>
-        {/if}
-      </div>
-      {#if host}
-        <div class="m-group">
-          <span class="m-label">{t.lobby.newBot}</span>
-          <div class="addbot">
-            <div class="m-seg" role="radiogroup" aria-label={t.lobby.newBotLevel}>
-              {#each BOT_LEVELS as l (l)}
-                <button role="radio" aria-checked={newBot === l} onclick={() => (newBot = l)}>
-                  {botLevel(l)}
-                </button>
-              {/each}
-            </div>
+      <!-- tap a player for what you can do: with yourself, and as the host with the others -->
+      <ul class="m-box">
+        {#each lobby.players as player (player.id)}
+          {@const mine = player.id === lobby.you}
+          {@const on = panel.picked === player.id}
+          <li class="player" class:picked={on} class:off={!player.online}>
             <button
-              class="m-btn primary"
+              class="line"
+              aria-expanded={mine || host ? on : undefined}
+              disabled={!mine && !host}
+              onclick={() => panel.toggle(player.id)}
+            >
+              <HandDisc skin={player.skin} size={42} />
+              <span class="who">{player.name}<small>{about(player)}</small></span>
+              {#if mine || host}
+                <span class="chev" class:up={on}><Icon name="chevron" size={18} stroke={2.2} /></span>
+              {/if}
+            </button>
+            {#if on && mine}
+              <div class="more">
+                {@render swatches("tone")}
+                {@render swatches("sleeve")}
+                {#if panel.renaming}<MinRename current={player.name} />{:else}
+                  <button class="m-btn" onclick={() => (panel.renaming = true)}>{M.rename}</button>
+                {/if}
+              </div>
+            {:else if on && host}
+              <div class="more">
+                {#if player.bot}
+                  <div class="m-seg" role="radiogroup" aria-label={t.lobby.botLevel(player.name)}>
+                    {#each BOT_LEVELS as level (level)}
+                      <button
+                        role="radio"
+                        aria-checked={player.bot === level}
+                        onclick={() => {
+                          newBot = level;
+                          session.send({ SetBotDifficulty: [player.id, level] });
+                        }}
+                      >
+                        {botLevel(level)}
+                      </button>
+                    {/each}
+                  </div>
+                {:else}
+                  <button class="m-btn" onclick={() => panel.makeHost()}>{M.makeHost}</button>
+                {/if}
+                <button class="m-btn danger" onclick={() => panel.kick()}>{M.kick}</button>
+              </div>
+            {/if}
+          </li>
+        {/each}
+        {#if host}
+          <li class="player">
+            <button
+              class="line add"
               onclick={() => {
                 session.addBot(newBot);
               }}
             >
-              {M.addBot}
+              <span class="plus"><Icon name="plus" size={22} stroke={2.6} /></span>{M.addBot}
             </button>
-          </div>
-        </div>
-      {/if}
-      <p class="m-note pad">{t.sidebar.hostNote}</p>
-      <div class="m-group">
-        <span class="m-label">{t.sidebar.you}</span>
-        <div class="me">
-          <span class="avatar big"><FlatHand skin={mySkin} /></span>
-          {#if panel.renaming && me}
-            <MinRename current={me.name} />
-          {:else}
-            <span class="myname">{me?.name ?? ""}</span>
-            <button class="m-btn small" onclick={() => (panel.renaming = true)}>{M.rename}</button>
-          {/if}
-        </div>
-        <span class="m-label small">{t.sidebar.skinTone}</span>
-        <div class="swatches" style:--n={SKIN_TONES.length}>
-          {#each SKIN_TONES as tone, i (i)}
-            <button
-              class="swatch"
-              aria-pressed={human.tone === i}
-              style:background={tone.base}
-              aria-label={t.sidebar.skinToneN(i + 1)}
-              onclick={() => setSkin(i, human.sleeve)}
-            ></button>
-          {/each}
-        </div>
-        <span class="m-label small">{t.sidebar.sleeve}</span>
-        <div class="swatches" style:--n={SKIN_TONES.length}>
-          {#each SLEEVES as sleeve, i (i)}
-            <button
-              class="swatch"
-              aria-pressed={human.sleeve === i}
-              style:background={sleeve.light}
-              aria-label={t.sidebar.sleeveN(i + 1)}
-              onclick={() => setSkin(human.tone, i)}
-            ></button>
-          {/each}
-        </div>
-      </div>
-      <div class="m-group">
-        <span class="m-label">{t.sidebar.invite}</span>
-        <MinInvite code={lobby.code} />
-      </div>
-    {:else if tab === "settings"}
-      <form
-        class="m-group settings"
-        onsubmit={(event) => {
-          event.preventDefault();
-          lobbySettings.apply();
-        }}
-      >
-        <span class="m-label">{t.sidebar.lobbySettings}</span>
-        {#if host && hasAddedRules(lobby)}
-          <button class="m-btn small danger" type="button" onclick={() => session.send("ResetRules")}>
-            {t.sidebar.resetRules}
-          </button>
+          </li>
         {/if}
-        {#if !host}<p class="m-note">{t.sidebar.hostOnlySettings}</p>{/if}
-        <fieldset disabled={!host}>
-          {#each SETTINGS_FIELDS as field (field.key)}
-            <label>
-              <span>
-                {field.label}{#if field.kind !== "pickup" && field.unit}<small>({field.unit})</small>{/if}
-              </span>
-              {#if field.kind === "pickup"}
-                <span class="pair">
-                  <input
-                    class="m-field"
-                    type="number"
-                    min="0"
-                    bind:value={draft.pickup}
-                    disabled={draft.pickupUnlimited}
-                  />
-                  <select class="m-field" bind:value={draft.pickupUnlimited}>
-                    <option value={false}>{t.settings.cards}</option>
-                    <option value={true}>{t.settings.unlimited}</option>
-                  </select>
-                </span>
-              {:else if field.kind === "number"}
-                <input
-                  class="m-field"
-                  type="number"
-                  min={field.min}
-                  max={field.max}
-                  step={field.step}
-                  bind:value={draft[field.key]}
-                />
-              {:else}
-                <input
-                  class="m-field"
-                  inputmode={field.inputmode}
-                  placeholder={field.placeholder}
-                  title={field.title}
-                  bind:value={draft[field.key]}
-                />
-              {/if}
-            </label>
-          {/each}
-          {#if host}<button class="m-btn primary" type="submit">{M.apply}</button>{/if}
-        </fieldset>
-      </form>
+      </ul>
+      <div class="m-box invite"><MinInvite code={lobby.code} /></div>
+      <p class="m-note">{t.sidebar.hostNote}</p>
+    {:else if tab === "settings"}
+      <MinSetup {lobby} />
     {:else}
       <MinClientSettings {lobby} />
     {/if}
 
+    <!-- the question takes the place of the two keys, in the same room -->
     <div class="leave">
-      {#if !panel.leaving}
-        <!-- watch instead of playing, or play again from the next match -->
-        <button class="m-btn wide watch" class:primary={watching} onclick={() => spectate.toggle(lobby)}>
-          <Icon name={watching ? "play" : "eye"} size={18} />{watching ? t.sidebar.play : t.sidebar.spectate}
-        </button>
-      {/if}
       {#if panel.leaving}
-        <span>{t.sidebar.leaveAsk}</span>
-        <button class="m-btn danger" onclick={() => session.send("LeaveLobby")}>{t.sidebar.leaveYes}</button>
-        <button class="m-btn" onclick={() => (panel.leaving = false)}>{t.sidebar.leaveNo}</button>
+        <span>{M.leaveAsk}</span>
+        <button class="m-btn danger" onclick={(event) => panel.leave(event)}>{M.leaveYes}</button>
+        <button class="m-btn" onclick={() => (panel.leaving = false)}>{M.leaveNo}</button>
       {:else}
+        <!-- watch instead of playing, or play again from the next match -->
+        <button class="m-btn wide" class:primary={watching} onclick={() => spectate.toggle(lobby)}>
+          <Icon name={watching ? "play" : "eye"} size={18} />
+          {watching ? M.playAgain : M.spectate}
+        </button>
         <button class="m-btn danger wide" onclick={() => (panel.leaving = true)}>
-          <Icon name="exit" size={18} />{t.sidebar.leave}
+          <Icon name="exit" size={18} />{M.leave}
         </button>
       {/if}
     </div>
   </div>
+
+  {#if tabsBelow}{@render tabs()}{/if}
 </div>
 
 <style>
@@ -339,31 +267,43 @@
     flex-direction: column;
     min-height: 0;
     height: 100%;
+    font: 500 16px/1.3 var(--m-font);
   }
   .tabs {
-    display: flex;
-    gap: 4px;
-    padding-bottom: 12px;
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 0 10px;
   }
   .tab {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    padding: 8px 0;
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    padding: 8px 0 7px;
     border: 0;
-    border-radius: 14px;
+    border-radius: 12px;
     background: none;
     color: var(--m-muted);
-    font: 700 10px var(--m-font);
-    letter-spacing: 0.06em;
+    font: 600 12px var(--m-font);
     cursor: pointer;
   }
   .tab[aria-selected="true"] {
     background: var(--m-raised);
     color: var(--m-text);
+  }
+  .below .tabs {
+    padding: 6px 8px max(10px, env(safe-area-inset-bottom));
+    border-top: 1.5px solid var(--m-line);
+  }
+  .below .tab[aria-selected="true"] {
+    background: none;
+    color: var(--m-accent);
+  }
+  .tab:focus-visible,
+  .line:focus-visible,
+  .swatch:focus-visible {
+    outline: 2px solid var(--m-accent);
+    outline-offset: -2px;
   }
   .body {
     flex: 1;
@@ -371,137 +311,167 @@
     overflow: auto;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding-bottom: 8px;
+    gap: 12px;
+    padding: 2px max(4px, 16px - var(--bar)) 16px 16px;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--m-line) transparent;
   }
-  .list {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+  h2 {
+    flex: none;
+    margin: 0;
+    padding: 14px 16px 10px;
+    font: 900 26px/1.1 var(--m-font);
+    letter-spacing: -0.02em;
+  }
+  small {
+    display: block;
+    font: 500 13px/1.3 var(--m-font);
+    color: var(--m-muted);
+  }
+  .below h2 {
+    padding: 4px 70px 14px 16px;
+  }
+  .m-note {
+    padding: 0 4px;
+  }
+  ol,
+  ul {
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .list li {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 48px;
-    padding: 0 8px;
-    border-radius: 14px;
-  }
-  .list li[role="option"] {
-    cursor: pointer;
-  }
-  .list li.picked {
-    background: var(--m-raised);
-    box-shadow: inset 0 0 0 2px var(--m-accent);
-  }
-  .list li.off {
-    opacity: 0.55;
-  }
-  .n {
-    width: 16px;
-    font-weight: 700;
-    color: var(--m-muted);
-  }
-  .avatar {
-    flex: none;
-    display: block;
-    width: 22px;
-    height: 40px;
-  }
-  .avatar.big {
-    width: 28px;
-    height: 50px;
+  .off {
+    opacity: 0.6;
   }
   .who {
     flex: 1;
     min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    font-weight: 600;
+    font-weight: 700;
+    text-align: left;
+    overflow-wrap: anywhere;
   }
-  .tag {
-    padding: 2px 7px;
-    border-radius: 10px;
-    background: var(--m-raised);
-    color: var(--m-muted);
-    font: 700 10px var(--m-font);
-    letter-spacing: 0.06em;
-  }
-  .tag.accent {
-    background: var(--m-accent);
-    color: var(--m-on-accent);
-  }
-  .levels > button {
-    flex: none;
-    width: 24px;
-    min-height: 26px;
-    font-size: 12px;
-  }
-  .keys {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .addbot {
-    display: flex;
-    gap: 8px;
-  }
-  .addbot .m-seg {
-    flex: 1;
-  }
-  .pad {
-    /* in line with the groups' own text */
-    padding: 0 16px;
-  }
-  .me {
-    display: flex;
+  .order li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1.1fr) minmax(0, 1fr) 28px;
     align-items: center;
     gap: 12px;
+    min-height: 56px;
+  }
+  .order li:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    left: 17.5px;
+    top: calc(50% + 19px);
+    height: calc(100% - 38px);
+    width: 3px;
+    background: var(--m-line);
+  }
+  .bar {
+    height: 12px;
+    border-radius: 6px;
+    background: var(--m-raised);
+    overflow: hidden;
+  }
+  .bar i {
+    display: block;
+    height: 100%;
+    border-radius: 6px;
+    background: var(--m-accent);
+    transition: width 240ms;
+  }
+  .order b {
+    text-align: right;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .m-box {
+    flex: none;
+  }
+  .player:not(:last-child) {
+    border-bottom: 1.5px solid var(--box-line, var(--m-bg));
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    width: 100%;
+    min-height: 62px;
+    padding: 6px 14px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 700 16px/1.25 var(--m-font);
+    text-align: left;
+    cursor: pointer;
+  }
+  .line:disabled {
+    cursor: default;
+  }
+  .chev {
+    display: grid;
+    color: var(--m-muted);
+    transition: rotate 160ms;
+  }
+  .chev.up {
+    rotate: 180deg;
+  }
+  .more {
+    display: flex;
     flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 2px 14px 14px 69px;
   }
-  .myname {
-    flex: 1;
-    font-size: 16px;
-    font-weight: 600;
-  }
-  .small {
-    font-size: 11px;
+  .more .m-seg {
+    flex: 1 1 150px;
   }
   .swatches {
-    /* always one row, the sleeves under the tones */
     display: grid;
     grid-template-columns: repeat(var(--n), minmax(0, 32px));
-    gap: 8px;
+    gap: 7px;
+    width: 100%;
   }
   .swatch {
-    width: 100%;
     aspect-ratio: 1;
+    padding: 0;
     border: 0;
     border-radius: 50%;
     cursor: pointer;
   }
   .swatch[aria-pressed="true"] {
     box-shadow:
-      0 0 0 3px var(--m-surface),
+      0 0 0 2.5px var(--box, var(--m-surface)),
       0 0 0 5px var(--m-text);
   }
+  .add {
+    color: var(--m-accent);
+  }
+  .plus {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: var(--m-raised);
+  }
+  .invite {
+    padding: 12px 14px;
+  }
   .log {
-    gap: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
   }
   .entry {
     display: flex;
     gap: 10px;
-    font-size: 14px;
+    font-size: 15px;
     line-height: 1.4;
   }
   .entry.round {
-    margin-top: 6px;
+    margin-top: 10px;
     font-weight: 700;
   }
   .entry.error {
@@ -509,67 +479,27 @@
   }
   .at {
     flex: none;
-    width: 42px;
-    font: 12px var(--m-mono);
+    width: 48px;
+    font-variant-numeric: tabular-nums;
     color: var(--m-muted);
   }
-  .settings fieldset {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  .settings label {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px 10px;
-    font-size: 14px;
-  }
-  .settings label > span:first-child {
-    flex: 1 1 130px;
-  }
-  .settings label small {
-    margin-left: 4px;
-    color: var(--m-muted);
-  }
-  .settings label > input {
-    width: 120px;
-    flex: none;
-  }
-  .pair {
-    display: flex;
-    gap: 6px;
-    width: 170px;
-    flex: none;
-  }
-  .pair input {
-    width: 60px;
-  }
-  .pair select {
-    flex: 1;
-    min-width: 0;
-  }
+  /* at the foot of the panel, or after a long list */
   .leave {
-    display: flex;
+    flex: none;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: 48px;
     align-items: center;
     gap: 8px;
-    flex-wrap: wrap;
     margin-top: auto;
-    padding-top: 6px;
-  }
-  /* SPECTATE / JOIN NEXT MATCH, a row of its own above LEAVE LOBBY */
-  .leave .watch {
-    flex-basis: 100%;
+    padding-top: 8px;
   }
   .leave span {
-    flex: 1;
-    font-weight: 600;
+    grid-column: 1 / -1;
+    font-weight: 700;
+    text-align: center;
   }
-  .wide {
-    flex: 1;
+  .leave .wide {
+    grid-column: 1 / -1;
   }
 </style>

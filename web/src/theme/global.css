@@ -319,7 +319,9 @@ kbd {
 :root.still *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
+  /* none at all: even the shortest one would leave a style just set at its old value for a frame,
+     and whoever measures it then (ui/RuleFace) gets it wrong */
+  transition-duration: 0s !important;
   transition-delay: 0s !important;
 }
 /* things that are shown for a while (the round banner, the error splash) still stay up that long

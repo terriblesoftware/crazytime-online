@@ -26,6 +26,7 @@ function lobby(you: number, players: number, match = false): LobbyModel {
       autoStartPaused: false,
       nextMatchAt: null,
       lastMatchEnd: null,
+      lastMatchSeats: [],
       match: match
         ? {
             seats: Array.from({ length: players }, (_, id) => ({ id, hidden: 10 })),

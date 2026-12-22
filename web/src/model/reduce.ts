@@ -111,6 +111,7 @@ export function reduce(model: Model, message: ServerMessage): Model {
         match: fromMatchInfo(msg.value),
         nextMatchAt: null,
         lastMatchEnd: null,
+        lastMatchSeats: [],
       }));
     case "MatchEnded": {
       const end = msg.value;
@@ -118,6 +119,7 @@ export function reduce(model: Model, message: ServerMessage): Model {
         ...g,
         match: null,
         lastMatchEnd: end,
+        lastMatchSeats: g.match?.seats ?? [],
         lastMatchWinner: typeof end === "object" ? end.PlayerWonMatch : g.lastMatchWinner,
       }));
     }
@@ -244,6 +246,7 @@ function fromGameInfo(info: GameInfo): GameModel {
     nextMatchAt: info.next_match_at,
     match: info.current_match ? fromMatchInfo(info.current_match) : null,
     lastMatchEnd: null,
+    lastMatchSeats: [],
   };
 }
 

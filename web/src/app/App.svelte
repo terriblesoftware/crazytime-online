@@ -11,13 +11,15 @@
   import { lookChooser } from "$ui/lookChooser.svelte";
   import { zoom } from "$ui/zoom.svelte";
   import { warmTable } from "$app/table.svelte";
-  import { bayDoorUrl } from "$theme/art/bayDoor";
+  import { bayDoor } from "$theme/art/bayDoor";
+  import { scrollbarRoom } from "$theme/scrollbars";
   import { warmFonts } from "$theme/warmFonts";
 
   session.connect();
+  const bar = scrollbarRoom();
 
   // while the start screen sits idle, do the slow first-time work of joining ahead (the table's
-  // renderer, the bay door's art), so the arrival starts without a stall
+  // renderer, the bay door's shader), so the arrival starts without a stall
   const idle = (work: () => void) =>
     "requestIdleCallback" in window ? requestIdleCallback(work, { timeout: 4000 }) : setTimeout(work, 1500);
   $effect(() => {
@@ -26,7 +28,7 @@
     idle(() => {
       void warmFonts();
       void warmTable();
-      idle(() => bayDoorUrl(Math.ceil(innerWidth / 3), Math.ceil(innerHeight / 3)));
+      idle(() => bayDoor());
     });
   });
   const lobby = $derived(session.model.lobby);
@@ -54,6 +56,7 @@
 <div
   class="app"
   style:zoom={zoom.value}
+  style:--bar="{bar / zoom.value}px"
   style:width="{100 / zoom.value}vw"
   style:height="{100 / zoom.value}vh"
 >

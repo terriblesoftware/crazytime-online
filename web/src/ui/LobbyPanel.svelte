@@ -24,12 +24,21 @@
   const picked = $derived(panel.picked);
   const keys = $derived(panel.hostKeys(lobby));
   let newBot: BotDifficulty = $state("Level2");
+
+  // the list keeps its size and scrolls: whoever comes in is brought into sight
+  let list: HTMLElement | undefined = $state();
+  let shown = 0;
+  $effect(() => {
+    const count = lobby.players.length;
+    if (list && shown > 0 && count > shown) list.scrollTop = list.scrollHeight;
+    shown = count;
+  });
 </script>
 
 <h3 class="label">{t.sidebar.players} · {lobby.players.length}</h3>
 <div class="roster" class:host>
   <!-- select someone, then use the keys beside the list (the host's) -->
-  <ul class="players" role="listbox" aria-label={t.sidebar.players}>
+  <ul class="players" role="listbox" aria-label={t.sidebar.players} bind:this={list}>
     {#each lobby.players as player (player.id)}
       <li
         role="option"
@@ -140,10 +149,14 @@
   h3:first-child {
     margin-top: 0;
   }
-  /* the roster: a recessed list, and the host's keys beside it */
+  /* the roster: a recessed list, and the host's keys beside it. Its height is the screen's doing and
+     never the number of players': three and the edge of a fourth, up to five where there is room */
   .roster {
+    flex: 1 0 192px;
+    min-height: 192px;
+    max-height: 302px;
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template: minmax(0, 1fr) / 1fr;
     gap: 8px;
     margin-bottom: 10px;
   }
@@ -153,7 +166,12 @@
   .players {
     list-style: none;
     margin: 0;
-    padding: 4px;
+    /* (a scrollbar's room is part of the padding) */
+    padding: 4px max(0px, 4px - var(--bar)) 4px 4px;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #5d5284 transparent;
+    scrollbar-gutter: stable;
     display: grid;
     gap: 3px;
     align-content: start;
@@ -166,9 +184,9 @@
   .players li {
     display: grid;
     grid-template-columns: 20px 1fr auto;
-    gap: 7px;
+    gap: 5px;
     align-items: center;
-    padding: 4px 6px;
+    padding: 4px 3px 4px 6px;
     border: 2px solid transparent;
     background: rgb(255 255 255 / 3%);
     cursor: pointer;

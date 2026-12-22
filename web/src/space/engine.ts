@@ -657,6 +657,7 @@ export class Space {
       camera.position.copy(m.from).lerp(emitter, (0.3 * early + 0.7 * pull ** 2.8) * 0.97);
       // a little sway, as if hanging in the beam
       camera.position.x += Math.sin(ms / 260) * 0.5 * (1 - pull);
+      this.#saucer.update(t);
       this.#saucer.setBeam(smooth(clamp01((ms - ABDUCTION.beamOn) / 300)));
       // the swoop: a quick curve (fast through the middle), banking into the turn
       const k = clamp01(ms / ABDUCTION.swoop);

@@ -134,6 +134,9 @@
     filter: drop-shadow(0 2px 0 rgb(0 0 0 / 50%));
   }
   .server {
+    /* the same with the field open */
+    height: 36px;
+    align-items: center;
     display: flex;
     gap: 6px;
     justify-content: center;
@@ -156,9 +159,11 @@
     color: var(--muted);
   }
   .hint {
-    min-height: 18px;
+    /* two lines, said or not */
+    min-height: 2.8em;
     margin: 0;
     font-size: 13px;
+    line-height: 1.4;
     color: #ff8a80;
     text-align: center;
   }

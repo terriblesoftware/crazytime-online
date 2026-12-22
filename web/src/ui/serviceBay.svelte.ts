@@ -2,11 +2,12 @@ import { session } from "$app/session.svelte";
 
 /**
  * The panel in the sidebar's wall and its four screws. A screw turns out and drops; without any, the
- * panel comes out of its slot and down, and stays there until somebody puts it back. Kept outside
+ * panel sits loose in its slot. A click takes it out and down, and it stays there until somebody
+ * puts it back. Kept outside
  * the component, so it is as you left it when you come back to the tab.
  */
 type Screw = "in" | "turning" | "out" | "returning";
-type Panel = "held" | "leaving" | "off" | "returning";
+type Panel = "held" | "loose" | "leaving" | "off" | "returning";
 
 export const SCREW_MS = 1150;
 export const LEAVE_MS = 1250;
@@ -25,11 +26,12 @@ class ServiceBay {
     setTimeout(() => {
       this.screws[i] = "out";
       session.sfx("clink");
-      if (this.screws.every((s) => s === "out")) this.#leave();
+      if (this.screws.every((s) => s === "out")) this.panel = "loose";
     }, SCREW_MS);
   }
 
-  #leave(): void {
+  takeOff(): void {
+    if (this.panel !== "loose") return;
     this.panel = "leaving";
     session.sfx("clunk");
     setTimeout(() => {

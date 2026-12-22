@@ -21,7 +21,7 @@ const state = await page.evaluate(() => {
 });
 console.log(JSON.stringify(state));
 const dom = async () => page.evaluate(() => ({
-  between: !!document.querySelector(".between"),
+  between: !!document.querySelector(".between, .wait"),
   lcdSvg: !!document.querySelector(".lcd svg"),
   errorDisabled: document.querySelector(".error-button")?.disabled,
   canvases: document.querySelectorAll(".stage canvas").length,

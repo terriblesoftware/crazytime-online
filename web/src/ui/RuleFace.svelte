@@ -99,7 +99,13 @@
         scale = largest();
       }
       content.style.setProperty("--fit", String(scale));
-      FITS.set(key, { scale, grow: g });
+      // (a size measured with a stand-in for the font is not remembered, and measured again)
+      if (document.fonts.status === "loaded") FITS.set(key, { scale, grow: g });
+      else
+        void document.fonts.ready.then(() => {
+          measuredAt = 0;
+          fit(b.clientWidth);
+        });
     };
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) fit(entry.contentRect.width);

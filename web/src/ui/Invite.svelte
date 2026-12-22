@@ -1,10 +1,12 @@
 <script lang="ts">
   import { t } from "$i18n/en";
+  import OneOf from "$ui/OneOf.svelte";
   import { InviteBox, drawInviteQr } from "$ui/invite.svelte";
 
   /**
    * The lobby's invite: the code on split-flap tiles, a copy-link button and a QR code. Shown in
-   * the Lobby tab and in the next-match box, so people can be invited before a match starts.
+   * the Lobby tab and in the next-match box, so people can be invited before a match starts. The QR
+   * code comes up over what is there, so nothing moves for it.
    */
   let { code, centred = false }: { code: string; centred?: boolean } = $props();
 
@@ -22,7 +24,7 @@
   </div>
   <div class="row">
     <button class="pbtn small copy" onclick={() => box.copy(code)}>
-      {box.copied ? t.lobby.copied : t.lobby.copyLink}
+      <OneOf text={box.copied ? t.lobby.copied : t.lobby.copyLink} room={[t.lobby.copyLink]} />
     </button>
     <button class="pbtn small" aria-expanded={box.showQr} onclick={() => (box.showQr = !box.showQr)}>
       {t.lobby.qr}
@@ -32,6 +34,7 @@
     <div class="qr">
       <canvas bind:this={qr} aria-label={t.lobby.scan}></canvas>
       <span>{t.lobby.scan}</span>
+      <button class="pbtn small" onclick={() => (box.showQr = false)}>{t.lobby.closeQr}</button>
     </div>
   {/if}
 </div>
@@ -69,20 +72,50 @@
     display: flex;
     gap: 6px;
   }
-  .copy {
-    min-width: 17ch;
+  .invite:not(.centred) {
+    position: relative;
+    width: 100%;
   }
+  /* over the invite and what is above it; in the next-match box, over the whole box */
   .qr {
+    position: absolute;
+    z-index: 3;
+    inset: auto 0 0;
     display: grid;
-    gap: 6px;
-    justify-items: center;
+    grid-template: 1fr auto / auto 1fr;
+    gap: 8px 12px;
+    align-items: center;
     padding: 10px;
     border-radius: 0;
     background: var(--face);
     color: var(--ink);
     font-size: 12px;
   }
+  .qr span {
+    align-self: end;
+  }
+  .qr .pbtn {
+    justify-self: start;
+  }
+  .centred .qr {
+    inset: 6px;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    justify-items: start;
+    font-size: 15px;
+  }
+  .centred .qr .pbtn {
+    align-self: start;
+  }
+  .centred .qr canvas {
+    justify-self: end;
+    height: 100%;
+    width: auto;
+    aspect-ratio: 1;
+    min-height: 0;
+  }
   .qr canvas {
+    grid-row: 1 / -1;
     width: 148px;
     height: 148px;
     image-rendering: pixelated;

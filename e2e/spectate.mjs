@@ -53,7 +53,7 @@ for (const look of ["classic", "minimal"]) {
   await page.waitForTimeout(600);
   if (await seated()) fail("still seated after watching");
   const controls = await page.evaluate(
-    () => document.querySelectorAll(".error-btn, .clock, .pad, .bottom .controls, [aria-label=ERROR]").length,
+    () => document.querySelectorAll(".error-btn, .clock, .pad, .bottom .controls, [aria-label=ERROR], [aria-label=Error]").length,
   );
   if (controls > 0) fail(`controls still visible (${controls})`);
   const seats = await page.evaluate(() => globalThis.__session.model.lobby.game.match?.seats.length ?? 0);

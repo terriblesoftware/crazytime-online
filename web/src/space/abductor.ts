@@ -26,11 +26,14 @@ export interface Abductor {
   readonly materials: ShaderMaterial[];
   /** 0..1: the beam's strength */
   setBeam(strength: number): void;
+  /** turn its hull and its drive, for time `t` in seconds */
+  readonly update: (t: number) => void;
 }
 
 export function makeAbductor(): Abductor {
   const group = new Group();
-  group.add(makeClassic().group);
+  const saucer = makeClassic();
+  group.add(saucer.group);
 
   // the tractor beam: a cone from the emitter, downwards
   const beamMaterial = new ShaderMaterial({
@@ -117,7 +120,7 @@ export function makeAbductor(): Abductor {
   motes.frustumCulled = false;
   group.add(motes);
 
-  // the drive itself, blinding while the beam is on
+  // the drive flares up while the beam is on, the blades still showing through it
   const flareMaterial = new ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -132,7 +135,7 @@ export function makeAbductor(): Abductor {
       varying vec2 vUv;
       void main() {
         float lens = max(0.0, 1.0 - length(vUv - 0.5) * 2.0);
-        gl_FragColor = vec4(vec3(0.6, 0.88, 1.0) * lens * lens * uBeam * 1.5, 1.0);
+        gl_FragColor = vec4(vec3(0.6, 0.88, 1.0) * lens * lens * uBeam * 0.55, 1.0);
       }
     `,
   });
@@ -146,6 +149,7 @@ export function makeAbductor(): Abductor {
   return {
     group,
     materials,
+    update: saucer.update,
     setBeam(strength) {
       for (const m of materials) {
         const u = m.uniforms.uBeam;

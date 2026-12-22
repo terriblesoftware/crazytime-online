@@ -431,10 +431,38 @@ lights, which also abducts you, and the bell, in five paints) and two rare mothe
 reported error is a red rubber stamp with the reporter's name; the lobby code is typed onto flap
 tiles; the rack shows its empty places; between matches a melting clock bounces about on the empty CRT
 (never during a match); buttons are scratched plastic lit from below. The side
-panel's empty wall, where there is room: on the match tab a window onto clockwork
+panel's empty wall, where there is room: on the lobby tab a window onto clockwork
 (src/space/clockwork.ts, ui/WorksWindow.svelte), always seen from straight in front, with wheels at
-0, 45 and 90 degrees; on the setup tab a seam and four small screws that nothing says come out, with a
-service bay behind the panel (ui/ServicePanel.svelte) · D81 performance switches
+0, 45 and 90 degrees; on the match tab a seam and four small screws that nothing says come out; without
+them the panel hangs loose and a click takes it off the service bay behind it (ui/ServicePanel.svelte) · D105 (user, 2026-12-22; picked from
+concepts, changes D89/D91) the minimal look redrawn: deep indigo and violet, amber only for time
+(typed digits, who starts, the winner) and red only for errors; the table is a clock dial whose hand
+points at the starter and whose rim runs out in red at the end of a turn; the display shows the last
+call, large digits and delete, and while there is nothing to type what everyone waits for with
+Start and Pause, so nothing covers the cards (ui/minimal/MinWait.svelte); say / lay / both stay
+pictures without words; the win key takes the place of the digits; the rules are a list of cards with
+their sentences, the closed phone bar still shows only the green cards; a new rule in two halves; the
+menu is a sheet from below on phones and a drawer on their side, tabs at the bottom; settings step with
+minus and plus (ui/minimal/steps.ts) on the shared draft; the look is always changed through the
+chooser popup; the start screen has code and Join first, Host game below; the mark is a watch dial cut through once
+and slid apart, telling the real time; the hit keys show the hand that lands on the table, solid, or
+open for palm up; on a report the table itself turns red from the reporter's seat, on a win gold with the
+winner's name; how a round ended lies over the keys (ui/minimal/MinResult.svelte): who takes the
+cards, reason, expected, reported by, all from the server's judging, with the trace left to the log;
+after a match the final count is there (`GameModel.lastMatchSeats`), and a new rule's reveal waits
+until the winner has been seen · D106 (user, 2026-12-22) nothing moves or changes size because
+something else was pressed or happened, in either look, at any shape of screen: a question takes the
+room of the keys it replaces (leave lobby, reset rules, which is always there and only works with
+rules to remove), a label that changes keeps the room of its longest (ui/OneOf.svelte), a scrollbar's
+room is always free (theme/scrollbars.ts), the classic lobby's list of players is as tall as the
+screen allows, however many there are, and scrolls, the QR code comes up over what is there;
+e2e/steady.mjs measures it. The arrival's bay door is two blast doors on rams (a shader,
+theme/art/bayDoor.ts), pulled apart slowly at one constant speed as in the old raycasters, with steam
+that comes apart instead of fading. The error stamp knocks dust out of the table
+(theme/art/stampDust.ts). Changing D105: on a desktop the minimal look's result comes up in front of
+the table with the Start and Pause keys on it (over the keys only on phones, after a match once the
+gold dial has shown the winner), and the starter is marked by the dial's rim behind their seat and not
+by a hand. The theme chooser closes on a click beside it, except the first time · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

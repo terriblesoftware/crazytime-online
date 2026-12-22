@@ -57,9 +57,9 @@ async function audit(state) {
         out.push(`text cut off (${el.scrollWidth} > ${el.clientWidth}): ${label(el)}`);
       if (c.right > r.right + 1 || c.left < r.left - 1) out.push(`content spills out: ${label(el)}`);
     }
-    // the table (seats, names, bubbles, the boxes on it) never runs into the controls beside it
+    // the table (seats, names, bubbles, the lobby code on it) never runs into the controls beside it
     const controls = [...document.querySelectorAll(".under .error-btn, .under .pad")].filter(visible);
-    const onTable = [...document.querySelectorAll(".table .slot, .table .name, .table .bubble, .center-box, .between")].filter(visible);
+    const onTable = [...document.querySelectorAll(".table .slot, .table .name, .table .bubble, .middle")].filter(visible);
     for (const a of onTable) {
       const ra = a.getBoundingClientRect();
       for (const b of controls) {
@@ -95,13 +95,13 @@ await audit("lobby");
 const strip = page.locator("button.strip");
 if (await strip.count()) await strip.click();
 await page.waitForTimeout(250);
-await page.locator(".card").first().click();
-await page.waitForTimeout(250);
+await page.locator(".rule .row").first().click();
+await page.waitForTimeout(600);
 await audit("rules-open");
-await page.locator(".card.on").click();
+await page.locator(".rule.on .row").click();
 if (await strip.count()) await strip.click();
 const menuButton = page.getByRole("button", { name: "Menu" });
-for (const tab of ["MATCH", "LOG", "LOBBY", "SETUP", "CLIENT"]) {
+for (const tab of ["MATCH", "LOG", "LOBBY", "SETUP", "DEVICE"]) {
   if ((await page.locator(".sheet").count()) === 0 && (await page.locator(".side").count()) === 0 && (await menuButton.count()))
     await menuButton.first().click();
   await page.locator("[role=tab]", { hasText: tab }).first().click();

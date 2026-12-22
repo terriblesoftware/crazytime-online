@@ -1,26 +1,32 @@
 @import "@fontsource-variable/inter/index.css";
 
 /*
- * The minimal look (docs/PLAN.md D89): flat shapes, soft and rounded, one violet accent. Everything hangs off `html.min` (set by the session when the
+ * The minimal look (docs/PLAN.md D89): flat shapes, soft and rounded, on deep indigo. Violet is for what you can do, amber for time (the typed
+ * digits, who starts, the winner), red only for errors. Everything hangs off `html.min` (set by the session when the
  * look is "minimal"), so the classic look is untouched. Dark by default; data-theme picks light or
  * the system's choice. The card scans are the only pictures.
  */
 html.min {
   /* dark unless the player picks light, or the system's choice (data-theme, set by the session) */
   color-scheme: dark;
-  --m-bg: light-dark(#f3f1f7, #111016);
-  --m-surface: light-dark(#ffffff, #1b1922);
-  --m-raised: light-dark(#e8e5ef, #26232f);
-  --m-line: light-dark(#d6d1e0, #363145);
-  --m-text: light-dark(#1c1924, #eeebf5);
-  --m-muted: light-dark(#5e586c, #a8a2b8);
-  --m-accent: light-dark(#5b46d6, #8f80f7);
-  --m-on-accent: light-dark(#ffffff, #120f1c);
-  --m-danger: light-dark(#c62f2c, #f0605d);
-  --m-danger-soft: light-dark(rgb(207 55 52 / 12%), rgb(240 96 93 / 16%));
-  --m-gold: light-dark(#9a6f0c, #e6b94a);
-  --m-table: light-dark(#e9e6f1, #18161f);
-  --m-table-line: light-dark(#d0cadd, #2e2a3a);
+  --m-bg: light-dark(#eee9fc, #161130);
+  --m-surface: light-dark(#ffffff, #211a43);
+  --m-raised: light-dark(#e2daf9, #32295f);
+  --m-line: light-dark(#c6b9ee, #4b3f80);
+  --m-text: light-dark(#1f1740, #f5f2ff);
+  --m-muted: light-dark(#5f5583, #b9afdb);
+  --m-accent: light-dark(#5a43dc, #9d8dff);
+  --m-on-accent: light-dark(#ffffff, #150f2e);
+  --m-danger: light-dark(#c92b2f, #ff6b68);
+  /* a solid red key, white on it */
+  --m-hard: light-dark(#d1322f, #e24440);
+  --m-danger-soft: light-dark(rgb(207 55 52 / 12%), rgb(255 107 104 / 16%));
+  --m-time: light-dark(#93600a, #ffc45a);
+  /* the same as a filled shape, and what is written on it */
+  --m-time-fill: light-dark(#f2a51f, #ffc45a);
+  --m-on-time: #221600;
+  --m-table: light-dark(#d9cff8, #2b2355);
+  --m-table-line: light-dark(#b5a5ea, #54478f);
   --m-shade: light-dark(rgb(40 30 70 / 18%), rgb(0 0 0 / 35%));
   --m-scrim: light-dark(rgb(30 24 48 / 45%), rgb(8 6 14 / 62%));
   --m-font: "Inter Variable", "Inter", system-ui, sans-serif;
@@ -78,20 +84,18 @@ html.min .m-btn {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: 48px;
   padding: 0 18px;
   border: 0;
-  border-radius: 22px;
+  border-radius: 14px;
   background: var(--m-raised);
   color: var(--m-text);
-  font: 600 14px var(--m-font);
+  font: 700 15px var(--m-font);
   cursor: pointer;
-  transition:
-    background 120ms,
-    transform 80ms;
+  transition: translate 60ms;
 }
 html.min .m-btn:active:not(:disabled) {
-  transform: scale(0.97);
+  translate: 0 2px;
 }
 html.min .m-btn:disabled {
   opacity: 0.45;
@@ -100,34 +104,41 @@ html.min .m-btn:disabled {
 html.min .m-btn.primary {
   background: var(--m-accent);
   color: var(--m-on-accent);
-  font-weight: 700;
 }
 html.min .m-btn.danger {
-  background: var(--m-danger-soft);
+  background: none;
   color: var(--m-danger);
 }
 html.min .m-btn.small {
-  min-height: 34px;
-  padding: 0 12px;
-  font-size: 12px;
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 14px;
 }
 html.min .m-label {
-  font: 700 12px var(--m-font);
-  letter-spacing: 0.08em;
+  font: 700 14px var(--m-font);
   color: var(--m-muted);
-  text-transform: uppercase;
 }
-html.min .m-group {
+/* a group of rows on one plate; between them a line of the background */
+html.min .m-box {
+  border-radius: 18px;
+  background: var(--box, var(--m-surface));
+  overflow: hidden;
+}
+html.min .m-row {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  border-radius: 20px;
-  background: var(--m-surface);
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 58px;
+  padding: 0 14px;
+  font: 500 16px/1.3 var(--m-font);
+}
+html.min .m-row:not(:last-child) {
+  border-bottom: 1.5px solid var(--box-line, var(--m-bg));
 }
 html.min .m-note {
   margin: 0;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.4;
   color: var(--m-muted);
 }
@@ -148,25 +159,24 @@ html.min .m-btn:focus-visible {
 /* a segmented control: a pill holding pills */
 html.min .m-seg {
   display: flex;
-  padding: 4px;
-  border-radius: 22px;
+  padding: 3px;
+  border-radius: 12px;
   background: var(--m-raised);
 }
 html.min .m-seg > button {
   flex: 1;
-  min-height: 34px;
+  min-height: 40px;
+  padding: 0;
   border: 0;
-  border-radius: 18px;
+  border-radius: 9px;
   background: none;
   color: var(--m-muted);
-  font: 600 13px var(--m-font);
+  font: 700 16px var(--m-font);
   cursor: pointer;
 }
-html.min .m-seg > button[aria-pressed="true"],
 html.min .m-seg > button[aria-checked="true"] {
-  background: var(--m-surface);
-  color: var(--m-text);
-  box-shadow: 0 1px 4px var(--m-shade);
+  background: var(--m-text);
+  color: var(--m-bg);
 }
 html.min .m-seg > button:disabled {
   cursor: not-allowed;

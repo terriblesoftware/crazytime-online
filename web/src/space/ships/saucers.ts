@@ -95,59 +95,64 @@ export function makeClassic(paint: SaucerPaint = SAUCER_PAINTS.classic): Ship {
     ],
     lamp(light, 0.9),
   );
-  // underneath: as smooth, sinking in steps towards the drive
+  // underneath: plating in terraces, each a step lower, with a ring of light cells let into it
   p.lathe(
     [
       [1.06, -0.008],
-      [0.9, -0.045],
-      [0.74, -0.075],
+      [0.91, -0.04],
+      [0.905, -0.056],
+      [0.76, -0.08],
     ],
-    skin(belly, light, 12, 1),
+    { tint: belly, detail: "panels", across: 24, along: 3, metal: 0 },
+    {},
+    72,
   );
   p.lathe(
     [
-      [0.74, -0.075],
-      [0.735, -0.06],
-      [0.705, -0.063],
-      [0.7, -0.082],
+      [0.76, -0.08],
+      [0.75, -0.062],
+      [0.705, -0.066],
+      [0.695, -0.092],
     ],
-    lamp(drive, 0.5),
+    { tint: INK, light: drive, detail: "cells", across: 60 },
+    {},
+    60,
   );
   p.lathe(
     [
-      [0.7, -0.082],
-      [0.52, -0.13],
-      [0.4, -0.15],
+      [0.695, -0.092],
+      [0.58, -0.118],
+      [0.575, -0.136],
+      [0.46, -0.154],
     ],
-    skin(belly, light, 24, 1),
+    skin(belly, light, 24, 3),
+    {},
+    72,
+  );
+  // the drive: a deep well with a collar, light burning at the bottom of it
+  p.lathe(
+    [
+      [0.46, -0.154],
+      [0.45, -0.18],
+      [0.415, -0.188],
+      [0.4, -0.17],
+    ],
+    { tint: hull, metal: 0 },
+    {},
+    60,
   );
   p.lathe(
     [
-      [0.4, -0.15],
-      [0.385, -0.1],
-      [0.24, -0.1],
-      [0.22, -0.17],
+      [0.4, -0.17],
+      [0.4, -0.03],
     ],
-    { tint: INK, metal: 0.9 },
+    { tint: INK, metal: 0 },
+    {},
+    60,
   );
-  // the drive's petals over its light
-  p.disc(0.38, { tint: drive, light, detail: "nozzle" }, { at: [0, -0.095, 0], turn: [Math.PI, 0, 0] });
-  around(9, 0.29, (at, a) => {
-    p.box(
-      [0.045, 0.02, 0.2],
-      { tint: [0.24, 0.28, 0.5], metal: 1 },
-      { at: at(-0.135), turn: [0, a + 0.5, 0] },
-    );
-  });
-  p.lathe(
-    [
-      [0.17, -0.12],
-      [0.13, -0.19],
-      [0, -0.21],
-    ],
-    { tint: [0.2, 0.22, 0.42], metal: 1 },
-  );
-  p.disc(0.5, { tint: dim(drive, 0.45), detail: "lamp" }, { at: [0, -0.23, 0], turn: [Math.PI, 0, 0] });
+  p.disc(0.4, { tint: INK, light: drive, detail: "throat" }, { at: [0, -0.035, 0], turn: [Math.PI, 0, 0] });
+  // its light spilling over the plating around it
+  p.disc(1.0, { tint: dim(drive, 0.34), detail: "lamp" }, { at: [0, -0.2, 0], turn: [Math.PI, 0, 0] });
   // a dark, low canopy with a lit bridge behind it
   p.lathe(
     [
@@ -188,8 +193,40 @@ export function makeClassic(paint: SaucerPaint = SAUCER_PAINTS.classic): Ship {
     p.beacon(at(-0.056), i % 2 ? paint.accent : light, i * 1.9, 0.016);
   });
   p.beacon([0, 0.42, 0], paint.accent, 1, 0.02);
-  const b = p.build();
-  return assemble([b], (t) => (b.rotation.y = t * 0.4));
+  // two sets of blades turning against each other in front of it, both ends out of sight: under
+  // the collar, the hub's rim and the light in the middle
+  const steel = { tint: [0.13, 0.15, 0.29], light, metal: 0, detail: "blade" } as const;
+  const fan = new Piece();
+  fan.blades(15, [0.2, 0.41], { sweep: 0.85, rise: 0.05, gap: 0.34 }, steel, { at: [0, -0.135, 0] });
+  fan.lathe(
+    [
+      [0.225, -0.1],
+      [0.222, -0.155],
+      [0.205, -0.166],
+      [0.188, -0.155],
+      [0.186, -0.1],
+    ],
+    { tint: hull, metal: 0 },
+  );
+  const core = new Piece();
+  core.blades(9, [0.06, 0.2], { sweep: -1.0, rise: 0.035, gap: 0.42 }, steel, { at: [0, -0.125, 0] });
+  core.lathe(
+    [
+      [0.088, -0.1],
+      [0.085, -0.14],
+      [0.072, -0.15],
+    ],
+    { tint: hull, metal: 0 },
+    {},
+    32,
+  );
+  core.disc(0.076, { tint: light, light, detail: "nozzle" }, { at: [0, -0.147, 0], turn: [Math.PI, 0, 0] });
+  const [body, outer, inner] = [p.build(), fan.build(), core.build()];
+  return assemble([body, outer, inner], (t) => {
+    body.rotation.y = t * 0.4;
+    outer.rotation.y = -t * 0.9;
+    inner.rotation.y = t * 1.5;
+  });
 }
 
 export function makeBell(paint: SaucerPaint = SAUCER_PAINTS.copper): Ship {

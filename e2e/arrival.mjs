@@ -30,14 +30,14 @@ async function host(backdrop, stages) {
 
 await host("space", [
   [".arrival .space-canvas", "1-abduction"],
-  [".arrival .half", "2-door"],
+  [".arrival .door canvas", "2-door"],
   [".arrival.opening", "3-opening"],
   [".arrival", "4-lobby", "detached"],
 ]);
 if ((await page.locator(".square .space-canvas").count()) !== 1) fail("3D: the lobby should show the 3D space");
 
 await host("painted", [
-  [".arrival .half", "1-door"],
+  [".arrival .door canvas", "1-door"],
   [".arrival", "2-lobby", "detached"],
 ]);
 if ((await page.locator(".square").count()) !== 1) fail("painted: the lobby should be showing");

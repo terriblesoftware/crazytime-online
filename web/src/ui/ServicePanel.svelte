@@ -11,7 +11,8 @@
   const CORNERS = ["tl", "tr", "bl", "br"] as const;
   /** each screw stopped turning somewhere else */
   const SLOTS = [12, 71, 48, 105];
-  const open = $derived(serviceBay.panel !== "held");
+  const loose = $derived(serviceBay.panel === "loose");
+  const open = $derived(serviceBay.panel !== "held" && !loose);
   let bay: HTMLCanvasElement | undefined = $state();
 
   $effect(() => {
@@ -43,10 +44,11 @@
   {#each CORNERS as corner (corner)}<span class="hole {corner}"></span>{/each}
   <button
     class="plate"
-    disabled={serviceBay.panel !== "off"}
-    aria-label={t.sidebar.bay.putBack}
+    disabled={serviceBay.panel !== "off" && !loose}
+    aria-label={loose ? t.sidebar.bay.takeOff : t.sidebar.bay.putBack}
     onclick={() => {
-      serviceBay.putBack();
+      if (loose) serviceBay.takeOff();
+      else serviceBay.putBack();
     }}
   >
     {#each CORNERS as corner, i (corner)}{#if serviceBay.screws[i] !== "in"}<span class="hole {corner}"
@@ -73,10 +75,10 @@
     left: 10px;
     right: 10px;
     bottom: 14px;
-    /* the whole bay, or as much of it as there is room for */
-    height: min(116cqw, 100cqh - 26px);
+    /* always the same size: with too many players over it there is only wall */
+    height: 100cqw;
   }
-  @container (min-height: 236px) {
+  @container (min-height: 316px) {
     .place {
       display: block;
     }
@@ -118,7 +120,8 @@
     font: 17px/0.9 var(--font-hand);
     white-space: pre;
   }
-  .held .opening {
+  .held .opening,
+  .loose .opening {
     visibility: hidden;
   }
   /* part of the wall: only its seam shows, until it is out of its slot */
@@ -134,6 +137,18 @@
     box-shadow:
       var(--seam),
       1px 1px 0 #261e3c;
+  }
+  /* no screws left: it has come a hair out of its slot, and gives when you point at it */
+  .loose .plate {
+    cursor: pointer;
+    transform: translateY(2px) rotate(0.4deg);
+    box-shadow:
+      var(--seam),
+      inset 2px 2px 0 2px #2f2648,
+      2px 3px 0 1px rgb(0 0 0 / 35%);
+  }
+  .loose .plate:hover {
+    transform: scale(1.015);
   }
   /* down there its top edge stays in sight */
   .leaving .plate,

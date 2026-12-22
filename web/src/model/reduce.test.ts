@@ -204,6 +204,10 @@ describe("reduce", () => {
     expect(model.lobby?.game.match).toBeNull();
     expect(model.lobby?.game.lastMatchWinner).toBe(2);
     expect(model.lobby?.game.lastMatchEnd).toEqual({ PlayerWonMatch: 2 });
+    // and what everyone had left, until the next match
+    const seats = run({ ConnectedToLobby: snapshot() }).lobby?.game.match?.seats;
+    expect(seats?.length).toBeGreaterThan(0);
+    expect(model.lobby?.game.lastMatchSeats).toEqual(seats);
   });
 
   it("renames, joins, leaves and changes host", () => {

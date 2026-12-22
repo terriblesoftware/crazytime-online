@@ -45,6 +45,8 @@ export interface GameModel {
   readonly match: MatchModel | null;
   /** how the last match ended (kept after the match is gone, for the overlay) */
   readonly lastMatchEnd: MatchTerminationType | null;
+  /** the seats of the match that ended, with the cards everyone had left */
+  readonly lastMatchSeats: readonly Seat[];
 }
 
 export interface Seat {

@@ -8,6 +8,7 @@
   import { t } from "$i18n/en";
   import Clock from "$ui/Clock.svelte";
   import ErrorStamp from "$ui/ErrorStamp.svelte";
+  import OneOf from "$ui/OneOf.svelte";
   import ErrorButton from "$ui/ErrorButton.svelte";
   import HandMenu from "$ui/HandMenu.svelte";
   import RuleReveal from "$ui/RuleReveal.svelte";
@@ -163,15 +164,16 @@
 
 {#snippet nextRoundControls()}
   {@const r = play.roundState(lobby)}
-  {#if r.text}<span class="status">{r.text}</span>{/if}
-  {#if r.start}
-    <button class="pbtn primary small" onclick={() => session.send("StartRound")}>
+  <!-- (its line is always there, so the keys stay put) -->
+  <span class="status">{r.text ?? ""}</span>
+  {#if r.host}
+    <button class="pbtn primary small" disabled={!r.start} onclick={() => session.send("StartRound")}>
       {t.game.startRound}
     </button>
   {/if}
   {#if r.pause}
     <button class="pbtn small" onclick={() => session.send({ SetAutoStartPaused: !r.paused })}>
-      {r.paused ? t.game.play : t.game.pause}
+      <OneOf text={r.paused ? t.game.play : t.game.pause} room={[t.game.play, t.game.pause]} />
     </button>
   {/if}
 {/snippet}
@@ -242,7 +244,7 @@
           </button>
           {#if m.pause}
             <button class="pbtn" onclick={() => session.send({ SetAutoStartPaused: !m.paused })}>
-              {m.paused ? t.game.play : t.game.pause}
+              <OneOf text={m.paused ? t.game.play : t.game.pause} room={[t.game.play, t.game.pause]} />
             </button>
           {/if}
         </div>
@@ -337,6 +339,9 @@
     pointer-events: none;
   }
   .box {
+    /* one size, whatever it says: two lines of text are always kept free */
+    box-sizing: border-box;
+    width: 54cqmin;
     display: grid;
     gap: 1.2cqmin;
     justify-items: center;
@@ -368,6 +373,10 @@
       0 0.7cqmin 0 #573a12;
   }
   .box p {
+    display: grid;
+    place-content: center;
+    width: 100%;
+    min-height: 2.7em;
     margin: 0;
     text-wrap: balance;
     color: var(--muted);
@@ -376,6 +385,10 @@
   .box .count {
     color: var(--fg);
     font: 2.2cqmin var(--font-pix);
+  }
+  .row,
+  .between {
+    white-space: nowrap;
   }
   .row {
     display: flex;
@@ -395,11 +408,23 @@
     top: 57%;
     transform: translateX(-50%);
     z-index: 21;
+    width: 80cqmin;
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 1cqmin;
     align-items: center;
   }
-  :global(.status) {
+  .between .status {
+    flex: 0 0 100%;
+    min-height: 1.5em;
+    text-align: center;
+  }
+  /* in the verdict: after the keys */
+  :global(.footer) .status {
+    order: 1;
+  }
+  .status {
     font: 700 2cqmin var(--font-pix);
     color: var(--fg);
     text-shadow: 0.3cqmin 0.3cqmin 0 #000;

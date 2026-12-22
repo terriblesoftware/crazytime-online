@@ -50,7 +50,13 @@ await page.waitForFunction(() => globalThis.__session.model.lobby.game.match?.ro
 await page.waitForTimeout(500);
 await send(page, { PerformAction: "ReportError" });
 await page.waitForSelector(".verdict", { timeout: 5000 });
-await sidesFree("verdict");
+// the result comes up in front of the table (D106): the sides and the keys stay free, and the red
+// error is gone
+await page.waitForTimeout(500);
+for (const sel of [".rules-col", ".side [role=tab]", ".pad"]) if ((await onTop(sel)) !== "free") fail(`verdict: ${sel} is covered`);
+if ((await page.locator(".table-area .result.table").count()) !== 1) fail("verdict: not in front of the table");
+if ((await page.locator(".pad button", { hasText: "Start" }).count()) !== 0) fail("verdict: a second Start key under it");
+if ((await page.locator(".moment").count()) !== 0) fail("the red error table does not go away");
 await page.screenshot({ path: `${out}/verdict.png` });
 
 // the spectate warning

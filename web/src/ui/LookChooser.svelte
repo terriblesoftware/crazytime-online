@@ -12,7 +12,8 @@
    * picture of that look mid-match: Classic a maximalist pixel-art plate cut from the painted
    * space (deep bevel, glow, twinkling stars, a strip of tape over its corner saying it is
    * recommended), Minimal a flat rounded button. No words beyond that: the pictures explain.
-   * Styled on its own: it sits over either look. The first time there is no way round choosing.
+   * Styled on its own: it sits over either look. The first time there is no way round choosing;
+   * after that a click beside it or Escape keeps the look, as with the other popups.
    */
   const L = t.looks;
 
@@ -87,7 +88,24 @@
   ];
 </script>
 
-<div class="back" role="dialog" aria-modal="true" aria-labelledby="look-title" bind:this={back}>
+<svelte:window
+  onkeydown={(event: KeyboardEvent) => {
+    if (event.key === "Escape" && session.settings.lookChosen) lookChooser.close();
+  }}
+/>
+
+<!-- svelte-ignore a11y_click_events_have_key_events -->
+<div
+  class="back"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="look-title"
+  tabindex="-1"
+  bind:this={back}
+  onclick={(event) => {
+    if (session.settings.lookChosen && !panel?.contains(event.target as Node)) lookChooser.close();
+  }}
+>
   <div class="arrows" aria-hidden="true">
     {#each arrows as arrow, i (i)}
       <svg

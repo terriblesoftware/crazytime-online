@@ -2,74 +2,74 @@
   import { t } from "$i18n/en";
 
   /**
-   * The minimal look's mark and wordmark: a round clock face (ticks, straight hands at ten past
-   * ten, a hollow hub) in a soft outer frame that drips at its lower left, over CHAOZ / TIME.
+   * The minimal look's mark and wordmark (D105): a precise watch dial, cut through once and slid
+   * apart, over CHAOZ / TIME. It tells the real time, just not in one piece.
    */
-  const TICKS = Array.from({ length: 12 }, (_, i) => {
-    const a = (i / 12) * Math.PI * 2;
-    const major = i % 3 === 0;
-    const inner = major ? 23 : 25.5;
-    return {
-      x1: 62 + Math.sin(a) * inner,
-      y1: 56 - Math.cos(a) * inner,
-      x2: 62 + Math.sin(a) * 29,
-      y2: 56 - Math.cos(a) * 29,
-      width: major ? 3.6 : 3,
+  const MARKS = Array.from({ length: 60 }, (_, i) => i);
+  /** the cut's slope, how far each half has slid along it, and half the gap between them */
+  const CUT = -24;
+  const SLIDE = 17;
+  const GAP = 1.8;
+
+  let now = $state(new Date());
+  $effect(() => {
+    const timer = setInterval(() => (now = new Date()), 5000);
+    return () => {
+      clearInterval(timer);
     };
   });
+  const minute = $derived(now.getMinutes() * 6);
+  const hour = $derived((now.getHours() % 12) * 30 + now.getMinutes() / 2);
 </script>
 
+{#snippet dial()}
+  <circle r="100" class="disc" />
+  {#each MARKS as i (i)}
+    <line y1={i % 5 ? -86 : -74} y2="-91" stroke-width={i % 5 ? 1.5 : 4.5} transform="rotate({i * 6})" />
+  {/each}
+  <line y1="0" y2="-46" stroke-width="8.8" transform="rotate({hour})" />
+  <line y1="0" y2="-72" stroke-width="5.6" transform="rotate({minute})" />
+{/snippet}
+
 <div class="logo">
-  <svg class="mark" viewBox="0 0 120 140" aria-hidden="true">
-    <path
-      d="M106 58 A46 46 0 0 1 64 103.8 C60 104.5 58 106 58 112 L58 122 A5 5 0 0 1 48 122 L48 108 C48 104 45 101 40 100 C37 102 36 104 36 108 L36 112 A4 4 0 0 1 28 112 L28 96 C24 92 18 84 16.8 73.7 A46 46 0 1 1 106 58 Z"
-      fill="var(--m-surface)"
-      stroke="var(--m-accent)"
-      stroke-width="5"
-      stroke-linejoin="round"
-    />
-    <circle cx="62" cy="56" r="33" fill="var(--m-bg)" stroke="var(--m-text)" stroke-width="4" />
-    {#each TICKS as tick, i (i)}
-      <line
-        x1={tick.x1}
-        y1={tick.y1}
-        x2={tick.x2}
-        y2={tick.y2}
-        stroke="var(--m-text)"
-        stroke-width={tick.width}
-        stroke-linecap="round"
-      />
-    {/each}
-    <path d="M62 56 L49.9 49" stroke="var(--m-text)" stroke-width="4.5" stroke-linecap="round" />
-    <path d="M62 56 L80.2 45.5" stroke="var(--m-accent)" stroke-width="3.5" stroke-linecap="round" />
-    <circle cx="62" cy="56" r="3.6" fill="var(--m-bg)" stroke="var(--m-text)" stroke-width="2.6" />
+  <svg class="mark" viewBox="-124 -112 248 224" aria-hidden="true">
+    <defs>
+      <clipPath id="min-cut-a"><rect x="-120" y="-120" width="240" height={120 - GAP} /></clipPath>
+      <clipPath id="min-cut-b"><rect x="-120" y={GAP} width="240" height={120 - GAP} /></clipPath>
+    </defs>
+    <!-- drawn in the cut's own frame, with the dial turned back upright inside it -->
+    <g transform="rotate({CUT})">
+      {#each [["a", SLIDE], ["b", -SLIDE]] as const as [half, slide] (half)}
+        <g transform="translate({slide} 0)">
+          <g clip-path="url(#min-cut-{half})"><g transform="rotate({-CUT})">{@render dial()}</g></g>
+        </g>
+      {/each}
+    </g>
   </svg>
-  <h1 class="word" aria-label={t.title}>
-    <span>CHAOZ</span><span class="time">TIME</span>
-  </h1>
+  <h1 class="word" aria-label={t.title}><span>CHAOZ</span><span>TIME</span></h1>
 </div>
 
 <style>
   .logo {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 14px;
+    display: grid;
+    justify-items: center;
+    gap: clamp(14px, 2.6vh, 24px);
   }
   .mark {
-    width: clamp(88px, 16vh, 132px);
+    width: clamp(124px, 25vh, 230px);
     height: auto;
   }
-  .word {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    margin: 0;
-    font: 900 clamp(40px, 7.5vh, 58px) / 0.92 var(--m-font);
-    letter-spacing: 0.02em;
-    color: var(--m-text);
+  .disc {
+    fill: var(--m-accent);
   }
-  .time {
-    color: var(--m-accent);
+  line {
+    stroke: var(--m-on-accent);
+  }
+  .word {
+    display: grid;
+    justify-items: center;
+    margin: 0;
+    font: 900 clamp(36px, 6.6vh, 60px) / 0.92 var(--m-font);
+    color: var(--m-text);
   }
 </style>

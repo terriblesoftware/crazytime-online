@@ -1,18 +1,18 @@
 <script lang="ts">
   import type { RuleInfo } from "$protocol/generated/RuleInfo";
-  import { plainRule } from "$ui/minimal/plain";
   import { session } from "$app/session.svelte";
   import { t } from "$i18n/en";
   import RuleFace from "$ui/RuleFace.svelte";
+  import RuleSentence from "$ui/minimal/RuleSentence.svelte";
   import { arriving } from "$ui/arrivals.svelte";
   import { isBuiltInRule, panel } from "$ui/panel.svelte";
   import Icon from "$ui/minimal/Icon.svelte";
 
   /**
-   * The rules in the minimal look (D89). Only the green "when" cards show, as in the classic rack;
-   * opening one shows both its cards and a plain sentence, as the classic reader and screen do.
-   * - `bar` (phones): a thin row of the cards that fit, expanding down over the table to show all.
-   * - `column` (wide screens): all of them in a column, always open.
+   * The rules in the minimal look (D89): a list with each rule's green "when" card and its words;
+   * opening one turns up its "then" card below, as the classic reader and screen do.
+   * - `bar` (phones): a thin row of the cards that fit, and the list over the table.
+   * - `column` (wide screens): the list, always open.
    * The host adds rules here and removes them (the two built-in rules stay, as on the server).
    */
   let { rules, host, mode }: { rules: readonly RuleInfo[]; host: boolean; mode: "bar" | "column" } = $props();
@@ -23,13 +23,6 @@
 
   // a rule still flying in with its reveal is not here yet
   const shown = $derived(rules.filter((rule) => !arriving.has(rule.id)));
-  const open = $derived(shown.find((rule) => rule.id === openId) ?? null);
-  const perRow = $derived(mode === "bar" ? 4 : 3);
-  const rows = $derived.by(() => {
-    const out: RuleInfo[][] = [];
-    for (let i = 0; i < shown.length; i += perRow) out.push(shown.slice(i, i + perRow));
-    return out;
-  });
   const STRIP = 5;
   const removable = (rule: RuleInfo) => host && !isBuiltInRule(rule);
 
@@ -39,72 +32,48 @@
   }
 </script>
 
-{#snippet grid()}
-  <div class="head">
-    <span class="m-label">{t.min.rulesInPlay(shown.length)}</span>
-    <span class="hint">{t.min.rulesHint}</span>
-  </div>
-  {#each rows as row, r (r)}
-    <div class="row" style:--per={perRow}>
-      {#each row as rule (rule.id)}
-        <button
-          class="card"
-          class:on={rule.id === openId}
-          aria-expanded={rule.id === openId}
-          aria-label={plainRule(rule)}
-          onclick={() => pick(rule)}
-        >
-          <span class="face rule-card m-card"><RuleFace text={rule.criteria.english} side="criteria" /></span>
+{#snippet list()}
+  <h2>{t.min.rulesInPlay(shown.length)}</h2>
+  <ul>
+    {#each shown as rule (rule.id)}
+      {@const on = rule.id === openId}
+      <li class="rule" class:on>
+        <button class="row" aria-expanded={on} onclick={() => pick(rule)}>
+          <span class="face rule-card"><RuleFace text={rule.criteria.english} side="criteria" /></span>
+          <span class="words"><RuleSentence english={rule.criteria.english} side="criteria" /></span>
+          <span class="chev" class:up={on}><Icon name="chevron" size={18} stroke={2.4} /></span>
         </button>
-      {/each}
-      {#if host && r === rows.length - 1 && row.length < perRow}
-        <button class="card add" onclick={() => session.send("AddNewRule")}>
-          <Icon name="plus" size={20} stroke={2.4} />{t.min.addRule}
-        </button>
-      {/if}
-    </div>
-    {#if open && row.includes(open)}
-      <div class="detail">
-        <div class="pair">
-          <figure>
-            <span class="face big rule-card m-card">
-              <RuleFace text={open.criteria.english} side="criteria" />
-            </span>
-            <figcaption>{t.game.when}</figcaption>
-          </figure>
-          <figure>
-            <span class="face big rule-card m-card"><RuleFace text={open.rule.english} side="effect" /></span>
-            <figcaption>{t.game.then}</figcaption>
-          </figure>
-        </div>
-        <p>{plainRule(open)}</p>
-        {#if removable(open)}
-          <button
-            class="m-btn danger small"
-            onclick={() => {
-              session.send({ RemoveRule: open.id });
-              panel.rule = null;
-            }}
-          >
-            {t.min.removeRule}
-          </button>
-        {:else if host}
-          <p class="m-note">{t.min.builtIn}</p>
+        {#if on}
+          <div class="then">
+            <span class="face rule-card"><RuleFace text={rule.rule.english} side="effect" /></span>
+            <span class="words"><RuleSentence english={rule.rule.english} side="effect" /></span>
+          </div>
+          {#if removable(rule)}
+            <button
+              class="m-btn small danger remove"
+              onclick={() => {
+                session.send({ RemoveRule: rule.id });
+                panel.rule = null;
+              }}
+            >
+              {t.min.removeRule}
+            </button>
+          {:else if host}
+            <p class="m-note">{t.min.builtIn}</p>
+          {/if}
         {/if}
-      </div>
-    {/if}
-  {/each}
-  {#if host && (rows.length === 0 || (rows.at(-1)?.length ?? 0) === perRow)}
-    <div class="row" style:--per={perRow}>
-      <button class="card add" onclick={() => session.send("AddNewRule")}>
-        <Icon name="plus" size={20} stroke={2.4} />{t.min.addRule}
-      </button>
-    </div>
+      </li>
+    {/each}
+  </ul>
+  {#if host}
+    <button class="m-btn add" onclick={() => session.send("AddNewRule")}>
+      <Icon name="plus" size={18} stroke={2.6} />{t.min.addRule}
+    </button>
   {/if}
 {/snippet}
 
 {#if mode === "column"}
-  <div class="column">{@render grid()}</div>
+  <div class="col"><div class="list">{@render list()}</div></div>
 {:else}
   <button
     class="strip"
@@ -122,11 +91,11 @@
     {/each}
     <span class="fill"></span>
     {#if shown.length > STRIP}<span class="more">+{shown.length - STRIP}</span>{/if}
-    <span class="chev" class:up={expanded}><Icon name="chevron" size={18} stroke={2.2} /></span>
+    <span class="chev key" class:up={expanded}><Icon name="chevron" size={18} stroke={2.2} /></span>
   </button>
   {#if expanded}
     <button class="scrim" aria-label={t.min.close} onclick={() => (expanded = false)}></button>
-    <div class="drop">{@render grid()}</div>
+    <div class="list drop">{@render list()}</div>
   {/if}
 {/if}
 
@@ -134,6 +103,7 @@
   .face {
     position: relative;
     display: block;
+    flex: none;
     aspect-ratio: 1;
   }
   .strip {
@@ -145,38 +115,40 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 0 6px 0 8px;
+    padding: 0 4px 0 8px;
     border: 0;
-    border-radius: 26px;
+    border-radius: 16px;
     background: var(--m-surface);
-    box-shadow: inset 0 0 0 1.5px var(--m-line);
     color: var(--m-text);
     overflow: hidden;
     cursor: pointer;
   }
   .mini {
     width: 36px;
-    flex: none;
   }
   .fill {
     flex: 1;
   }
   .more {
-    font: 700 12px var(--m-font);
+    font: 700 14px var(--m-font);
     color: var(--m-muted);
   }
   .chev {
     display: grid;
     place-items: center;
     flex: none;
-    width: 32px;
-    height: 32px;
-    border-radius: 16px;
-    background: var(--m-raised);
-    transition: transform 150ms;
+    color: var(--m-muted);
+    transition: rotate 160ms;
   }
   .chev.up {
-    transform: rotate(180deg);
+    rotate: 180deg;
+  }
+  .chev.key {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: var(--m-raised);
+    color: inherit;
   }
   .scrim {
     position: fixed;
@@ -186,21 +158,23 @@
     background: var(--m-scrim);
     cursor: default;
   }
+  .list {
+    --face: 74px;
+    --open: 104px;
+    display: flex;
+    flex-direction: column;
+  }
   .drop {
+    --face: 78px;
+    --open: 132px;
     position: fixed;
-    left: 0;
-    right: 0;
-    top: 0;
+    inset: 0 0 auto;
     z-index: 30;
     max-height: 100%;
     overflow: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 76px 16px 16px;
-    border-radius: 0 0 28px 28px;
+    padding: 76px 16px 18px;
+    border-radius: 0 0 24px 24px;
     background: var(--m-surface);
-    box-shadow: 0 12px 40px var(--m-shade);
     animation: drop 180ms ease-out;
   }
   @keyframes drop {
@@ -209,91 +183,89 @@
       opacity: 0;
     }
   }
-  .column {
+  h2 {
+    margin: 0 0 8px;
+    font: 800 19px var(--m-font);
+  }
+  ul {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
-  .head {
+  .rule.on {
+    margin: 4px -8px;
+    padding: 0 8px 8px;
+    border-radius: 16px;
+    background: var(--m-raised);
+  }
+  .row,
+  .then {
     display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .hint {
-    font-size: 12px;
-    color: var(--m-muted);
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 400 15px/1.4 var(--m-font);
+    text-align: left;
   }
   .row {
-    display: grid;
-    grid-template-columns: repeat(var(--per), minmax(0, 1fr));
-    gap: 10px;
-  }
-  .card {
-    display: grid;
-    place-items: center;
-    aspect-ratio: 1;
-    padding: 9%;
-    border: 0;
-    border-radius: 16px;
-    background: none;
-    box-shadow: inset 0 0 0 1.5px var(--m-line);
-    color: var(--m-text);
     cursor: pointer;
   }
-  .card .face {
-    width: 100%;
+  .row:focus-visible {
+    outline: 2px solid var(--m-accent);
+    border-radius: 10px;
   }
-  .card.on {
-    background: var(--m-raised);
-    box-shadow: inset 0 0 0 2px var(--m-accent);
+  .then {
+    animation: turn 220ms ease-out;
   }
-  .card.add {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    color: var(--m-accent);
-    font: 700 12px var(--m-font);
+  @keyframes turn {
+    from {
+      opacity: 0;
+      translate: 0 -10px;
+    }
   }
-  .detail {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 14px;
-    border-radius: 20px;
-    background: var(--m-raised);
+  .row .face,
+  .then .face {
+    width: var(--face);
+    transition: width 160ms;
   }
-  .pair {
-    display: flex;
-    gap: 12px;
-    justify-content: center;
+  .on .face {
+    width: var(--open);
   }
-  figure {
+  .words {
     flex: 1;
-    max-width: 200px;
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
+    min-width: 0;
   }
-  .big {
-    width: 100%;
+  .remove {
+    padding: 0;
   }
-  figcaption {
-    font: 700 11px var(--m-font);
-    letter-spacing: 0.1em;
-    color: var(--m-muted);
+  .add {
+    margin-top: 12px;
+    color: var(--m-accent);
   }
-  .detail p {
-    margin: 0;
-    font-size: 15px;
-    line-height: 1.45;
+  /* a narrow column (a phone on its side): smaller, and the row itself says that it opens */
+  .col {
+    container-type: inline-size;
   }
-  .detail .m-btn {
-    align-self: flex-start;
+  @container (max-width: 230px) {
+    .list {
+      --face: 54px;
+      --open: 76px;
+    }
+    .row,
+    .then {
+      gap: 10px;
+      font-size: 13px;
+      line-height: 1.3;
+    }
+    .row .chev {
+      display: none;
+    }
   }
 </style>

@@ -54,8 +54,14 @@ for (const look of ["classic", "minimal"]) {
     globalThis.__panel.show ? globalThis.__panel.show("settings") : (globalThis.__panel.chosen = "settings"),
   );
   await page.waitForTimeout(300);
-  await page.locator("form select").focus();
-  await t("select");
+  // the classic form has a list; the minimal look's settings step with buttons
+  if (look === "classic") {
+    await page.locator("form select").focus();
+    await t("select");
+  } else {
+    await page.getByRole("button", { name: /Cards to start with: less/i }).click();
+    await t("stepper");
+  }
   const f = page.locator("form input").first();
   await f.click();
   await f.press("Enter");

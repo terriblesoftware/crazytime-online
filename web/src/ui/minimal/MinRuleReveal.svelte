@@ -4,11 +4,12 @@
   import { t } from "$i18n/en";
   import RuleFace from "$ui/RuleFace.svelte";
   import { arriving } from "$ui/arrivals.svelte";
-  import { plainRule } from "$ui/minimal/plain";
+  import RuleSentence from "$ui/minimal/RuleSentence.svelte";
 
   /**
-   * A new rule comes into play (minimal look): both its cards turn over side by side, with the rule
-   * as one plain sentence. Tap or any key continues; until then the rule stays out of the rules bar.
+   * A new rule comes into play (minimal look): when and then, each a card that turns over with its
+   * words beside it (under it where the screen is wide). Tap or any key continues; until then the
+   * rule stays out of the rules bar.
    */
   let { rule, done }: { rule: RuleInfo; done: () => void } = $props();
   let flipped = $state(0);
@@ -25,20 +26,21 @@
 </script>
 
 <button class="reveal" aria-label={t.game.continue} onclick={finish}>
-  <span class="title">{t.game.newRule}</span>
-  <span class="pair">
-    {#each [["criteria", rule.criteria.english, t.game.when], ["effect", rule.rule.english, t.game.then]] as const as [side, text, label], i (side)}
-      <span class="col">
-        <span class="card" class:up={flipped > i}>
-          <span class="back {side}"></span>
-          <span class="face rule-card"><RuleFace {text} {side} /></span>
+  <span class="all">
+    <span class="title">{t.min.newRule}</span>
+    <span class="halves">
+      {#each [["criteria", rule.criteria.english, t.min.when], ["effect", rule.rule.english, t.min.then]] as const as [side, text, label], i (side)}
+        <span class="half {side}" class:up={flipped > i}>
+          <span class="card">
+            <span class="back"></span>
+            <span class="face rule-card"><RuleFace {text} {side} /></span>
+          </span>
+          <span class="words"><strong>{label}</strong><RuleSentence english={text} {side} /></span>
         </span>
-        <span class="label">{label}</span>
-      </span>
-    {/each}
+      {/each}
+    </span>
+    <span class="m-btn primary">{t.min.gotIt}</span>
   </span>
-  <span class="text">{plainRule(rule)}</span>
-  <span class="hint">{t.min.tapToContinue}</span>
 </button>
 
 <style>
@@ -48,16 +50,12 @@
     container-type: size;
     inset: 0;
     z-index: 60;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 18px;
-    padding: 24px;
+    padding: 0;
     border: 0;
-    background: rgb(8 6 14 / 72%);
-    color: #f4f1fa;
-    font-family: var(--m-font);
+    background: color-mix(in srgb, var(--m-bg) 96%, transparent);
+    color: var(--m-text);
+    font: 500 17px/1.4 var(--m-font);
+    text-align: left;
     cursor: pointer;
     animation: fade 200ms;
   }
@@ -66,68 +64,121 @@
       opacity: 0;
     }
   }
-  .title {
-    font: 800 13px var(--m-font);
-    letter-spacing: 0.14em;
-  }
-  .pair {
-    display: flex;
-    gap: 12px;
-  }
-  .col {
+  .all {
     display: flex;
     flex-direction: column;
+    justify-content: center;
+    gap: clamp(12px, 3cqh, 26px);
+    width: min(100%, 460px);
+    height: 100%;
+    margin: 0 auto;
+    padding: 20px;
+  }
+  .title {
+    font: 900 clamp(28px, 5cqh, 40px) / 1 var(--m-font);
+    letter-spacing: -0.02em;
+  }
+  .halves {
+    display: grid;
+    gap: clamp(12px, 3cqh, 26px);
+  }
+  .half {
+    display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 18px;
+  }
+  .half.effect {
+    flex-direction: row-reverse;
+  }
+  .words {
+    flex: 1;
+    min-width: 0;
+    opacity: 0;
+    transition: opacity 240ms 160ms;
+  }
+  .up .words {
+    opacity: 1;
+  }
+  strong {
+    display: block;
+    margin-bottom: 4px;
+    font: 900 26px/1.1 var(--m-font);
+    color: var(--m-accent);
   }
   .card {
     position: relative;
     display: block;
-    width: min(42cqw, 30cqh, 240px);
+    flex: none;
+    width: min(52cqw, 30cqh, 200px);
     aspect-ratio: 1;
     transform-style: preserve-3d;
     transition: transform 420ms cubic-bezier(0.3, 1.3, 0.5, 1);
     transform: rotateY(180deg);
   }
-  .card.up {
+  .up .card {
     transform: none;
   }
   .face,
   .back {
     position: absolute;
     inset: 0;
+    display: block;
     backface-visibility: hidden;
     /* a shadow round the card's own corner (theme/art/scans.ts CARD_CORNER). Not a filter:
        a filter flattens the side, and its back would show the front mirrored */
     border-radius: 6.71%;
-    box-shadow: 0 10px 18px rgb(0 0 0 / 45%);
+    box-shadow: 0 10px 18px rgb(0 0 0 / 30%);
   }
   .back {
     transform: rotateY(180deg);
     background: center / cover;
   }
-  .back.criteria {
+  .criteria .back {
     background-image: var(--art-criteria-back);
   }
-  .back.effect {
+  .effect .back {
     background-image: var(--art-effect-back);
   }
-  .face {
-    display: block;
+  /* a wide view: the two side by side, the words under their card */
+  @container (min-aspect-ratio: 1) {
+    .all {
+      width: min(100%, 580px);
+    }
+    .halves {
+      grid-template-columns: 1fr 1fr;
+      align-items: start;
+      gap: 28px;
+    }
+    .half,
+    .half.effect {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 14px;
+    }
+    .card {
+      width: min(100%, 42cqh);
+    }
   }
-  .label {
-    font: 700 11px var(--m-font);
-    letter-spacing: 0.12em;
-    opacity: 0.75;
-  }
-  .text {
-    max-width: 480px;
-    font-size: 15px;
-    line-height: 1.45;
-    text-align: center;
-  }
-  .hint {
-    font-size: 12px;
-    opacity: 0.7;
+  /* phones on their side: room for the cards beside their words only */
+  @container (min-aspect-ratio: 1) and (max-height: 460px) {
+    .reveal,
+    .words {
+      font-size: 14px;
+    }
+    .half,
+    .half.effect {
+      flex-direction: row;
+      align-items: center;
+    }
+    .card {
+      width: 38cqh;
+    }
+    .all {
+      width: min(100%, 700px);
+      gap: 10px;
+    }
+    strong {
+      font-size: 19px;
+    }
   }
 </style>

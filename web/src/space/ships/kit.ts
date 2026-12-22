@@ -15,7 +15,7 @@ import {
   SphereGeometry,
   TorusGeometry,
   Vector2,
-  type BufferGeometry,
+  BufferGeometry,
 } from "three";
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -55,11 +55,17 @@ export const DETAIL = {
   vents: 8,
   /** one smooth skin: hairline seams that line up, some of them lit; (across, along) = parts */
   seams: 9,
+  /** a ring of light cells, brightness running round it; across = cells */
+  cells: 10,
+  /** a turbine blade, lit from its root by what burns behind it */
+  blade: 11,
+  /** the drive behind the blades (on a disc): light turning inwards, white-hot in the middle */
+  throat: 12,
   /** see-through things (the glow mesh): exhaust, glass, a soft lamp, a crackling arc */
-  flame: 10,
-  glass: 11,
-  lamp: 12,
-  arc: 13,
+  flame: 13,
+  glass: 14,
+  lamp: 15,
+  arc: 16,
 } as const;
 
 export interface Paint {
@@ -198,6 +204,20 @@ const HULL = /* glsl */ `
       // every third seam carries light, running outwards
       float lit = across * step(mod(floor(cells.x + 0.5), 3.0), 0.5);
       glow += vLight * lit * (0.35 + 0.65 * pow(0.5 + 0.5 * sin(vUv.y * 5.0 - uTime * 1.6), 3.0));
+    } else if (is(10.0)) {
+      float cell = abs(fract(cells.x) - 0.5);
+      float chase = pow(0.5 + 0.5 * sin((vUv.x * 3.0 - uTime * 0.4) * 6.2831853), 2.0);
+      glow += vLight * step(cell, 0.36) * (0.3 + 0.7 * chase);
+    } else if (is(11.0)) {
+      // the light behind catches the root and the leading edge
+      float root = 1.0 - vUv.y;
+      col *= 0.8 + 0.5 * vUv.x;
+      glow += vLight * (0.4 * root * root * root + 0.5 * step(vUv.x, 0.09) * (0.25 + 0.75 * root));
+    } else if (is(12.0)) {
+      vec2 p = (vUv - 0.5) * 2.0;
+      float r = max(length(p), 0.02);
+      float swirl = 0.5 + 0.5 * sin(atan(p.y, p.x) * 3.0 + log(r) * 5.0 + uTime * 2.6);
+      glow += mix(vec3(1.0), vLight, smoothstep(0.1, 0.55, r)) * (1.15 - 0.85 * r) * (0.7 + 0.3 * swirl);
     }
     // the light comes from high up on the left, in a few hard steps; violet space fills the shade
     float key = max(0.0, dot(n, SUN));
@@ -219,15 +239,15 @@ const GLOW = /* glsl */ `
     vec3 v = normalize(vView);
     float edge = 1.0 - abs(dot(n, v));
     vec3 col = vec3(0.0);
-    if (vDetail.x < 10.5) {
+    if (vDetail.x < 13.5) {
       // exhaust: hot at the nozzle, streaking and flickering towards its tip (v = 1)
       float a = 1.0 - vUv.y;
       float streak = 0.8 + 0.2 * sin(vUv.x * 44.0 + uTime * 3.0) * sin(vUv.y * 24.0 - uTime * 30.0);
       col = mix(vTint, vLight, a * a) * a * a * (1.0 - edge * 0.65) * streak * 1.3;
-    } else if (vDetail.x < 11.5) {
+    } else if (vDetail.x < 14.5) {
       float spec = pow(max(0.0, dot(reflect(-v, n), vec3(-0.358, 0.894, 0.268))), 40.0);
       col = vTint * (0.09 + 0.75 * edge * edge) + vLight * step(0.5, spec) * 0.8;
-    } else if (vDetail.x < 12.5) {
+    } else if (vDetail.x < 15.5) {
       float r = length(vUv - 0.5) * 2.0;
       col = vTint * pow(max(0.0, 1.0 - r), 2.0) * (0.85 + 0.15 * sin(uTime * 2.0 + vDetail.y));
     } else {
@@ -372,6 +392,46 @@ export class Piece {
       place,
       segments,
     );
+  }
+  /**
+   * The blades of a turbine round the y axis: swept back in a curve and pitched, so each one rises
+   * from its leading edge to pass over the next. `gap` is the share left open between two of them.
+   */
+  blades(
+    count: number,
+    [inner, outer]: readonly [number, number],
+    { sweep, rise, gap }: { readonly sweep: number; readonly rise: number; readonly gap: number },
+    paint: Paint,
+    place: Place = {},
+  ): this {
+    const along = 9;
+    const across = 3;
+    const points: number[] = [];
+    const uvs: number[] = [];
+    const index: number[] = [];
+    for (let b = 0; b < count; b++) {
+      const first = points.length / 3;
+      for (let i = 0; i <= along; i++) {
+        const s = i / along;
+        const r = inner + (outer - inner) * s;
+        for (let j = 0; j <= across; j++) {
+          const c = j / across;
+          const a = ((b + c * (1 - gap)) * turn) / count + sweep * s;
+          // bowed a little, so the light rolls over it
+          points.push(Math.cos(a) * r, rise * (c + 0.35 * Math.sin(c * Math.PI)), Math.sin(a) * r);
+          uvs.push(c, s);
+          if (i === along || j === across) continue;
+          const k = first + i * (across + 1) + j;
+          index.push(k, k + 1, k + across + 1, k + 1, k + across + 2, k + across + 1);
+        }
+      }
+    }
+    const g = new BufferGeometry();
+    g.setAttribute("position", new BufferAttribute(new Float32Array(points), 3));
+    g.setAttribute("uv", new BufferAttribute(new Float32Array(uvs), 2));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    return this.#add(g, paint, place);
   }
   gem(radius: number, paint: Paint, place: Place = {}): this {
     return this.#add(new OctahedronGeometry(radius, 0), paint, place, 0.01);

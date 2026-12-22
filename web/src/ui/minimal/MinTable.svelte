@@ -1,6 +1,6 @@
 <script lang="ts">
   import { session } from "$app/session.svelte";
-  import type { LobbyModel } from "$model/model";
+  import { playerName, type LobbyModel } from "$model/model";
   import { tableSeats, type TableSeat } from "$model/seats";
   import type { Card } from "$protocol/generated/Card";
   import type { PlayerId } from "$protocol/generated/PlayerId";
@@ -37,6 +37,8 @@
 
   /** the table's radius, in cqmin of the space it has (the seats' cards sit on it) */
   const RIM = 35;
+  /** the dial's minutes */
+  const MARKS = Array.from({ length: 60 }, (_, i) => i);
   /** a speech bubble fades out over this long after BUBBLE_MS */
   const FADE_MS = 380;
 
@@ -50,7 +52,22 @@
   const seats = $derived(
     tableSeats(lobby).map((seat, i, all) => ({ ...seat, angle: 90 + (i * 360) / all.length })),
   );
+  /** the table itself says it (D105): red when an error is reported, gold when somebody has won */
+  const moment = $derived.by(() => {
+    if (play.splash) {
+      const { reporter, key } = play.splash;
+      return { kind: "error", player: reporter, key, big: t.min.errorMoment } as const;
+    }
+    const end = lobby.game.lastMatchEnd;
+    if (match || !play.showWinner || end === null || typeof end !== "object") return null;
+    const player = end.PlayerWonMatch;
+    return { kind: "won", player, key: -1, big: playerName(lobby, player) } as const;
+  });
+  /** a word as large as fits between the seats (cqmin), by its length */
+  const fitting = (word: string) => Math.min(14, Math.max(4.6, 70 / Math.max(1, word.length)));
+  const starter = $derived(seats.find((seat) => seat.starts) ?? null);
   const angleOf = (id: PlayerId) => seats.find((seat) => seat.id === id)?.angle ?? null;
+  const nameOf = (id: PlayerId) => playerName(lobby, id);
   const skinOf = (id: PlayerId) => lobby.players.find((p) => p.id === id)?.skin;
 
   /** a point `reach` of the way out to the rim at `angle`: an offset from the middle, in cqmin */
@@ -137,21 +154,82 @@
 
 <div
   class="table"
-  style:--urgency={urgency}
   style:--rim="{RIM}cqmin"
   style:--reveal="{REVEAL_MS}ms"
   style:--bubble="{BUBBLE_MS + FADE_MS}ms"
 >
-  <div class="cloth" class:tick={pulse % 2 === 1} class:tock={pulse > 0 && pulse % 2 === 0}></div>
-  <div class="inner"></div>
-  {#if match}
+  <!-- a clock's dial (D105): its rim is gold behind the seat of whoever starts the round, and in a
+       turn's last seconds it runs out in red -->
+  <svg
+    class="dial"
+    class:tick={pulse % 2 === 1}
+    class:tock={pulse > 0 && pulse % 2 === 0}
+    viewBox="-100 -100 200 200"
+    aria-hidden="true"
+  >
+    <circle r="100" class="edge" />
+    <circle r="93" class="felt" />
+    {#each MARKS as i (i)}
+      {@const hour = i % 5 === 0}
+      <line
+        class:hour
+        y1={hour ? -77 : -84}
+        y2="-88"
+        stroke-width={hour ? 2.6 : 1.1}
+        transform="rotate({i * 6})"
+      />
+    {/each}
+    {#if starter}
+      <!-- wide enough to show on both sides of the card, never as far as the next seat -->
+      {@const wide = Math.min(44, 320 / seats.length)}
+      <circle
+        r="96.5"
+        class="starts"
+        pathLength="360"
+        stroke-dasharray="{wide} 360"
+        transform="rotate({starter.angle - wide / 2})"
+      />
+    {/if}
+    {#if urgency > 0}
+      <circle
+        r="96.5"
+        class="left"
+        pathLength="100"
+        stroke-dasharray="{(1 - urgency) * 100} 100"
+        transform="rotate(-90)"
+      />
+    {/if}
+    {#if moment}
+      {#key moment.key}
+        <!-- red spreads from the seat of whoever reported; gold from the middle, after the rim -->
+        <clipPath id="min-dial"><circle r="100" /></clipPath>
+        <g clip-path="url(#min-dial)">
+          {#if moment.kind === "error"}
+            {@const from = at(angleOf(moment.player) ?? 90, 100 / RIM)}
+            <circle class="spread" r="205" cx={from.x} cy={from.y} />
+          {:else}<circle class="spread won" r="101" />{/if}
+        </g>
+        {#if moment.kind === "won"}
+          <circle r="96.5" class="round" pathLength="100" transform="rotate(-90)" />
+        {/if}
+      {/key}
+    {/if}
+  </svg>
+  {#if moment}
+    {#key moment.key}
+      <p class="moment {moment.kind}" aria-live="assertive">
+        <b style:font-size="{fitting(moment.big)}cqmin">{moment.big}</b>
+        {moment.kind === "error" ? t.min.reportedBy(nameOf(moment.player)) : t.min.winsTheMatch}
+      </p>
+    {/key}
+  {:else if match}
     <img class="stop m-card" src={stop} alt="" draggable="false" />
     {#if match.pool > 0}<span class="pool" title={t.min.pool(match.pool)} aria-label={t.min.pool(match.pool)}>
         {match.pool}
       </span>{/if}
   {/if}
 
-  {#each play.hits as h (h.key)}
+  {#each moment ? [] : play.hits as h (h.key)}
     {@const angle = angleOf(h.player)}
     {#if angle !== null}
       {#each h.hit === "Double" ? [-1, 1] : [0] as side (side)}
@@ -210,7 +288,6 @@
           <span class="empty"></span>
         {/if}
         {#if match}<span class="count" aria-label={t.min.hidden(seat.hidden)}>{seat.hidden}</span>{/if}
-        {#if seat.starts}<span class="tag">{t.min.starts}</span>{/if}
       </div>
       <span class="name">
         {#if !seat.ghost}<span class="dot" class:robot={seat.skin === "Robot"}></span>{/if}
@@ -290,36 +367,113 @@
     /* a name's plate: its line and padding */
     --name-h: calc(max(12px, var(--card) * 0.22) * 1.2 + 2px);
   }
-  .cloth,
-  .inner {
+  .dial {
     position: absolute;
     left: 50%;
     top: 50%;
-    transform: translate(-50%, -50%);
-    border-radius: 50%;
-  }
-  .cloth {
     width: calc(var(--rim) * 2);
     height: calc(var(--rim) * 2);
-    background: var(--m-table);
-    box-shadow:
-      inset 0 0 0 1.5px var(--m-table-line),
-      0 0 calc(var(--urgency) * 6cqmin) calc(var(--urgency) * 1cqmin)
-        color-mix(in srgb, var(--m-danger) calc(var(--urgency) * 70%), transparent);
+    translate: -50% -50%;
   }
-  /* a second, inner ring, as on the mockup */
-  .inner {
-    width: calc(var(--rim) * 1.24);
-    height: calc(var(--rim) * 1.24);
-    box-shadow: inset 0 0 0 1px var(--m-table-line);
+  .edge {
+    fill: var(--m-table-line);
   }
-  .cloth.tick,
-  .cloth.tock {
+  .felt {
+    fill: var(--m-table);
+  }
+  .dial line {
+    stroke: var(--m-table-line);
+    stroke-linecap: round;
+  }
+  .dial .hour {
+    stroke: color-mix(in srgb, var(--m-table-line), var(--m-text) 45%);
+  }
+  .left {
+    fill: none;
+    stroke: var(--m-hard);
+    stroke-width: 7;
+    transition: stroke-dasharray 120ms linear;
+  }
+  .dial .starts {
+    fill: none;
+    stroke: var(--m-time-fill);
+    stroke-width: 7;
+  }
+  .spread {
+    fill: var(--m-hard);
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: spread 420ms cubic-bezier(0.3, 0, 0.3, 1);
+  }
+  .spread.won {
+    fill: var(--m-time-fill);
+    animation: spread 380ms 520ms cubic-bezier(0.2, 0, 0.2, 1) backwards;
+  }
+  @keyframes spread {
+    from {
+      scale: 0;
+    }
+  }
+  .round {
+    fill: none;
+    stroke: var(--m-time-fill);
+    stroke-width: 7;
+    stroke-dasharray: 100 100;
+    animation: round 620ms cubic-bezier(0.4, 0, 0.4, 1);
+  }
+  @keyframes round {
+    from {
+      stroke-dasharray: 0 100;
+    }
+  }
+  /* over a card still up in the air, under the speech */
+  .moment {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 9;
+    translate: -50% -50%;
+    width: 46cqmin;
+    margin: 0;
+    font: 600 max(12px, 3.8cqmin) / 1.3 var(--m-font);
+    text-align: center;
+    color: #fff;
+    pointer-events: none;
+    animation: word 260ms 120ms backwards ease-out;
+  }
+  .moment.won {
+    color: var(--m-on-time);
+    animation-delay: 760ms;
+  }
+  .moment b {
+    display: block;
+    margin-bottom: 1.4cqmin;
+    font-weight: 900;
+    line-height: 0.98;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
+  @keyframes word {
+    from {
+      opacity: 0;
+      scale: 0.86;
+    }
+  }
+  .dial.tick {
     animation: tick 500ms ease-out;
   }
+  .dial.tock {
+    animation: tock 500ms ease-out;
+  }
+  /* two of the same, so that every beat starts one anew */
   @keyframes tick {
     from {
-      transform: translate(-50%, -50%) scale(1.02);
+      scale: 1.02;
+    }
+  }
+  @keyframes tock {
+    from {
+      scale: 1.02;
     }
   }
   .stop {
@@ -388,12 +542,6 @@
     /* the card's middle stays on the rim: lift it by the name (its plate's height) and the gap */
     transform: translate(-50%, calc(var(--card) / -2 - 4px - var(--name-h)));
   }
-  /* their name is above the pile: the starter's tag goes under it */
-  .seat.above .tag {
-    top: auto;
-    bottom: 0;
-    transform: translate(-50%, 60%);
-  }
   .seat.off {
     opacity: 0.5;
   }
@@ -412,7 +560,7 @@
   .slot.starts {
     box-shadow:
       0 0 0 3px var(--m-bg),
-      0 0 0 5px var(--m-accent);
+      0 0 0 5px var(--m-time-fill);
   }
   .card {
     display: block;
@@ -483,19 +631,6 @@
     background: var(--m-text);
     color: var(--m-bg);
     font: 700 max(12px, calc(var(--card) * 0.22)) var(--m-font);
-  }
-  .tag {
-    position: absolute;
-    left: 50%;
-    top: 0;
-    transform: translate(-50%, -60%);
-    padding: 1px 7px;
-    border-radius: 8px;
-    background: var(--m-accent);
-    color: var(--m-on-accent);
-    font: 700 10px var(--m-font);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
   }
   /* the name on a small plate of the background, so the rings do not run through it */
   .name {

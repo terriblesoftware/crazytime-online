@@ -36,6 +36,12 @@
   );
 </script>
 
+{#snippet exit()}
+  <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+    <path fill="currentColor" d="M2 2h7v2H4v8h5v2H2zM10 5h2v2h3v2h-3v2h-2v-2H7V7h3z" />
+  </svg>
+{/snippet}
+
 <aside class="side pix" class:collapsed>
   <div class="tabs" role="tablist">
     <button
@@ -90,7 +96,7 @@
 
   <div
     class="body"
-    class:walled={tab === "match" || tab === "settings"}
+    class:walled={tab === "match" || tab === "lobby"}
     class:client={tab === "client"}
     bind:this={body}
   >
@@ -106,7 +112,7 @@
         </ol>
         <p class="note">{t.sidebar.seatNote}</p>
       {/if}
-      <div class="rest"><WorksWindow /></div>
+      <div class="rest"><ServicePanel /></div>
     {:else if tab === "log"}
       <h3 class="label">{t.sidebar.actions}</h3>
       <ol class="log">
@@ -129,12 +135,25 @@
       </ol>
     {:else if tab === "lobby"}
       <LobbyPanel {lobby} />
+      <div class="rest works"><WorksWindow /></div>
     {:else if tab === "settings"}
       <h3 class="label">{t.sidebar.lobbySettings}</h3>
-      {#if host && hasAddedRules(lobby)}
-        <button class="pbtn small danger reset" onclick={() => session.send("ResetRules")}>
-          {t.sidebar.resetRules}
-        </button>
+      {#if host}
+        <div class="reset">
+          {#if panel.resetting}
+            <span class="ask">{t.sidebar.resetAsk}</span>
+            <button class="pbtn small danger" onclick={() => panel.resetRules()}>{t.sidebar.resetYes}</button>
+            <button class="pbtn small" onclick={() => (panel.resetting = false)}>{t.sidebar.resetNo}</button>
+          {:else}
+            <button
+              class="pbtn small danger"
+              disabled={!hasAddedRules(lobby)}
+              onclick={() => (panel.resetting = true)}
+            >
+              {t.sidebar.resetRules}
+            </button>
+          {/if}
+        </div>
       {/if}
       {#if !host}<p class="note">{t.sidebar.hostOnlySettings}</p>{/if}
       <form
@@ -181,7 +200,6 @@
           {#if host}<button class="pbtn primary small apply" type="submit">{t.settings.apply}</button>{/if}
         </fieldset>
       </form>
-      <div class="rest"><ServicePanel /></div>
     {:else}
       <h3 class="label">{t.sidebar.clientSettings}</h3>
       <div class="console">
@@ -238,25 +256,46 @@
       </div>
     {/if}
   </div>
+  <!-- two rows, always: the question takes the place of the two keys, in the same room -->
   <footer class="leave">
-    {#if !panel.leaving}
-      <!-- watch instead of playing, or play again from the next match -->
-      <button class="pbtn small watch" class:on={watching} onclick={() => spectate.toggle(lobby)}>
-        <span>{watching ? t.sidebar.play : t.sidebar.spectate}</span>
-      </button>
-    {/if}
     {#if panel.leaving}
       <span class="ask">{t.sidebar.leaveAsk}</span>
-      <button class="pbtn small danger" onclick={() => session.send("LeaveLobby")}>
-        {t.sidebar.leaveYes}
+      <button
+        class="pbtn small danger half"
+        title={t.sidebar.leaveYes}
+        onclick={(event) => panel.leave(event)}
+      >
+        {@render exit()}<span>{t.sidebar.leaveYes}</span>
       </button>
-      <button class="pbtn small" onclick={() => (panel.leaving = false)}>{t.sidebar.leaveNo}</button>
-    {:else}
-      <button class="pbtn small exit" title={t.sidebar.leave} onclick={() => (panel.leaving = true)}>
-        <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
-          <path fill="currentColor" d="M2 2h7v2H4v8h5v2H2zM10 5h2v2h3v2h-3v2h-2v-2H7V7h3z" />
+      <button class="pbtn small half" title={t.sidebar.leaveNo} onclick={() => (panel.leaving = false)}>
+        <svg class="folded" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M3 3h3v2h1v1h2V5h1V3h3v3h-2v1h-1v2h1v1h2v3h-3v-2H9v-1H7v1H6v2H3v-3h2V9h1V7H5V6H3z"
+          />
         </svg>
-        <span>{t.sidebar.leave}</span>
+        <span>{t.sidebar.leaveNo}</span>
+      </button>
+    {:else}
+      <!-- watch instead of playing, or play again from the next match -->
+      <button
+        class="pbtn small watch"
+        class:on={watching}
+        title={watching ? t.sidebar.play : t.sidebar.spectate}
+        onclick={() => spectate.toggle(lobby)}
+      >
+        <svg class="folded" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+          {#if watching}<path fill="currentColor" d="M4 2h2v1h2v1h2v1h2v2h1v2h-1v2h-2v1H8v1H6v1H4z" />
+          {:else}<path
+              fill="currentColor"
+              fill-rule="evenodd"
+              d="M5 3h6v1h2v1h1v1h1v1h1v2h-1v1h-1v1h-1v1h-2v1H5v-1H3v-1H2v-1H1V9H0V7h1V6h1V5h1V4h2zM6 5v1H5v4h1v1h4v-1h1V6h-1V5zM7 7h2v2H7z"
+            />{/if}
+        </svg>
+        <span>{watching ? t.sidebar.play : t.sidebar.spectate}</span>
+      </button>
+      <button class="pbtn small exit" title={t.sidebar.leave} onclick={() => (panel.leaving = true)}>
+        {@render exit()}<span>{t.sidebar.leave}</span>
       </button>
     {/if}
   </footer>
@@ -334,44 +373,74 @@
   .collapsed .leave span {
     display: none;
   }
-  /* folded away: only the way out stays */
-  .collapsed .leave .watch {
-    display: none;
-  }
   .leave {
-    display: flex;
-    flex-wrap: wrap;
+    /* at the foot, also when the panel over it is folded away */
+    grid-row: 3;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: 1fr;
     gap: 6px;
     align-items: center;
     padding: 8px;
     border-top: 2px solid var(--frame-lo);
   }
-  /* SPECTATE / JOIN NEXT MATCH, a row of its own above LEAVE LOBBY */
-  .leave .watch {
-    width: 100%;
+  .leave .pbtn {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    justify-content: center;
+    grid-column: 1 / -1;
+    /* as tall with only words in it as with a picture */
+    min-height: 36px;
+  }
+  .leave .pbtn.half {
+    grid-column: auto;
+  }
+  .leave .ask {
+    grid-column: 1 / -1;
+    text-align: center;
   }
   .leave .watch.on {
     color: var(--accent);
   }
-  .leave .exit {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    width: 100%;
-    justify-content: center;
+  /* folded away: the same keys, as pictures one above the other */
+  .leave .folded {
+    display: none;
+  }
+  .collapsed .leave .folded {
+    display: block;
+  }
+  .collapsed .leave .pbtn {
+    grid-column: 1 / -1;
+    padding-inline: 0;
   }
   .leave svg {
     width: 14px;
     height: 14px;
   }
+  /* asking or not, one row */
+  .reset {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    margin-bottom: 14px;
+  }
+  .reset .ask {
+    flex: 1;
+    line-height: 1.5;
+  }
   .ask {
-    flex: 1 0 100%;
     font: 9px var(--font-pix);
     color: var(--muted);
   }
   .body {
     overflow: auto;
-    padding: 14px;
+    /* room for a scrollbar, whether there is one or not (theme/scrollbars.ts) */
+    scrollbar-width: thin;
+    scrollbar-color: #5d5284 transparent;
+    scrollbar-gutter: stable;
+    padding: 14px max(4px, 14px - var(--bar)) 14px 14px;
     min-height: 0;
   }
   /* the wall that is left under a tab's own things, down to the footer and out to the edges */
@@ -390,9 +459,14 @@
     flex: 1 1 0;
     min-height: 0;
     position: relative;
-    margin: 0 -14px -14px;
+    /* out to the edges, over the scrollbar's room */
+    margin: 0 calc(-1 * max(4px, 14px - var(--bar))) -14px -14px;
     overflow: hidden;
     container-type: size;
+  }
+  /* the window's full size first; what is left over goes to the list of players (LobbyPanel) */
+  .walled > .works {
+    flex: 0.001 1 306px;
   }
   h3 {
     margin: 0 0 10px;

@@ -16,6 +16,11 @@ export const BANNER_MS = 1900;
 /** how long the ERROR! splash stays up */
 export const SPLASH_MS = 1100;
 
+/** how long the winner is up (minimal look), once nothing covers them */
+export const WINNER_MS = 15_000;
+/** a new rule's reveal waits this long after a match is won, so the winner is seen first */
+const WINNER_FIRST_MS = 3200;
+
 /** where keys belong to what has the focus, not to the game */
 const TYPING =
   "input:not([type=range], [type=checkbox], [type=radio]), textarea, [role=dialog], [role=alertdialog]";
@@ -37,6 +42,10 @@ class Play {
   roundBanner = $state(0);
   /** the round's verdict is showing */
   showVerdict = $state(false);
+  /** somebody just won the match (minimal look: the gold table and the final count) */
+  showWinner = $state(false);
+  /** server time they won */
+  #wonAt = $state(0);
   /** rules waiting for their reveal, first one showing */
   reveals: RuleInfo[] = $state([]);
   /** server time, updated every frame while a table is mounted */
@@ -69,7 +78,8 @@ class Play {
           this.splash = splash;
           this.showVerdict = false;
           setTimeout(() => {
-            if (this.splash === splash) this.splash = null;
+            // by its key: the state holds a proxy, never the object itself
+            if (this.splash?.key === splash.key) this.splash = null;
           }, SPLASH_MS);
           break;
         }
@@ -117,6 +127,8 @@ class Play {
           break;
         case "match-end":
           this.hits = [];
+          this.showWinner = typeof cue.end === "object";
+          this.#wonAt = session.serverNow();
           break;
         case "declare-win":
         case "pickup":
@@ -132,6 +144,7 @@ class Play {
     this.#rounds++;
     this.hits = [];
     this.showVerdict = false;
+    this.showWinner = false;
     this.splash = null;
     this.lastCall = null;
   }
@@ -146,6 +159,11 @@ class Play {
   /** the NEW ROUND banner is up (only just after the start, also when a look is switched to) */
   get bannerUp(): boolean {
     return this.roundBanner > 0 && this.now - this.roundBanner < BANNER_MS;
+  }
+
+  /** the winner has only just been shown: nothing else comes over them yet */
+  get winnerFirst(): boolean {
+    return this.showWinner && this.now - this.#wonAt < WINNER_FIRST_MS;
   }
 
   get lobby(): LobbyModel | null {
@@ -186,6 +204,14 @@ class Play {
       $effect(() => {
         if (!this.showVerdict) return;
         const timer = setTimeout(() => (this.showVerdict = false), 8000);
+        return () => {
+          clearTimeout(timer);
+        };
+      });
+      // so does the winner, once no new rule covers them
+      $effect(() => {
+        if (!this.showWinner || this.reveals.length > 0) return;
+        const timer = setTimeout(() => (this.showWinner = false), WINNER_MS);
         return () => {
           clearTimeout(timer);
         };
@@ -249,7 +275,10 @@ class Play {
           : host
             ? null
             : t.game.waitingForHost,
-      /** the host can start the round now */
+      /** seconds until it starts by itself */
+      next,
+      /** the host has a key to start it, which works unless it is about to start by itself */
+      host,
       start: host && (!auto || paused || next === null),
       /** the host can pause or resume the automatic starts */
       pause: host && auto,
@@ -283,6 +312,12 @@ class Play {
           : next !== null
             ? t.game.nextMatchIn(next)
             : t.game.waitingText,
+      winner: end !== null && typeof end === "object" ? playerName(lobby, end.PlayerWonMatch) : null,
+      cancelled: end === "MatchCancelled",
+      /** too few players: how many there are */
+      few: few ? players : null,
+      /** seconds until it starts by itself */
+      next,
       /** counting down to the next match */
       counting: !few && !paused && next !== null,
       host,

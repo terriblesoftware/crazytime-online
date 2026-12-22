@@ -27,17 +27,17 @@ const selectedTab = async () => (await page.locator('[role=tab][aria-selected=tr
 await look("minimal");
 await page.waitForTimeout(300);
 const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-check((await bg()) === "rgb(17, 16, 22)", `minimal should start dark, got ${await bg()}`);
+check((await bg()) === "rgb(22, 17, 48)", `minimal should start dark, got ${await bg()}`);
 await page.evaluate(() => globalThis.__session.saveSettings({ theme: "system" }));
 await page.waitForTimeout(100);
-check((await bg()) === "rgb(243, 241, 247)", `system (light) should be light, got ${await bg()}`);
+check((await bg()) === "rgb(238, 233, 252)", `system (light) should be light, got ${await bg()}`);
 await page.evaluate(() => globalThis.__session.saveSettings({ theme: "light" }));
 await page.emulateMedia({ colorScheme: "dark" });
 await page.waitForTimeout(100);
-check((await bg()) === "rgb(243, 241, 247)", `light should stay light on a dark system, got ${await bg()}`);
+check((await bg()) === "rgb(238, 233, 252)", `light should stay light on a dark system, got ${await bg()}`);
 await page.evaluate(() => globalThis.__session.saveSettings({ theme: "system" }));
 await page.waitForTimeout(100);
-check((await bg()) === "rgb(17, 16, 22)", `system (dark) should be dark, got ${await bg()}`);
+check((await bg()) === "rgb(22, 17, 48)", `system (dark) should be dark, got ${await bg()}`);
 await page.evaluate(() => globalThis.__session.saveSettings({ theme: "dark" }));
 
 // a lobby with bots, played in the classic look
@@ -51,6 +51,8 @@ for (let i = 0; i < 3; i++) {
 const lobby = await page.evaluate(() => globalThis.__session.model.lobby);
 await send(page, { SetSettings: { ...lobby.settings, action_timeout_rate: 120000 } });
 
+/** what the minimal look calls a tab (the classic one: SETUP, or its own name) */
+const minimalName = (tab) => ({ settings: "setup", client: "device" })[tab] ?? tab;
 // every tab, both ways
 for (const tab of ["match", "log", "lobby", "settings", "client"]) {
   await look("classic");
@@ -59,8 +61,8 @@ for (const tab of ["match", "log", "lobby", "settings", "client"]) {
   await look("minimal");
   await page.locator(".table").waitFor();
   const shown = await page.locator(".side [role=tab][aria-selected=true]").innerText();
-  check(shown.trim().toLowerCase() === (tab === "settings" ? "setup" : tab), `classic ${tab} → minimal showed ${shown}`);
-  await page.locator(".side [role=tab]", { hasText: tab === "settings" ? "SETUP" : tab.toUpperCase() }).click();
+  check(shown.trim().toLowerCase() === minimalName(tab), `classic ${tab} → minimal showed ${shown}`);
+  await page.locator(".side [role=tab]", { hasText: minimalName(tab) }).click();
   await look("classic");
   await page.locator(".square").waitFor();
   const back = await page.locator(".side [role=tab][aria-selected=true]").getAttribute("title");
@@ -80,7 +82,7 @@ const after = await state();
 check(before.picked !== null && after.picked === before.picked, `picked player lost: ${before.picked} → ${after.picked}`);
 check(before.rule !== null && after.rule === before.rule, `rule in the reader lost: ${before.rule} → ${after.rule}`);
 check((await page.locator("li.picked").count()) === 1, "minimal does not show the picked player");
-check((await page.locator(".detail").count()) === 1, "minimal does not show the rule being read");
+check((await page.locator(".rule.on .then").count()) === 1, "minimal does not show the rule being read");
 await page.screenshot({ path: `${out}/1-minimal-carried.png` });
 
 // a half-typed time carries over mid-round

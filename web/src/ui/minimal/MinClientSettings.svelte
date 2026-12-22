@@ -1,63 +1,92 @@
 <script lang="ts">
   import { THEMES, session } from "$app/session.svelte";
+  import { LOOK_PREVIEW_URL } from "$theme/art/brand";
   import { lookChooser } from "$ui/lookChooser.svelte";
   import type { LobbyModel } from "$model/model";
   import { t } from "$i18n/en";
-  import { panel } from "$ui/panel.svelte";
-  import MinRename from "$ui/minimal/MinRename.svelte";
+  import Icon from "$ui/minimal/Icon.svelte";
 
   /**
-   * This device's settings (the Client tab, and the start screen's settings sheet), in the classic
-   * sidebar's order: your name, the volumes, the server, the performance switches (the colours in
-   * the classic background's place, animations, switching the look), the controls.
+   * This device's settings (the Device tab, and the start screen's settings sheet): the volumes,
+   * the colours as small pictures, the look (always through the chooser popup, which shows both
+   * looks side by side), animations, the server, the keyboard.
    */
   let { lobby }: { lobby: LobbyModel | null } = $props();
   let server = $state(session.settings.endpoint);
   let badServer = $state(false);
   const M = t.min;
-  // (the controls list leaves out clicking your pile: in this look a seat is not a control)
-  const me = $derived(lobby?.players.find((p) => p.id === lobby.you));
   const VOLUMES = [
     ["masterVolume", M.master],
     ["musicVolume", M.music],
     ["sfxVolume", M.sfx],
   ] as const;
+  // (the controls list leaves out clicking your pile: in this look a seat is not a control)
+  const KEYS = t.controls.filter(([key]) => key !== "CLICK PILE");
 </script>
 
-<div class="m-group">
-  <span class="m-label">{t.sidebar.clientSettings}</span>
-  {#if lobby && me}
-    <span class="m-label small">{t.settings.name}</span>
-    {#if panel.renaming}
-      <MinRename current={me.name} />
-    {:else}
-      <div class="row">
-        <span class="name">{me.name}</span>
-        <button class="m-btn small" onclick={() => (panel.renaming = true)}>{M.rename}</button>
-      </div>
-    {/if}
-  {/if}
-  {#each VOLUMES as [key, label] (key)}
-    <label class="slider">
-      <span class="m-label small">{label}</span>
-      <input
-        type="range"
-        min="0"
-        max="1"
-        step="0.05"
-        value={session.settings[key]}
-        oninput={(e) => {
-          session.saveSettings({ [key]: Number(e.currentTarget.value) });
+<div class="client">
+  <h3 class="m-label">{M.sound}</h3>
+  <div class="m-box sound">
+    {#each VOLUMES as [key, label] (key)}
+      <label class="slider" style:--v={session.settings[key]}>
+        <span>{label}</span><b>{Math.round(session.settings[key] * 100)}</b>
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step="0.05"
+          value={session.settings[key]}
+          oninput={(e) => {
+            session.saveSettings({ [key]: Number(e.currentTarget.value) });
+          }}
+          onchange={() => {
+            session.sfx("click");
+          }}
+        />
+      </label>
+    {/each}
+  </div>
+
+  <h3 class="m-label">{M.colours}</h3>
+  <div class="colours" role="radiogroup" aria-label={M.colours}>
+    {#each THEMES as theme (theme)}
+      <button
+        role="radio"
+        aria-checked={session.settings.theme === theme}
+        onclick={() => {
+          session.saveSettings({ theme });
         }}
-        onchange={() => {
-          session.sfx("click");
+      >
+        <span class="mini {theme}"><i></i><i></i></span>{M.themes[theme]}
+      </button>
+    {/each}
+  </div>
+
+  <h3 class="m-label">{M.look}</h3>
+  <div class="m-box">
+    <button class="m-row look" aria-label={M.switchLook} onclick={() => lookChooser.ask()}>
+      <img src={LOOK_PREVIEW_URL.minimal} alt="" />
+      <span class="grow">{M.looks.minimal}</span>
+      <span class="change">{M.switchLook}<Icon name="chevron" size={18} stroke={2.4} /></span>
+    </button>
+    <label class="m-row">
+      <span>{M.animations}</span>
+      <input
+        class="switch"
+        type="checkbox"
+        role="switch"
+        checked={session.settings.animations}
+        title={t.settings.animationsHint}
+        onchange={(e) => {
+          session.saveSettings({ animations: e.currentTarget.checked });
         }}
       />
     </label>
-  {/each}
-  <span class="m-label small">{t.settings.server}</span>
+  </div>
+
+  <h3 class="m-label">{M.server}</h3>
   {#if lobby}
-    <span class="mono" title={t.settings.serverLocked}>{session.settings.endpoint}</span>
+    <div class="m-box"><span class="m-row address">{session.settings.endpoint}</span></div>
     <p class="m-note">{t.settings.serverLocked}</p>
   {:else}
     <form
@@ -68,82 +97,186 @@
         if (!badServer) server = session.settings.endpoint;
       }}
     >
-      <input class="m-field mono" bind:value={server} aria-label={t.settings.server} spellcheck="false" />
+      <input class="m-field address" bind:value={server} aria-label={t.settings.server} spellcheck="false" />
       <button class="m-btn" type="submit">{M.apply}</button>
     </form>
     {#if badServer}<p class="m-note" role="status">{t.start.badServer}</p>{/if}
   {/if}
-</div>
 
-<div class="m-group">
-  <span class="m-label">{t.sidebar.performance}</span>
-  <!-- the minimal look's colours, where the classic look has its background -->
-  <span class="m-label small">{M.theme}</span>
-  <div class="m-seg" role="radiogroup" aria-label={M.theme}>
-    {#each THEMES as theme (theme)}
-      <button
-        role="radio"
-        aria-checked={session.settings.theme === theme}
-        onclick={() => {
-          session.saveSettings({ theme });
-        }}
-      >
-        {M.themes[theme]}
-      </button>
-    {/each}
-  </div>
-  <label class="row">
-    <span>{M.animations}</span>
-    <input
-      class="switch"
-      type="checkbox"
-      role="switch"
-      checked={session.settings.animations}
-      title={t.settings.animationsHint}
-      onchange={(e) => {
-        session.saveSettings({ animations: e.currentTarget.checked });
-      }}
-    />
-  </label>
-  <span class="m-label small">{M.look}</span>
-  <button class="m-btn" onclick={() => lookChooser.ask()}>{M.switchLook}</button>
-  <p class="m-note">{M.lookNote}</p>
-</div>
-
-<div class="m-group keys">
-  <span class="m-label">{t.sidebar.controls}</span>
-  <div class="grid">
-    {#each t.controls.filter(([key]) => key !== "CLICK PILE") as [key, what] (key)}<kbd>{key}</kbd><span>
-        {what}
-      </span>{/each}
+  <div class="keys">
+    <h3 class="m-label">{M.keyboard}</h3>
+    <dl class="m-box">
+      {#each KEYS as [key, what] (key)}<dt><kbd>{key}</kbd></dt>
+        <dd>{what}</dd>{/each}
+    </dl>
   </div>
 </div>
 
 <style>
-  .small {
-    font-size: 11px;
-    margin-top: 2px;
+  .client {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
-  .row {
+  h3 {
+    margin: 12px 4px 0;
+  }
+  h3:first-child {
+    margin-top: 0;
+  }
+  .sound {
+    display: grid;
+    gap: 14px;
+    padding: 14px;
+  }
+  .slider {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    font: 500 16px/1.2 var(--m-font);
+  }
+  .slider b {
+    font-variant-numeric: tabular-nums;
+    color: var(--m-muted);
+  }
+  .slider input {
+    grid-column: 1 / -1;
+    appearance: none;
+    width: 100%;
+    height: 30px;
+    margin: 0;
+    border-radius: 10px;
+    background: linear-gradient(
+      90deg,
+      var(--m-accent) calc((100% - 14px) * var(--v) + 14px),
+      var(--m-raised) calc((100% - 14px) * var(--v) + 14px)
+    );
+    cursor: grab;
+  }
+  .slider input:focus-visible,
+  .colours button:focus-visible,
+  .switch:focus-visible {
+    outline: 2px solid var(--m-text);
+    outline-offset: 2px;
+  }
+  .look:focus-visible {
+    outline: 2px solid var(--m-accent);
+    outline-offset: -2px;
+  }
+  /* the thumb is a white bar inside the filled part, with room round it */
+  .slider input::-webkit-slider-thumb {
+    appearance: none;
+    box-sizing: border-box;
+    width: 14px;
+    height: 20px;
+    border: solid transparent;
+    border-width: 0 4px;
+    border-radius: 7px;
+    background: var(--m-on-accent) padding-box;
+  }
+  .slider input::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 14px;
+    height: 20px;
+    border: solid transparent;
+    border-width: 0 4px;
+    border-radius: 7px;
+    background: var(--m-on-accent) padding-box;
+  }
+  .slider input::-moz-range-track {
+    background: none;
+  }
+  .colours {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .colours button {
+    display: grid;
+    gap: 7px;
+    padding: 6px 6px 9px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--box, var(--m-surface));
+    color: inherit;
+    font: 700 14px var(--m-font);
+    cursor: pointer;
+  }
+  .colours [aria-checked="true"] {
+    box-shadow: 0 0 0 3px var(--m-accent);
+  }
+  /* the table in each scheme's own colours */
+  .mini {
+    display: grid;
+    place-items: center;
+    height: 58px;
+    border-radius: 11px;
+    overflow: hidden;
+  }
+  .mini.dark {
+    background: #161130;
+  }
+  .mini.light {
+    background: #eee9fc;
+  }
+  .mini.system {
+    background: linear-gradient(115deg, #161130 50%, #eee9fc 50.5%);
+  }
+  .mini i {
+    grid-area: 1 / 1;
+    border-radius: 50%;
+  }
+  .mini i:nth-child(1) {
+    width: 42px;
+    height: 42px;
+    border: 4px solid #7a68e0;
+    background: #a99bef;
+  }
+  .mini i:nth-child(2) {
+    width: 3px;
+    height: 14px;
+    margin-bottom: 12px;
+    border-radius: 2px;
+    background: #1f1740;
+  }
+  .look {
+    width: 100%;
+    padding: 8px 14px 8px 8px;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .look img {
+    width: 72px;
+    aspect-ratio: 1.5;
+    object-fit: cover;
+    border-radius: 11px;
+  }
+  .grow {
+    flex: 1;
+    font-weight: 700;
+  }
+  .change {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    min-height: 44px;
+    gap: 4px;
+    font-weight: 700;
     font-size: 15px;
+    color: var(--m-accent);
   }
-  .name {
-    font-size: 16px;
-    font-weight: 600;
+  .change :global(svg) {
+    rotate: -90deg;
   }
   .switch {
     appearance: none;
     position: relative;
     flex: none;
-    width: 46px;
-    height: 28px;
+    width: 54px;
+    height: 32px;
     margin: 0;
-    border-radius: 14px;
+    border-radius: 16px;
     background: var(--m-raised);
     cursor: pointer;
     transition: background 150ms;
@@ -151,36 +284,26 @@
   .switch::after {
     content: "";
     position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 22px;
-    height: 22px;
-    border-radius: 11px;
+    top: 4px;
+    left: 4px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
     background: var(--m-muted);
     transition:
-      transform 150ms,
+      translate 150ms,
       background 150ms;
   }
   .switch:checked {
     background: var(--m-accent);
   }
   .switch:checked::after {
-    transform: translateX(18px);
+    translate: 22px 0;
     background: var(--m-on-accent);
   }
-  .slider {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .slider input {
-    width: 100%;
-    accent-color: var(--m-accent);
-  }
-  .mono {
-    font-family: var(--m-mono);
-    font-size: 13px;
-    color: var(--m-muted);
+  .address {
+    min-width: 0;
+    font-size: 14px;
     overflow-wrap: anywhere;
   }
   .server {
@@ -189,23 +312,34 @@
   }
   .server input {
     flex: 1;
-    min-width: 0;
   }
-  .grid {
+  dl {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 6px 10px;
+    gap: 9px 12px;
     align-items: baseline;
-    font-size: 13px;
+    margin: 8px 0 0;
+    padding: 14px;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  dd {
+    margin: 0;
   }
   kbd {
-    padding: 2px 6px;
+    padding: 2px 7px;
     border: 0;
     border-radius: 6px;
     background: var(--m-raised);
     box-shadow: none;
     color: var(--m-text);
-    font: 600 11px var(--m-mono);
+    font: 700 12px var(--m-font);
     white-space: nowrap;
+  }
+  /* no keyboard, no list of its keys */
+  @media (hover: none) and (pointer: coarse) {
+    .keys {
+      display: none;
+    }
   }
 </style>

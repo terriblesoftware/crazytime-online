@@ -2,23 +2,27 @@
   import type { HitType } from "$protocol/generated/HitType";
   import { readTypedDigits } from "$protocol/counts";
   import type { ClockState } from "$input/clock";
+  import type { Snippet } from "svelte";
   import { onBump } from "$ui/bump.svelte";
   import { extraArtUrl } from "$theme/art/scans";
   import { t } from "$i18n/en";
+  import HandSign from "$ui/minimal/HandSign.svelte";
   import Icon from "$ui/minimal/Icon.svelte";
 
   /**
-   * The minimal look's controls (D89): the hits (both hands, hit, upside down), the typed time,
-   * two rows of digits and ⌫ / SAY / LAY / SAY & LAY. On a phone also ERR and WON beside the hits;
-   * on a wide screen the error button sits apart (bottom left of the table), so `layout` = "panel"
-   * leaves it out. Always visible; `disabled` before you are dealt in, so nothing pops up later.
+   * The minimal look's controls (D89), like a calculator: the display on top (the last call, the
+   * typed time, delete, "the name of this rule"), the hits, two rows of digits, and say / lay / both
+   * (D105). On a phone the error key stands with the hits; on a wide screen the error button is on
+   * its own (bottom left of the table), so `layout` = "panel" leaves it out. Always there; before
+   * you are dealt in (`disabled`) the keys are flat outlines and the display shows `waiting`.
    */
   let {
     layout,
     clock,
     shake,
     disabled,
-    status,
+    lastCall,
+    waiting,
     digit,
     backspace,
     phrase,
@@ -34,8 +38,9 @@
     clock: ClockState;
     shake: number;
     disabled: boolean;
-    /** a short line beside the display (the last call, or why the controls are idle) */
-    status: string;
+    lastCall: { name: string; said: string } | null;
+    /** in the display while there is nothing to type */
+    waiting: Snippet;
     digit: (d: string) => void;
     backspace: () => void;
     phrase: () => void;
@@ -44,7 +49,7 @@
     sayLay: () => void;
     hit: (type: HitType) => void;
     report: () => void;
-    /** out of cards: the win key wakes up */
+    /** out of cards: the win key, in place of the digits */
     won: (() => void) | undefined;
     /** the keyboard letters on the hit keys (not on cramped or touch screens) */
     keyHints?: boolean;
@@ -58,13 +63,8 @@
     { type: "UpsideDown", key: "D" },
   ];
 
-  const shown = $derived.by(() => {
-    if (!clock.on) return { head: "", tail: "--:--", bad: false };
-    if (clock.phrase) return { head: M.ruleName, tail: "", bad: false };
-    const typed = readTypedDigits(clock.digits);
-    if (typed.kind === "empty") return { head: "", tail: "__:__", bad: false };
-    return { head: typed.text, tail: "", bad: typed.kind === "invalid" };
-  });
+  const spoken = $derived(clock.on && clock.phrase);
+  const typed = $derived(clock.on && !clock.phrase ? readTypedDigits(clock.digits) : null);
 
   let display: HTMLElement | undefined = $state();
   onBump(
@@ -77,321 +77,281 @@
   );
 </script>
 
-<div class="controls {layout}" class:disabled title={disabled ? t.game.idleControl : undefined}>
+<div class="controls {layout}" class:idle={disabled}>
+  <div class="display" bind:this={display}>
+    {#if disabled}
+      {@render waiting()}
+    {:else}
+      <div class="read">
+        <span class="call">
+          {#if lastCall}{M.lastCall(lastCall.name)} <b>{lastCall.said}</b>{:else}{M.noCall}{/if}
+        </span>
+        <output class="time" class:said={spoken} class:bad={typed?.kind === "invalid"} aria-live="polite">
+          {#if spoken}{M.ruleName}{:else if typed && typed.kind !== "empty"}{typed.text}{:else}<span
+              class="empty"
+              class:on={clock.on}
+            >
+              00:00
+            </span>{/if}
+        </output>
+      </div>
+      <button class="del" aria-label={M.backspace} onclick={backspace}><Icon name="backspace" /></button>
+      <button class="phrase" class:on={spoken} aria-pressed={spoken} title={M.ruleNameHint} onclick={phrase}>
+        {M.ruleName}
+      </button>
+    {/if}
+  </div>
+
   <div class="hits">
     {#each HITS as { type, key } (type)}
       <button class="hit" {disabled} aria-label={M.hitNames[type]} onclick={() => hit(type)}>
-        {#if type === "Double"}
-          <span class="two">
-            <Icon name="hand" size={22} stroke={1.9} mirror /><Icon name="hand" size={22} stroke={1.9} />
-          </span>
-        {:else}
-          <Icon name="hand" size={26} stroke={1.8} mirror={type === "UpsideDown"} />
-        {/if}
+        <span class="sign"><HandSign hit={type} /></span>
         <span class="name">{M.hits[type]}</span>
         {#if layout === "panel" && keyHints}<kbd>{key}</kbd>{/if}
       </button>
     {/each}
     {#if layout === "phone"}
       <button class="hit err" {disabled} aria-label={t.game.error} onclick={report}>
-        <Icon name="alert" size={22} stroke={2.2} /><span class="name">{M.err}</span>
-      </button>
-      <button
-        class="hit win"
-        class:ready={won !== undefined}
-        disabled={disabled || !won}
-        aria-label={M.iWon}
-        onclick={() => won?.()}
-      >
-        <Icon name="trophy" size={22} /><span class="name">{M.won}</span>
+        <span class="sign"><Icon name="alert" size={30} stroke={3.4} /></span><span class="name">
+          {M.error}
+        </span>
       </button>
     {/if}
   </div>
 
-  <div class="display" bind:this={display}>
-    <span class="line">{status}</span>
-    <output class="time" class:bad={shown.bad} class:said={clock.on && clock.phrase} aria-live="polite">
-      {shown.head}<span class="dim">{shown.tail}</span>
-    </output>
-    <button
-      class="phrase"
-      class:on={clock.on && clock.phrase}
-      {disabled}
-      title={M.ruleNameHint}
-      onclick={phrase}
-    >
-      {M.ruleName}
-    </button>
-  </div>
-
-  {#if layout === "panel" && won}
+  {#if won}
     <!-- out of cards: one long key in place of the digits, as in the classic look -->
-    <button class="key wonkey" onclick={won}><Icon name="trophy" size={22} />{t.game.iWon}</button>
+    <button class="key wonkey" onclick={won}><Icon name="trophy" size={26} />{M.iWon}</button>
   {:else}
     <div class="digits">
       {#each ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"] as d (d)}
         <button class="key" {disabled} onclick={() => digit(d)}>{d}</button>
       {/each}
     </div>
-    <div class="actions">
-      <button class="key" {disabled} aria-label={M.backspace} onclick={backspace}>
-        <Icon name="backspace" />
-      </button>
-      <button class="key outline" {disabled} aria-label={M.say} title={M.say} onclick={say}>
-        <Icon name="megaphone" size={24} />
-      </button>
-      <button class="key outline" {disabled} aria-label={M.lay} title={M.lay} onclick={lay}>
-        <img src={cardBack} alt="" />
-      </button>
-      <button class="key primary" {disabled} aria-label={M.sayLay} title={M.sayLay} onclick={sayLay}>
-        <Icon name="megaphone" size={22} stroke={2.2} /><Icon name="plus" size={13} stroke={3.4} /><img
-          src={cardBack}
-          alt=""
-        />
-      </button>
-    </div>
   {/if}
+  <div class="actions">
+    <button class="key" {disabled} aria-label={M.say} title={M.say} onclick={say}>
+      <Icon name="megaphone" size={25} />
+    </button>
+    <button class="key" {disabled} aria-label={M.lay} title={M.lay} onclick={lay}>
+      <img src={cardBack} alt="" />
+    </button>
+    <button class="key primary" {disabled} aria-label={M.sayLay} title={M.sayLay} onclick={sayLay}>
+      <Icon name="megaphone" size={25} stroke={2.2} /><Icon name="plus" size={13} stroke={3.4} /><img
+        src={cardBack}
+        alt=""
+      />
+    </button>
+  </div>
 </div>
 
 <style>
+  /* every size times --k: the wide screens' panel shrinks as a whole on low windows (MinGame) */
   .controls {
+    --gap: calc(7px * var(--k, 1));
+    --r: calc(14px * var(--k, 1));
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--gap);
   }
-  .controls.disabled {
-    opacity: 0.45;
+  .panel {
+    padding: calc(12px * var(--k, 1));
+    border-radius: calc(22px * var(--k, 1));
+    background: var(--m-surface);
   }
   button {
-    font-family: var(--m-font);
-    color: var(--m-text);
     border: 0;
+    padding: 0;
+    color: var(--m-text);
+    font-family: var(--m-font);
     cursor: pointer;
+    transition: translate 60ms;
     -webkit-tap-highlight-color: transparent;
   }
-  button:disabled {
-    cursor: not-allowed;
-  }
   button:active:not(:disabled) {
-    transform: scale(0.96);
+    translate: 0 2px;
+  }
+  button:focus-visible {
+    outline: 2px solid var(--m-accent);
+    outline-offset: 2px;
+  }
+  .display {
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+    height: calc(72px * var(--k, 1));
+    padding: var(--gap) var(--gap) var(--gap) calc(14px * var(--k, 1));
+    border-radius: var(--r);
+    background: var(--m-surface);
+    box-shadow: inset 0 0 0 1.5px var(--m-line);
+  }
+  .panel .display {
+    background: var(--m-bg);
+    box-shadow: none;
+  }
+  .read {
+    flex: 1;
+    min-width: 0;
+  }
+  .call {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 500 calc(13px * var(--k, 1)) / 1.3 var(--m-font);
+    color: var(--m-muted);
+  }
+  .call b {
+    color: var(--m-text);
+  }
+  .time {
+    display: flex;
+    align-items: center;
+    height: calc(38px * var(--k, 1));
+    font: 800 calc(37px * var(--k, 1)) / 1 var(--m-font);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--m-time);
+  }
+  .time.said {
+    font-size: calc(15px * var(--k, 1));
+    white-space: normal;
+  }
+  .time.bad {
+    color: var(--m-danger);
+  }
+  .empty {
+    color: color-mix(in srgb, var(--m-muted) 38%, transparent);
+  }
+  /* the clock is on: a cursor where the first digit goes */
+  .empty.on {
+    background: linear-gradient(var(--m-time) 0 0) 0.06em 100% / 0.52em 3px no-repeat;
+    animation: blink 1.1s steps(2, jump-none) infinite;
+  }
+  @keyframes blink {
+    to {
+      background-size: 0 3px;
+    }
+  }
+  .del,
+  .phrase {
+    align-self: stretch;
+    border-radius: 10px;
+    background: none;
+  }
+  .del {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: calc(46px * var(--k, 1));
+  }
+  .phrase {
+    flex: none;
+    width: calc(92px * var(--k, 1));
+    background: var(--m-raised);
+    font: 600 calc(12.5px * var(--k, 1)) / 1.25 var(--m-font);
+  }
+  .phrase.on {
+    background: var(--m-accent);
+    color: var(--m-on-accent);
   }
   .hits {
-    display: flex;
-    gap: 8px;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--gap);
   }
   .hit {
     position: relative;
-    flex: 1;
-    min-width: 0;
-    height: 72px;
+    height: calc(72px * var(--k, 1));
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    border-radius: 18px;
-    background: var(--m-surface);
-    box-shadow: inset 0 0 0 1.5px var(--m-line);
+    gap: calc(5px * var(--k, 1));
+    border-radius: var(--r);
+    background: var(--m-raised);
   }
-  .two {
-    display: flex;
+  .sign {
+    display: grid;
+    place-items: center;
+    height: calc(34px * var(--k, 1));
   }
   .name {
-    font: 700 10px var(--m-font);
-    letter-spacing: 0.02em;
+    font: 700 calc(12px * var(--k, 1)) / 1.2 var(--m-font);
     white-space: nowrap;
+  }
+  .hit.err {
+    background: var(--m-hard);
+    color: #fff;
+  }
+  kbd {
+    position: absolute;
+    top: calc(5px * var(--k, 1));
+    right: calc(7px * var(--k, 1));
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    font: 600 calc(11px * var(--k, 1)) var(--m-font);
+    color: var(--m-muted);
   }
   @media (pointer: coarse) {
     kbd {
       display: none;
     }
   }
-  kbd {
-    padding: 0;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    position: absolute;
-    top: 5px;
-    right: 7px;
-    font: 700 9px var(--m-font);
-    color: var(--m-muted);
-  }
-  .hit.err,
-  .hit.win {
-    flex: none;
-    width: 50px;
-  }
-  .hit.err {
-    color: var(--m-danger);
-    box-shadow: inset 0 0 0 2px var(--m-danger);
-  }
-  .hit.win {
-    color: var(--m-muted);
-  }
-  .hit.win:disabled {
-    opacity: 0.45;
-  }
-  .hit.win.ready {
-    color: var(--m-on-accent);
-    background: var(--m-gold);
-    box-shadow: none;
-  }
-  .display {
-    height: 56px;
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    gap: 8px;
-    padding: 0 8px 0 14px;
-    border-radius: 16px;
-    background: var(--m-surface);
-    box-shadow: inset 0 0 0 1.5px var(--m-line);
-  }
-  .line {
-    min-width: 0;
-    font: 600 12px/1.2 var(--m-font);
-    color: var(--m-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-  }
-  .time {
-    font: 700 30px var(--m-font);
-    letter-spacing: 0.04em;
-    white-space: nowrap;
-  }
-  .time.bad {
-    color: var(--m-danger);
-  }
-  .dim {
-    color: var(--m-muted);
-  }
-  /* the phrase chosen, in place of a time */
-  .time.said {
-    font-size: 14px;
-    letter-spacing: 0;
-    white-space: normal;
-    text-align: center;
-  }
-  /* "the name of this rule": a small key, its words small (they only name it) */
-  .phrase {
-    justify-self: end;
-    width: 72px;
-    height: 36px;
-    padding: 0 8px;
-    border-radius: 12px;
-    background: var(--m-raised);
-    font: 600 8.5px/1.15 var(--m-font);
-    color: var(--m-muted);
-    text-align: center;
-  }
-  .phrase.on {
-    background: var(--m-accent);
-    color: var(--m-on-accent);
-  }
   .digits {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 8px;
+    gap: var(--gap);
   }
   .actions {
     display: grid;
-    grid-template-columns: 1fr 1.1fr 1.1fr 1.8fr;
-    gap: 8px;
+    grid-template-columns: 1fr 1fr 1.6fr;
+    gap: var(--gap);
   }
   .key {
-    height: 52px;
+    height: calc(50px * var(--k, 1));
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    border-radius: 14px;
+    gap: calc(7px * var(--k, 1));
+    border-radius: var(--r);
     background: var(--m-raised);
-    font: 600 22px var(--m-font);
+    font: 700 calc(23px * var(--k, 1)) var(--m-font);
+  }
+  .panel .key {
+    height: calc(44px * var(--k, 1));
+    font-size: calc(20px * var(--k, 1));
   }
   .key img {
-    width: 30px;
-    height: 30px;
-    filter: drop-shadow(0 1px 2px rgb(0 0 0 / 35%));
-  }
-  .key.outline {
-    background: transparent;
-    box-shadow: inset 0 0 0 1.5px var(--m-accent);
-    color: var(--m-accent);
+    width: calc(30px * var(--k, 1));
+    height: calc(30px * var(--k, 1));
   }
   .key.primary {
     background: var(--m-accent);
     color: var(--m-on-accent);
   }
-  .wonkey {
-    height: 112px;
-    background: var(--m-gold);
-    color: var(--m-on-accent);
-    font: 800 18px var(--m-font);
-    letter-spacing: 0.06em;
+  .controls .wonkey {
+    height: calc(107px * var(--k, 1));
+    gap: 12px;
+    background: var(--m-time-fill);
+    color: var(--m-on-time);
   }
-
-  /* the wide screens' keypad: a compact panel under the table, scaled by --k (set by the game) */
-  .panel {
-    gap: calc(8px * var(--k, 1));
-    padding: calc(14px * var(--k, 1));
-    border-radius: calc(22px * var(--k, 1));
-    background: var(--m-surface);
+  .controls.panel .wonkey {
+    height: calc(95px * var(--k, 1));
   }
-  .panel .hits,
-  .panel .digits,
-  .panel .actions {
-    gap: calc(6px * var(--k, 1));
+  /* waiting: flat outlines, still readable */
+  .idle .hit,
+  .idle .key {
+    background: none;
+    box-shadow: inset 0 0 0 1.5px var(--m-line);
+    color: var(--m-muted);
+    cursor: default;
   }
-  .panel .hit {
-    height: calc(56px * var(--k, 1));
-    border-radius: calc(14px * var(--k, 1));
-    background: var(--m-bg);
-    gap: calc(3px * var(--k, 1));
-  }
-  .panel .name {
-    font-size: calc(9px * var(--k, 1));
-  }
-  .panel .display {
-    height: calc(46px * var(--k, 1));
-    border-radius: calc(13px * var(--k, 1));
-    background: var(--m-bg);
-    box-shadow: none;
-  }
-  .panel .time {
-    font-size: calc(26px * var(--k, 1));
-  }
-  .panel .line {
-    font-size: calc(11px * var(--k, 1));
-  }
-  .panel .phrase {
-    width: calc(64px * var(--k, 1));
-    height: calc(30px * var(--k, 1));
-    font-size: calc(7.5px * var(--k, 1));
-  }
-  .panel .time.said {
-    font-size: calc(12px * var(--k, 1));
-  }
-  .panel .key {
-    height: calc(40px * var(--k, 1));
-    border-radius: calc(12px * var(--k, 1));
-    font-size: calc(17px * var(--k, 1));
-  }
-  .panel .key img {
-    width: calc(26px * var(--k, 1));
-    height: calc(26px * var(--k, 1));
-  }
-  .panel .key :global(svg),
-  .panel .hit :global(svg) {
-    width: calc(20px * var(--k, 1));
-    height: calc(20px * var(--k, 1));
-  }
-  .panel .wonkey {
-    height: calc(86px * var(--k, 1));
-    font-size: calc(16px * var(--k, 1));
+  .idle .key img {
+    filter: grayscale(1);
+    opacity: 0.55;
   }
 </style>

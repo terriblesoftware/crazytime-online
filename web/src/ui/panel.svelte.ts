@@ -50,6 +50,8 @@ class Panel {
   renaming = $state(false);
   /** LEAVE LOBBY was pressed: are you sure? */
   leaving = $state(false);
+  /** RESET RULES was pressed: are you sure? */
+  resetting = $state(false);
 
   tab(lobby: LobbyModel): Tab {
     return this.chosen ?? (lobby.game.match ? "match" : "lobby");
@@ -57,6 +59,7 @@ class Panel {
   pick(tab: Tab): void {
     this.chosen = tab;
     this.collapsed = false;
+    this.resetting = false;
   }
   /** pick a player in the lobby list, or let go of them */
   toggle(player: PlayerId): void {
@@ -74,6 +77,19 @@ class Panel {
   kick(): void {
     if (this.picked !== null) session.send({ KickPlayer: this.picked });
     this.picked = null;
+  }
+  /**
+   * leave the lobby (asked first). The question comes up right where the key was, so the second
+   * click of a double click does not count as the answer.
+   */
+  leave(event: MouseEvent): void {
+    if (event.detail === 2) return;
+    session.send("LeaveLobby");
+  }
+  /** remove every added rule (asked first) */
+  resetRules(): void {
+    this.resetting = false;
+    session.send("ResetRules");
   }
   /** takes a new name, if it can be one, and closes the name dialog */
   rename(name: string): void {
@@ -119,6 +135,7 @@ session.onCue((cue) => {
     panel.chosen = null;
     panel.renaming = false;
     panel.leaving = false;
+    panel.resetting = false;
     spectate.cancel();
   }
 });

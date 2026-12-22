@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { DOOR_SEAM, bayDoorUrl } from "$theme/art/bayDoor";
+  import { STEAM_S, bayDoor } from "$theme/art/bayDoor";
   import { ABDUCTION, getSpace } from "$space/engine";
   import SpaceBackdrop from "$ui/SpaceBackdrop.svelte";
 
@@ -7,24 +7,48 @@
    * Joining or hosting a lobby. With the 3D space background (`abduct`), a short cutscene in first
    * person in that same space: you look up and see a flying saucer above you; its light comes on
    * and you are pulled up into it, closer and closer, until all is light. Then (or straight away,
-   * with lighter backgrounds) a heavy bay door's lights turn green and it slides open, slowly and
-   * evenly from the middle, onto the lobby. Click or press a key to skip. Decoration only.
+   * with lighter backgrounds) a pair of blast doors: the lamps turn green and they are pulled apart
+   * at one steady speed, onto the lobby. Click or press a key to skip. Decoration only.
    */
   let { done, abduct }: { done: () => void; abduct: boolean } = $props();
 
-  type Phase = "abduct" | "door" | "unlock" | "open";
+  /** `clear`: the doors are gone, the last steam comes apart over a lobby that can be used already */
+  type Phase = "abduct" | "door" | "unlock" | "open" | "clear";
   // svelte-ignore state_referenced_locally (the cutscene is decided once, when it starts)
   let phase: Phase = $state(abduct ? "abduct" : "door");
-  let door: string | null = $state(null);
+  let held: HTMLElement | undefined = $state();
+  const opening = $derived(["open", "clear"].includes(phase));
   const timers: ReturnType<typeof setTimeout>[] = [];
+  /** how long the doors take to open: they are very heavy */
+  const OPENING = 3600;
 
-  const seam = DOOR_SEAM.map(([x, y]) => `${String(x * 100)}% ${String(y * 100)}%`);
-  const leftClip = `polygon(0 0, ${seam.join(", ")}, 0 100%)`;
-  const rightClip = `polygon(${[...seam].reverse().join(", ")}, 100% 0, 100% 100%)`;
+  // the doors, drawn every frame while they are there (theme/art/bayDoor.ts)
+  $effect(() => {
+    if (!held) return;
+    const door = bayDoor();
+    if (!door) {
+      done();
+      return;
+    }
+    // eslint-disable-next-line svelte/no-dom-manipulating -- the kept canvas; Svelte puts nothing in here
+    held.append(door.canvas);
+    let openedAt: number | null = null;
+    let frame = 0;
+    const draw = (now: number) => {
+      if (opening) openedAt ??= now;
+      const since = openedAt === null ? 0 : now - openedAt;
+      door.draw(now / 1000, phase !== "door", Math.min(1, since / OPENING), since / 1000);
+      frame = requestAnimationFrame(draw);
+    };
+    door.draw(0, false, 0, 0);
+    frame = requestAnimationFrame(draw);
+    return () => {
+      cancelAnimationFrame(frame);
+      door.canvas.remove();
+    };
+  });
 
   $effect(() => {
-    // the door at a third of the screen's size, scaled up with hard pixels
-    door = bayDoorUrl(Math.ceil(innerWidth / 3), Math.ceil(innerHeight / 3));
     const at = (ms: number, next: () => void) => timers.push(setTimeout(next, ms));
     const space = abduct ? getSpace() : null;
     const aboard = space ? ABDUCTION.pullTo : 0;
@@ -41,7 +65,8 @@
         const settle = space ? 700 : 0;
         at(aboard + settle + 400, () => (phase = "unlock"));
         at(aboard + settle + 700, () => (phase = "open"));
-        at(aboard + settle + 2400, done);
+        at(aboard + settle + 700 + OPENING, () => (phase = "clear"));
+        at(aboard + settle + 700 + STEAM_S * 1000, done);
       });
     });
     return () => {
@@ -50,13 +75,18 @@
     };
   });
 
-  /** skip: straight to the doors opening */
+  /** skip: straight to the doors opening, and then past them */
   function skip() {
-    if (phase === "open") return;
+    if (phase === "clear") return;
+    if (phase === "open") {
+      done();
+      return;
+    }
     timers.forEach(clearTimeout);
     if (abduct) getSpace()?.cruise();
     phase = "open";
-    timers.push(setTimeout(done, 1700));
+    timers.push(setTimeout(() => (phase = "clear"), OPENING));
+    timers.push(setTimeout(done, STEAM_S * 1000));
   }
 </script>
 
@@ -65,24 +95,15 @@
 <div
   class="arrival"
   class:aboard={phase !== "abduct"}
-  class:opening={phase === "open"}
+  class:opening
+  class:clear={["clear"].includes(phase)}
   onclick={skip}
   aria-hidden="true"
 >
   {#if phase === "abduct"}
     <SpaceBackdrop vignette={false} />
-  {:else if door}
-    <div class="half left" style:clip-path={leftClip} style:background-image="url({door})"></div>
-    <div class="half right" style:clip-path={rightClip} style:background-image="url({door})"></div>
-    <div class="frame">
-      <span class="bar top">
-        <b class="light" class:go={phase !== "door"}></b><b class="light wide" class:go={phase !== "door"}
-        ></b><b class="light" class:go={phase !== "door"}></b>
-      </span>
-      <span class="pillar left"></span>
-      <span class="pillar right"></span>
-      <span class="bar sill"></span>
-    </div>
+  {:else}
+    <div class="door" bind:this={held}></div>
   {/if}
   {#if abduct && phase !== "abduct"}
     <!-- the beam's white light, fading off the door -->
@@ -103,9 +124,9 @@
     background: transparent;
   }
 
-  /* ---------------------------------------------------------------- the abduction */
-
-  /* ---------------------------------------------------------------- the bay door */
+  .arrival.clear {
+    pointer-events: none;
+  }
   .whiteout {
     position: absolute;
     inset: 0;
@@ -118,82 +139,14 @@
       opacity: 0;
     }
   }
-  .half {
+  .door {
     position: absolute;
     inset: 0;
-    background-size: 100% 100%;
+  }
+  .door :global(canvas) {
+    display: block;
+    width: 100%;
+    height: 100%;
     image-rendering: pixelated;
-    /* slow and even: heavy doors on a motor */
-    transition: transform 1600ms linear;
-  }
-  /* the halves slide apart from the middle, the frame fades out behind them */
-  .opening .half.left {
-    transform: translateX(-56%);
-  }
-  .opening .half.right {
-    transform: translateX(56%);
-  }
-  .opening .frame {
-    opacity: 0;
-  }
-  .frame {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    transition: opacity 400ms steps(4) 1200ms;
-  }
-  .bar,
-  .pillar {
-    position: absolute;
-    background: var(--noise), #3a3352;
-    background-blend-mode: overlay, normal;
-    border: 3px solid #07050c;
-    box-shadow:
-      inset 3px 3px 0 #5d5478,
-      inset -3px -3px 0 #1a1626;
-  }
-  .bar.top {
-    inset: 0 0 auto;
-    height: 34px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 0 40px;
-  }
-  .bar.sill {
-    inset: auto 0 0;
-    height: 26px;
-    background:
-      repeating-linear-gradient(-45deg, #e6c35c 0 12px, #15101f 12px 24px) 50% 50% / 60% 12px no-repeat,
-      #3a3352;
-  }
-  .pillar {
-    top: 0;
-    bottom: 0;
-    width: 30px;
-    background:
-      repeating-linear-gradient(#07050c 0 3px, #4a4266 3px 6px) 50% 50% / 12px 90px no-repeat,
-      #3a3352;
-  }
-  .pillar.left {
-    left: 0;
-  }
-  .pillar.right {
-    right: 0;
-  }
-  /* status lights: red while locked, green as it unlocks */
-  .light {
-    width: 22px;
-    height: 12px;
-    border: 3px solid #07050c;
-    background: #e2463b;
-    box-shadow: 0 0 10px 2px rgb(226 70 59 / 60%);
-  }
-  .light.wide {
-    width: 56px;
-  }
-  .light.go {
-    background: #6dff7a;
-    box-shadow: 0 0 10px 2px rgb(109 255 122 / 60%);
   }
 </style>

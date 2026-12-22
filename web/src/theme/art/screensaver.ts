@@ -1,5 +1,17 @@
 import { CRT_H, CRT_W } from "$theme/art/crt";
 
+/** its way across and down: crossings from wall to wall per second, and where it starts */
+const ACROSS = { speed: 0.16, phase: 0.4 };
+const DOWN = { speed: 0.11, phase: 0.1 };
+type Way = typeof ACROSS;
+/** crossings so far: a whole number each time it is at a wall */
+const crossed = (way: Way, t: number) => t * way.speed + way.phase;
+
+/** how often it has bounced off any of the four walls after `t` seconds: it changes colour each time */
+export function bounces(t: number): number {
+  return Math.floor(crossed(ACROSS, t)) + Math.floor(crossed(DOWN, t));
+}
+
 /** the picture on the idle tube: a clock melting as it bounces about, over a sparse starfield */
 export function paintScreensaver(g: CanvasRenderingContext2D, t: number, words: string): void {
   g.globalAlpha = 1;
@@ -13,13 +25,11 @@ export function paintScreensaver(g: CanvasRenderingContext2D, t: number, words: 
     g.fillStyle = z < 0.35 ? "#b9a9ff" : "#7f6fc4";
     g.fillRect(Math.round(x / 3) * 3, Math.round(y / 3) * 3, z < 0.3 ? 6 : 3, 3);
   }
-  const bounce = (speed: number, from: number, to: number, phase: number) => {
-    const k = Math.abs(((t * speed + phase) % 2) - 1);
-    return from + (to - from) * k;
-  };
-  const x = bounce(0.16, 78, CRT_W - 78, 0.4);
-  const y = bounce(0.11, 74, CRT_H - 104, 0.1);
-  const tint = ["#a98be8", "#8ce8ff", "#ff9ad5", "#8fe69e"][Math.floor(t * 0.16 + 0.4) % 4] ?? "#a98be8";
+  const between = (way: Way, from: number, to: number) =>
+    from + (to - from) * Math.abs((crossed(way, t) % 2) - 1);
+  const x = between(ACROSS, 78, CRT_W - 78);
+  const y = between(DOWN, 74, CRT_H - 104);
+  const tint = ["#a98be8", "#8ce8ff", "#ff9ad5", "#8fe69e"][bounces(t) % 4] ?? "#a98be8";
   const P = 3;
   const R = 48;
   // drawn in square pixels; below the middle it runs downwards like wax

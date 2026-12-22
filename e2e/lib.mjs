@@ -3,31 +3,51 @@ import { mkdirSync, readdirSync } from "node:fs";
 
 /**
  * launches the nix-provided headless chromium (whatever its build number); `touch` gives the page
- * a touch screen as well as the mouse (for page.touchscreen)
+ * a touch screen as well as the mouse (for page.touchscreen); `scrollbars` shows them, taking up
+ * room as they do on most desktops (headless Chromium hides them)
  */
-export async function launch(viewport = { width: 1600, height: 900 }, { touch = false } = {}) {
+export async function launch(
+  viewport = { width: 1600, height: 900 },
+  { touch = false, scrollbars = false } = {},
+) {
   const browsers = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  const shell = browsers && readdirSync(browsers).find((d) => d.startsWith("chromium_headless_shell-"));
-  const executablePath = shell ? `${browsers}/${shell}/chrome-headless-shell-linux64/chrome-headless-shell` : undefined;
+  const shell =
+    browsers &&
+    readdirSync(browsers).find((d) => d.startsWith("chromium_headless_shell-"));
+  const executablePath = shell
+    ? `${browsers}/${shell}/chrome-headless-shell-linux64/chrome-headless-shell`
+    : undefined;
   // software WebGL (SwiftShader), so the space shader renders in headless runs too; a desktop
   // Wayland session makes ANGLE ask for a Wayland surface it cannot get, so hide it
   const browser = await chromium.launch({
     executablePath,
+    ignoreDefaultArgs: scrollbars ? ["--hide-scrollbars"] : [],
     args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-    env: { ...process.env, WAYLAND_DISPLAY: "", XDG_SESSION_TYPE: "", DISPLAY: "" },
+    env: {
+      ...process.env,
+      WAYLAND_DISPLAY: "",
+      XDG_SESSION_TYPE: "",
+      DISPLAY: "",
+    },
   });
   const page = await browser.newPage({ viewport, hasTouch: touch });
   // STILL=1: the player has turned animations off (performance setting), from the first page load
   if (process.env.STILL) {
     await page.addInitScript(() => {
-      if (!localStorage.getItem("chaoz.settings")) localStorage.setItem("chaoz.settings", JSON.stringify({ animations: false }));
+      if (!localStorage.getItem("chaoz.settings"))
+        localStorage.setItem(
+          "chaoz.settings",
+          JSON.stringify({ animations: false }),
+        );
     });
   }
   const problems = [];
   page.on("console", (msg) => {
     if (msg.type() === "error") problems.push(`console: ${msg.text()}`);
   });
-  page.on("pageerror", (err) => problems.push(`pageerror: ${err.stack ?? err.message}`));
+  page.on("pageerror", (err) =>
+    problems.push(`pageerror: ${err.stack ?? err.message}`),
+  );
   return { browser, page, problems };
 }
 
@@ -49,4 +69,5 @@ export async function hostWithBots(page, url, bots) {
   }
 }
 
-export const send = (page, message) => page.evaluate((m) => globalThis.__session.send(m), message);
+export const send = (page, message) =>
+  page.evaluate((m) => globalThis.__session.send(m), message);

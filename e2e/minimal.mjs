@@ -1,6 +1,6 @@
 // The minimal look (D89) on a phone held upright, a phone on its side and a desktop: start screen,
 // lobby, a match played from the on-screen keypad, the menu sheet and its tabs, a reported mistake.
-// usage: node minimal.mjs <out-dir> [scheme: dark|light]
+// usage: node minimal.mjs <out-dir> [scheme: dark|light] [shape: phone|desktop|side, else all]
 import { launch, send, outDir } from "./lib.mjs";
 
 const out = outDir(process.argv[2] ?? "minimal");
@@ -51,15 +51,21 @@ async function play(page, name) {
   await page.screenshot({ path: `${out}/${name}-5-typed.png` });
   const before = await page.evaluate(() => globalThis.__session.log.length);
   await page.getByRole("button", { name: "Say the time only" }).click();
-  await page.waitForTimeout(400);
-  const said = await page.evaluate((n) => globalThis.__session.log.slice(n).some((e) => e.text.includes("said 01:30")), before);
+  // (no pause here: a bot may report the wrong time, which ends the round before the hit below)
+  const said = await page
+    .waitForFunction((n) => globalThis.__session.log.slice(n).some((e) => e.text.includes("said 01:30")), before, { timeout: 3000 })
+    .then(() => true, () => false);
   check(said, `${name}: SAY did not reach the server`);
   // a hit, so a hand lands on the stop card
   await page.getByRole("button", { name: "Hit with both hands" }).click();
+  // (looked for at once: a bot's report turns the table red, which hides the hands for a second)
+  const hands = await page
+    .waitForFunction(() => document.querySelectorAll(".hand").length >= 2, null, { timeout: 3000 })
+    .then(() => true, () => false);
+  check(hands, `${name}: both hands should show on the stop card`);
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${out}/${name}-6-hit.png` });
-  check((await page.locator(".hand").count()) >= 2, `${name}: both hands should show on the stop card`);
-  // report an error: splash, then the verdict popup
+  // report an error: the table turns red, then the verdict lies over the keys
   await page.keyboard.press("e");
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${out}/${name}-7-splash.png` });
@@ -76,11 +82,11 @@ async function rules(page, name) {
     await strip.click();
     await page.waitForTimeout(300);
   }
-  await page.locator(".card").first().click();
+  await page.locator(".rule .row").first().click();
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${out}/${name}-9-rules.png` });
-  check((await page.locator(".detail").count()) === 1, `${name}: opening a rule shows no detail`);
-  await page.locator(".card.on").click();
+  check((await page.locator(".then").count()) === 1, `${name}: opening a rule does not turn up its second card`);
+  await page.locator(".rule.on .row").click();
   if ((await strip.count()) > 0) await strip.click();
   await page.waitForTimeout(200);
 }
@@ -89,12 +95,12 @@ async function menu(page, name) {
   const button = page.getByRole("button", { name: "Menu" });
   if ((await button.count()) > 0) await button.first().click();
   await page.waitForTimeout(300);
-  for (const tab of ["LOG", "LOBBY", "SETUP", "CLIENT", "MATCH"]) {
+  for (const tab of ["LOG", "LOBBY", "SETUP", "DEVICE", "MATCH"]) {
     await page.getByRole("tab", { name: tab }).click();
     await page.waitForTimeout(200);
     await page.screenshot({ path: `${out}/${name}-10-menu-${tab.toLowerCase()}.png` });
   }
-  const close = page.getByRole("button", { name: "Close" });
+  const close = page.locator(".sheet").getByRole("button", { name: "Close" });
   if ((await close.count()) > 0) await close.first().click();
 }
 
@@ -102,11 +108,11 @@ async function menu(page, name) {
 async function switchLooks(page, name) {
   if (name !== "desktop") return;
   const inMatch = () => page.evaluate(() => globalThis.__session.model.lobby?.game?.match !== null);
-  await page.getByRole("tab", { name: "CLIENT" }).click();
+  await page.getByRole("tab", { name: "DEVICE" }).click();
   await page.getByRole("button", { name: "Switch theme" }).click();
   await page.locator("button.classic").click();
   // the classic table's first mount sets up its renderer: give it time under load
-  await page.locator(".square").waitFor({ timeout: 10000 });
+  await page.locator(".square").waitFor({ timeout: 25000 });
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${out}/${name}-11-classic.png` });
   check((await page.locator("html.min").count()) === 0, "classic: html.min still set");
@@ -123,6 +129,7 @@ for (const [name, viewport] of [
   ["desktop", { width: 1440, height: 900 }],
   ["side", { width: 844, height: 390 }],
 ]) {
+  if (process.argv[4] && process.argv[4] !== name) continue;
   const { browser, page, problems } = await open(viewport, name);
   await play(page, name);
   await rules(page, name);

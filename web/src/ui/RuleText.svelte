@@ -8,6 +8,10 @@
    * tiles. Sized in em, so the panel it sits in (RuleFace) sets the size. Display only.
    */
   let { wording }: { wording: RuleWording } = $props();
+
+  /** where each digit's tile starts, with a wider gap between the hours and the minutes */
+  const FLAP_X = [0, 213, 478, 691];
+  const FLAPS_W = 892;
 </script>
 
 {#if wording.advanced}<span class="banner">{t.ruleCards.advanced}</span>{/if}
@@ -15,9 +19,25 @@
 <!-- prettier-ignore -->
 <span class="words">{#each wording.words as piece, i (i)}{#if piece.hot}<strong>{piece.text}</strong>{:else}{piece.text}{/if}{/each}</span>
 {#if wording.digits}
-  <span class="flaps" aria-label={`${wording.digits.slice(0, 2)}:${wording.digits.slice(2)}`}>
-    {#each wording.digits as d, i (i)}<span class="flap" class:gap={i === 2}>{d}</span>{/each}
-  </span>
+  <!-- a drawing, not boxes: browsers put boxes on whole pixels, so on a small card one gap between
+       the tiles would vanish and the next be twice as wide (1 unit = 0.01em) -->
+  <svg
+    class="flaps"
+    viewBox="0 0 {FLAPS_W} 208"
+    role="img"
+    aria-label={`${wording.digits.slice(0, 2)}:${wording.digits.slice(2)}`}
+  >
+    {#each wording.digits as d, i (i)}
+      <g transform="translate({FLAP_X[i] ?? 0} 0)">
+        <rect class="edge" y="7" width="201" height="208" rx="28" />
+        <rect class="lower" width="201" height="208" rx="28" />
+        <path class="upper" d="M0 104V28A28 28 0 0 1 28 0H173A28 28 0 0 1 201 28V104Z" />
+        <path class="shine" d="M22 2.5H179" />
+        <text x="100.5" y="166">{d}</text>
+        <path class="split" d="M0 107H201" />
+      </g>
+    {/each}
+  </svg>
 {/if}
 
 <style>
@@ -47,34 +67,32 @@
   }
   /* the time, on black flip tiles with a split line, like the cards' plates */
   .flaps {
-    display: flex;
-    justify-content: center;
-    gap: 0.12em;
-    margin-top: 0.35em;
+    display: block;
+    width: 8.92em;
+    height: 2.08em;
+    margin: 0.35em auto 0;
+    overflow: visible;
   }
-  .flap {
-    position: relative;
-    min-width: 1.15em;
-    padding: 0.02em 0.06em;
-    border-radius: 0.16em;
-    background: linear-gradient(#2c2c30 0 50%, #141416 50%);
-    color: #fff;
-    font: 700 1.75em/1.15 var(--font-card);
-    text-align: center;
-    box-shadow:
-      0 0.04em 0 #000,
-      inset 0 0.03em 0 rgb(255 255 255 / 18%);
+  .edge {
+    fill: #000;
   }
-  .flap::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 50%;
-    height: 0.035em;
-    background: #000;
+  .lower {
+    fill: #141416;
   }
-  .flap.gap {
-    margin-left: 0.3em;
+  .upper {
+    fill: #2c2c30;
+  }
+  .shine {
+    stroke: rgb(255 255 255 / 18%);
+    stroke-width: 5;
+  }
+  .split {
+    stroke: #000;
+    stroke-width: 6;
+  }
+  .flaps text {
+    fill: #fff;
+    font: 700 175px var(--font-card);
+    text-anchor: middle;
   }
 </style>

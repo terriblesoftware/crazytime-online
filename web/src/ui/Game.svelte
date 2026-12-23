@@ -75,6 +75,8 @@
     min-height: 0;
   }
   .stage {
+    /* (what is centred on the table hangs in here: ui/RuleReveal) */
+    position: relative;
     display: grid;
     place-items: center;
     min-width: 0;

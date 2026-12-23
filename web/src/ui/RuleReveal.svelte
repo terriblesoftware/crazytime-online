@@ -101,15 +101,23 @@
 </div>
 
 <style>
+  /* centred on the table (the stage in ui/Game.svelte), not on the screen: the columns beside it are
+     not equally wide */
   .reveal {
-    position: fixed;
+    position: absolute;
     inset: 0;
     z-index: 60;
     display: grid;
-    place-items: center;
-    background: rgb(5 4 8 / 62%);
+    place-content: center;
     cursor: pointer;
     animation: fade 200ms;
+  }
+  /* but all of the screen goes dark, and takes the click */
+  .reveal::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: rgb(5 4 8 / 62%);
   }
   @keyframes fade {
     from {
@@ -117,6 +125,7 @@
     }
   }
   .pair {
+    position: relative;
     display: flex;
     gap: 22px;
   }

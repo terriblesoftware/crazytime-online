@@ -150,10 +150,18 @@ await page.screenshot({ path: `${out}/minimal-match.png` });
 await settings({ look: "classic" });
 await page.waitForTimeout(1200);
 check(
-  (await page.getByText("ACCURACY ∞ · SPEED 1").count()) === 1,
+  (await page.locator(".plays:has([aria-label='∞'])").innerText()).replace(
+    /\s+/g,
+    " ",
+  ) === "ACCURACY SPEED 1",
   "classic: the match tab does not say the levels",
 );
 await page.screenshot({ path: `${out}/classic-match.png` });
+await page
+  .locator(".plays")
+  .first()
+  .evaluate((e) => e.closest("ol, ul").setAttribute("id", "seats"));
+await page.locator("#seats").screenshot({ path: `${out}/classic-seats.png` });
 await browser.close();
 for (const p of problems) fail.push(p);
 console.log(fail.length ? `FAIL bots\n${fail.join("\n")}` : "PASS bots");

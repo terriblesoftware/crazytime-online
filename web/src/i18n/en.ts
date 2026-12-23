@@ -47,7 +47,7 @@ export const en = {
     level: (level: string) => `LEVEL ${level}`,
     botPlays: {
       even: (level: string) => `BOT · LEVEL ${level}`,
-      apart: (accuracy: string, speed: string) => `ACCURACY ${accuracy} · SPEED ${speed}`,
+      apart: (accuracy: string, speed: string) => `ACCURACY ${accuracy}\nSPEED ${speed}`,
     },
     offline: "offline",
     /** a spectator, in the lobby list */

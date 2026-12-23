@@ -563,10 +563,6 @@ impl Lobby {
                 continue;
             }
             if let Some((delay, plan)) = bots::plan(&view, &policy, &mut self.rng) {
-                // never lay or hit faster than the server allows (a refused action would stall the bot)
-                let delay = delay
-                    .max(game.lay_cooldown(&bot, now))
-                    .max(game.hit_cooldown(&bot, now));
                 self.bot_plans.insert(bot, (plan, after(now, delay)));
                 self.timers.set(TimerKey::Bot(bot), delay);
             }
@@ -586,6 +582,13 @@ impl Lobby {
         let Some(action) = bots::act(&view, &plan, &policy, &mut self.rng) else {
             return;
         };
+        // laying again, or hitting again, sooner than the server allows: a little later then
+        let wait = self.game.cooldown(&bot, &action, now);
+        if wait > Duration::ZERO {
+            self.bot_plans.insert(bot, (plan, after(now, wait)));
+            self.timers.set(TimerKey::Bot(bot), wait);
+            return;
+        }
         let (mut ctx, game, _) = self.ctx(now);
         game.handle_action(&mut ctx, bot, action);
     }

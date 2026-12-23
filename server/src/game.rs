@@ -884,6 +884,21 @@ impl GameState {
             .unwrap_or_default()
     }
 
+    /// How long `player` still has to wait before doing `action`. Laying and hitting wait for
+    /// themselves only: a hit right after laying a card is fine.
+    pub fn cooldown(
+        &self,
+        player: &PlayerId,
+        action: &InputPlayerAction,
+        now: DateTime<Utc>,
+    ) -> std::time::Duration {
+        match action {
+            InputPlayerAction::Hit(_) => self.hit_cooldown(player, now),
+            _ if action.lays_card() => self.lay_cooldown(player, now),
+            _ => std::time::Duration::ZERO,
+        }
+    }
+
     /// who made the latest action this round
     pub fn last_actor(&self) -> Option<PlayerId> {
         let round = self.current_match.as_ref()?.current_round.as_ref()?;

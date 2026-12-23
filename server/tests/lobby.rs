@@ -901,3 +901,68 @@ fn a_match_that_cannot_start_by_itself_is_called_off() {
         ServerMessage::MatchNotStarted
     )));
 }
+
+#[test]
+fn laying_and_hitting_do_not_wait_for_each_other() {
+    use crazytime_server::game::round::{HitType, InputPlayerMove};
+    let mut sim = three_players();
+    start_round(&mut sim);
+    sim.act("bea", InputPlayerAction::Move(InputPlayerMove::LayCard));
+    sim.act("bea", InputPlayerAction::Hit(HitType::Single));
+    assert_eq!(laid(sim.log("host")), 2, "a hit right after laying is fine");
+    assert!(!has(sim.log("bea"), |m| matches!(
+        m,
+        ServerMessage::Error(_)
+    )));
+}
+
+#[test]
+fn bots_hit_right_after_laying_but_never_twice_at_once() {
+    use crazytime_server::game::round::{PlayerActionType, PlayerMove};
+    use std::collections::HashMap;
+    let mut sim = Sim::new(7);
+    for _ in 0..4 {
+        sim.host(HostMessage::AddBot(BotDifficulty::Infinite));
+    }
+    sim.send("host", LobbyMessage::SetSpectating(true));
+    sim.host(HostMessage::SetSettings(LobbySettings {
+        auto_start_match: Some(Duration::from_secs(2)),
+        ..LobbySettings::default()
+    }));
+    for _ in 0..10 {
+        sim.host(HostMessage::AddNewRule);
+    }
+    sim.host(HostMessage::StartMatch);
+    sim.run_until(4000, |_| false);
+    let second = chrono::Duration::seconds(1);
+    let (mut lays, mut hits) = (HashMap::new(), HashMap::new());
+    // from a move to the first hand on it (bots this quick have all laid a card within the second)
+    let mut first_hands = Vec::new();
+    let mut last_move = None;
+    for message in sim.log("host") {
+        let ServerMessage::ActionPerformed(action) = message else {
+            continue;
+        };
+        let (player, at) = (action.player_id, action.time);
+        if let PlayerActionType::Move(_) = action.r#type {
+            last_move = Some(at);
+        }
+        match action.r#type {
+            PlayerActionType::Move(PlayerMove::CountAndLayCard { .. } | PlayerMove::LayCard(_)) => {
+                if let Some(last) = lays.insert(player, at) {
+                    assert!(at - last >= second, "two cards within a second");
+                }
+            }
+            PlayerActionType::Hit(_) => {
+                if let Some(last) = hits.insert(player, at) {
+                    assert!(at - last >= second, "two hits within a second");
+                }
+                first_hands.extend(last_move.take().map(|moved| at - moved));
+            }
+            _ => {}
+        }
+    }
+    assert!(first_hands.len() > 10, "only {} hits", first_hands.len());
+    let slowest = first_hands.iter().max().unwrap();
+    assert!(*slowest < second / 4, "a first hand took {slowest}");
+}

@@ -44,8 +44,15 @@ pub struct Ctx<'a> {
 
 #[derive(Debug)]
 pub enum LobbyEvent {
-    /// a session (re)connected; also used for the first connection of a joining player
+    /// a session joins the lobby (or its host connects for the first time)
     SessionConnected {
+        session_id: SessionId,
+        connection_tx: ConnectionTx,
+    },
+    /// a session that was here has a new connection. If its seat was given up meanwhile it is
+    /// told so, not seated again: the coordinator is about to forget that it belongs here, and
+    /// nobody could ever play or give up that new seat.
+    SessionReconnected {
         session_id: SessionId,
         connection_tx: ConnectionTx,
     },
@@ -194,6 +201,19 @@ impl Lobby {
                 connection_tx,
             } => {
                 self.session_connected(session_id, connection_tx);
+                LobbyStatus::Open
+            }
+            LobbyEvent::SessionReconnected {
+                session_id,
+                connection_tx,
+            } => {
+                if self.players.by_session(&session_id).is_some() {
+                    self.session_connected(session_id, connection_tx);
+                } else {
+                    connection_tx
+                        .send(ServerMessage::Error(ErrorMessage::NotInLobby))
+                        .ok();
+                }
                 LobbyStatus::Open
             }
             LobbyEvent::SessionOffline(session_id) => {

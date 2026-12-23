@@ -108,6 +108,66 @@ describe("connection", () => {
     expect(FakeSocket.all).toHaveLength(2);
   });
 
+  it("asks a quiet server for a sign of life, and keeps a line that answers", async () => {
+    const { statuses, messages } = connect();
+    await settle();
+    const [socket] = FakeSocket.all;
+    socket?.open();
+    for (let i = 0; i < 5; i++) {
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(socket?.sent).toHaveLength(i + 1);
+      expect(socket?.sent.at(-1)).toBe('"Ping"');
+      socket?.receive(i, "Pong");
+    }
+    expect(statuses.at(-1)?.kind).toBe("open");
+    // the answers are nobody else's business
+    expect(messages).toEqual([]);
+  });
+
+  it("gives up on a line that went dead without closing, and comes back", async () => {
+    const { statuses } = connect();
+    await settle();
+    const [socket] = FakeSocket.all;
+    // (a dead socket does not say it closed)
+    if (socket) socket.close = () => undefined;
+    socket?.open();
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(statuses.at(-1)?.kind).toBe("reconnecting");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(FakeSocket.all).toHaveLength(2);
+    FakeSocket.all[1]?.open();
+    expect(statuses.at(-1)?.kind).toBe("open");
+    // the old one waking up again changes nothing
+    socket?.receive(7, "ServerClosed");
+    socket?.dispatchEvent(new Event("close"));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("gives up on a try that hangs", async () => {
+    connect();
+    await settle();
+    expect(FakeSocket.all).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(6300);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("does not wait for its time when woken up", async () => {
+    const { connection } = connect();
+    await settle();
+    const [socket] = FakeSocket.all;
+    socket?.open();
+    connection.wake();
+    expect(socket?.sent).toEqual(['"Ping"']);
+    socket?.close();
+    connection.wake();
+    await settle();
+    expect(FakeSocket.all).toHaveLength(2);
+    // the retry it replaces is off
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
   it("stays away once the session is open in another tab", async () => {
     const { statuses } = connect();
     await settle();

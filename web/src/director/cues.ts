@@ -94,6 +94,7 @@ export function cuesFor(prev: Model, message: ServerMessage, next: Model): Cue[]
         : [{ kind: "rule-added", rule: msg.value }];
     case "PlayerLeft":
       return next.lobby ? [{ kind: "player-left", player: msg.value.player_id }] : [];
+    case "Pong":
     case "ServerClosed":
     case "LeftLobby":
     case "Error":
@@ -110,6 +111,7 @@ export function cuesFor(prev: Model, message: ServerMessage, next: Model): Cue[]
     case "RuleRemoved":
     case "AutoStartPausedChanged":
     case "MatchScheduled":
+    case "MatchNotStarted":
     case "RoundScheduled":
       return [];
   }

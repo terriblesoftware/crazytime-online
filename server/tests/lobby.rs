@@ -859,3 +859,45 @@ fn the_host_can_choose_the_cards_of_a_new_rule() {
     assert_eq!(rules(&sim).as_array().unwrap().len(), 3);
     assert_eq!(refused(&sim), 4);
 }
+
+#[test]
+fn a_reconnect_after_the_seat_is_gone_gets_no_new_seat() {
+    let mut sim = three_players();
+    sim.disconnect("bea");
+    let session = sim.clients["bea"].session;
+    assert!(sim.fire(TimerKey::Disconnect(session)));
+    sim.clear_logs();
+    // the new connection was already on its way to the lobby when the seat was given up
+    sim.reconnect("bea");
+    assert!(has(sim.log("bea"), |m| matches!(
+        m,
+        ServerMessage::Error(ErrorMessage::NotInLobby)
+    )));
+    assert!(sim.lobby.player_of(&session).is_none());
+    assert!(!has(sim.log("host"), |m| matches!(
+        m,
+        ServerMessage::PlayerJoined(_)
+    )));
+}
+
+#[test]
+fn a_match_that_cannot_start_by_itself_is_called_off() {
+    let mut sim = three_players();
+    sim.host(HostMessage::SetSettings(LobbySettings {
+        auto_start_match: Some(Duration::from_secs(5)),
+        ..LobbySettings::default()
+    }));
+    // pausing and resuming between matches starts the countdown
+    sim.host(HostMessage::SetAutoStartPaused(true));
+    sim.host(HostMessage::SetAutoStartPaused(false));
+    assert!(has(sim.log("cid"), |m| matches!(
+        m,
+        ServerMessage::MatchScheduled { .. }
+    )));
+    sim.send("bea", LobbyMessage::LeaveLobby);
+    assert!(sim.fire(TimerKey::AutoStartMatch));
+    assert!(has(sim.log("cid"), |m| matches!(
+        m,
+        ServerMessage::MatchNotStarted
+    )));
+}

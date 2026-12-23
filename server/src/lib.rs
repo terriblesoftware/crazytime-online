@@ -45,6 +45,8 @@ pub struct ServerPacket<'a> {
 pub enum ServerMessage {
     /// only sent on server termination (like ctrl+C)
     ServerClosed,
+    /// the answer to `Ping`
+    Pong,
 
     // lobby
     /// full snapshot: sent when connecting/reconnecting to a lobby and in reply to `FetchLobbyInfo`
@@ -94,6 +96,8 @@ pub enum ServerMessage {
     MatchScheduled {
         starts_at: DateTime<Utc>,
     },
+    /// the time came, but the match could not start (too few players): the host has to start it
+    MatchNotStarted,
 
     // match
     MatchStarted(MatchInfo),
@@ -176,6 +180,9 @@ pub enum ErrorMessage {
 #[derive(Debug, Deserialize, TS)]
 #[ts(export)]
 pub enum ClientMessage {
+    /// is anybody there? Answered with `Pong` at once. A web page cannot see the WebSocket's own
+    /// pings, so without this it cannot tell a dead line from a quiet table.
+    Ping,
     JoinLobby(LobbyCode),
     HostLobby,
     LeaveLobby,

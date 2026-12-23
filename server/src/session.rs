@@ -77,17 +77,31 @@ pub async fn lobby_coordinator_task(
         select! {
             biased;
 
-            // a lobby closed
-            Some((code, _)) = lobbies.join_next(), if !lobbies.is_empty() => {
-                lobby_senders.remove(&code);
-                session_lobby.retain(|_, lobby| *lobby != code);
-            }
-
-            // a session left a lobby (left, kicked, timed out, or the lobby was full)
+            // a session left a lobby (left, kicked, timed out, or the lobby was full). Before the
+            // closed lobbies: whoever left one is not among those it left behind
             Some((session_id, code)) = released_rx.recv() => {
                 if session_lobby.get(&session_id) == Some(&code) {
                     session_lobby.remove(&session_id);
                 }
+            }
+
+            // a lobby closed. Whoever still counts as in it was not told: they joined just as it
+            // closed, or it broke down with them in it
+            Some((code, ended)) = lobbies.join_next(), if !lobbies.is_empty() => {
+                lobby_senders.remove(&code);
+                let news = match ended {
+                    Ok(()) => ErrorMessage::LobbyDoesNotExist,
+                    Err(error) => {
+                        tracing::error!(%error, "a lobby broke down");
+                        ErrorMessage::NotInLobby
+                    }
+                };
+                session_lobby.retain(|session, lobby| {
+                    if *lobby == code && let Some(connection) = connections.get(session) {
+                        connection.tx.send(ServerMessage::Error(news.clone())).ok();
+                    }
+                    *lobby != code
+                });
             }
 
             message = lobby_coordinator_rx.recv() => {
@@ -98,7 +112,7 @@ pub async fn lobby_coordinator_task(
                             previous.tx.send(ServerMessage::Error(ErrorMessage::ConnectedElsewhere)).ok();
                         }
                         if let Some(code) = session_lobby.get(&session_id) {
-                            send_to_lobby(&lobby_senders, code, LobbyEvent::SessionConnected { session_id, connection_tx });
+                            send_to_lobby(&lobby_senders, code, LobbyEvent::SessionReconnected { session_id, connection_tx });
                         }
                     }
                     LobbyCoordinatorMessage::SessionDisconnected { session_id, connection_id } => {
@@ -115,6 +129,7 @@ pub async fn lobby_coordinator_task(
                         };
                         let reply_error = |error| { tx.send(ServerMessage::Error(error)).ok(); };
                         match route(message) {
+                            Route::Ping => { tx.send(ServerMessage::Pong).ok(); }
                             Route::Join(code) => {
                                 match session_lobby.entry(session_id) {
                                     Entry::Occupied(_) => reply_error(ErrorMessage::AlreadyInLobby),
@@ -162,6 +177,8 @@ pub async fn lobby_coordinator_task(
 }
 
 enum Route {
+    /// (answered by the connection itself; here only for completeness)
+    Ping,
     Join(LobbyCode),
     Host,
     Lobby(LobbyMessage),
@@ -170,6 +187,7 @@ enum Route {
 fn route(message: ClientMessage) -> Route {
     let host = |message| Route::Lobby(LobbyMessage::Host(message));
     match message {
+        ClientMessage::Ping => Route::Ping,
         ClientMessage::JoinLobby(code) => Route::Join(code),
         ClientMessage::HostLobby => Route::Host,
         ClientMessage::LeaveLobby => Route::Lobby(LobbyMessage::LeaveLobby),

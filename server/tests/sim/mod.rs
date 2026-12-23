@@ -10,7 +10,10 @@ use crazytime_server::{
     ServerMessage, SessionId,
     card::TOTAL_CARDS,
     game::round::InputPlayerAction,
-    lobby::{HostMessage, Lobby, LobbyConfig, LobbyEvent, LobbyMessage, LobbyStatus, PlayerId},
+    lobby::{
+        ConnectionTx, HostMessage, Lobby, LobbyConfig, LobbyEvent, LobbyMessage, LobbyStatus,
+        PlayerId,
+    },
     timers::{TimerCommand, TimerKey},
 };
 use std::collections::HashMap;
@@ -59,6 +62,14 @@ impl Sim {
     }
 
     fn connect_session(&mut self, name: &'static str, session: SessionId) {
+        let connection_tx = self.new_client(name, session);
+        self.handle(LobbyEvent::SessionConnected {
+            session_id: session,
+            connection_tx,
+        });
+    }
+
+    fn new_client(&mut self, name: &'static str, session: SessionId) -> ConnectionTx {
         let (tx, rx) = mpsc::unbounded_channel();
         self.clients.insert(
             name,
@@ -68,10 +79,7 @@ impl Sim {
                 log: Vec::new(),
             },
         );
-        self.handle(LobbyEvent::SessionConnected {
-            session_id: session,
-            connection_tx: tx,
-        });
+        tx
     }
 
     /// a new human joins
@@ -87,7 +95,11 @@ impl Sim {
     /// reconnect an existing client with a fresh channel
     pub fn reconnect(&mut self, name: &'static str) {
         let session = self.clients[name].session;
-        self.connect_session(name, session);
+        let connection_tx = self.new_client(name, session);
+        self.handle(LobbyEvent::SessionReconnected {
+            session_id: session,
+            connection_tx,
+        });
     }
 
     pub fn disconnect(&mut self, name: &'static str) {

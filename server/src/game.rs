@@ -390,6 +390,7 @@ impl GameState {
                 self.next_match_at = None;
                 if let Err(error) = self.start_match(ctx, seat_order) {
                     tracing::debug!(?error, "automatic match start skipped");
+                    ctx.out.broadcast(ServerMessage::MatchNotStarted);
                 }
             }
             TimerKey::Disconnect(_) | TimerKey::Bot(_) => {}

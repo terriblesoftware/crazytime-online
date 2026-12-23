@@ -155,6 +155,9 @@ crazytime-online/                  git monorepo (D4)
     src/protocol/                  generated types (never hand-edited) + typed command builders
     src/net/                       socket FSM: idle→connecting→open→(dropped→reconnecting≤15s)→lost;
                                    seq tracking; gap → FetchLobbyInfo → snapshot; token persisted
+                                   a dead line closes nothing, so after 4 s of quiet it sends `Ping` and
+                                   without an answer (`Pong`) in 5 s reconnects (`liveness.ts`); the server
+                                   drops a silent connection after 15 s, then holds the seat for 15 s more
     src/model/                     pure reducer (Model, ServerMessage) → Model, exhaustive; selectors
                                    (seat layout, projected card counts, log entries)
     src/director/                  events + model diffs → timeline of scene commands (queue, priorities,

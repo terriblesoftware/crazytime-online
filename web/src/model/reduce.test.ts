@@ -233,6 +233,18 @@ describe("reduce", () => {
     expect(model.lobby?.host).toBe(1);
   });
 
+  it("stops counting down to a match that could not start", () => {
+    const counting = run(
+      { ConnectedToLobby: snapshot() },
+      { MatchEnded: "MatchCancelled" },
+      {
+        MatchScheduled: { starts_at: "2026-01-01T00:00:05Z" },
+      },
+    );
+    expect(counting.lobby?.game.nextMatchAt).not.toBeNull();
+    expect(reduce(counting, "MatchNotStarted").lobby?.game.nextMatchAt).toBeNull();
+  });
+
   it("counts errors and leaves the lobby", () => {
     let model = run({ ConnectedToLobby: snapshot() }, { Error: "NameTaken" }, { Error: "NameTaken" });
     expect(model.lastError).toEqual({ error: "NameTaken", seq: 2 });

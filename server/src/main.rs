@@ -1,6 +1,9 @@
 use axum::{
     Router,
-    extract::{FromRequestParts, Query, Request, State, WebSocketUpgrade, ws},
+    extract::{
+        FromRequestParts, Query, Request, State, WebSocketUpgrade,
+        ws::{self, WebSocket},
+    },
     http::{StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
@@ -44,6 +47,8 @@ static NEXT_CONNECTION_ID: AtomicU64 = AtomicU64::new(1);
 const IDLE: Duration = Duration::from_secs(10);
 /// and counts as dropped if it does not answer within this
 const PONG_WAIT: Duration = Duration::from_secs(5);
+/// a connection that takes longer than this to take a message is dead (its buffers are full)
+const SEND_WAIT: Duration = Duration::from_secs(5);
 /// at shutdown, the connections get this long to be told
 const GOODBYE_WAIT: Duration = Duration::from_secs(2);
 const MAX_CLIENT_MESSAGE: usize = 16 * 1024;
@@ -74,6 +79,15 @@ impl RateLimit {
         self.count += 1;
         self.count <= MAX_MESSAGES_PER_SECOND
     }
+}
+
+/// sends on the socket; false if the connection is dead. Never waits long: while it waits, nothing
+/// else of this connection is looked after (not even whether it is still alive).
+async fn deliver(socket: &mut WebSocket, message: ws::Message) -> bool {
+    matches!(
+        tokio::time::timeout(SEND_WAIT, socket.send(message)).await,
+        Ok(Ok(()))
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -298,7 +312,8 @@ async fn ws_endpoint(
                 connection_tx: connection_tx.clone(),
             })
             .ok();
-        let disconnected = || {
+        let disconnected = |why: &str| {
+            tracing::info!(connection_id, why, "connection dropped");
             coordinator
                 .send(LobbyCoordinatorMessage::SessionDisconnected {
                     session_id,
@@ -310,12 +325,15 @@ async fn ws_endpoint(
             select! {
                 _ = &mut timer => match keepalive {
                     Keepalive::Idle => {
-                        socket.send(ws::Message::Ping(bytes::Bytes::new())).await.ok();
+                        if !deliver(&mut socket, ws::Message::Ping(bytes::Bytes::new())).await {
+                            disconnected("cannot send");
+                            break;
+                        }
                         keepalive = Keepalive::AwaitingPong;
                         timer.as_mut().reset(Instant::now() + PONG_WAIT);
                     }
                     Keepalive::AwaitingPong => {
-                        disconnected();
+                        disconnected("silent");
                         break;
                     }
                 },
@@ -326,6 +344,9 @@ async fn ws_endpoint(
                     match ws_message {
                         Some(Ok(ws::Message::Text(_))) if !rate.allow(Instant::now()) => {}
                         Some(Ok(ws::Message::Text(text))) => match serde_json::from_str::<ClientMessage>(&text) {
+                            Ok(ClientMessage::Ping) => {
+                                connection_tx.send(ServerMessage::Pong).ok();
+                            }
                             Ok(message) => {
                                 coordinator.send(LobbyCoordinatorMessage::ClientMessage { session_id, connection_id, message }).ok();
                             }
@@ -333,13 +354,11 @@ async fn ws_endpoint(
                                 connection_tx.send(ServerMessage::Error(ErrorMessage::InvalidClientMessage)).ok();
                             }
                         },
-                        Some(Ok(ws::Message::Ping(_))) => {
-                            socket.send(ws::Message::Pong(bytes::Bytes::new())).await.ok();
-                        }
-                        Some(Ok(ws::Message::Pong(_))) => {}
+                        // (axum answers pings itself)
+                        Some(Ok(ws::Message::Ping(_) | ws::Message::Pong(_))) => {}
                         // the client may reconnect later with the same session id and get its seat back
                         Some(Ok(ws::Message::Close(_))) | Some(Err(_)) | None => {
-                            disconnected();
+                            disconnected("closed");
                             break;
                         }
                         Some(Ok(ws::Message::Binary(_))) => {
@@ -351,12 +370,19 @@ async fn ws_endpoint(
                     let Some(message) = server_message else { break };
                     let packet = ServerPacket { sequence_id, server_time: Utc::now(), message: &message };
                     sequence_id += 1;
-                    match serde_json::to_string(&packet) {
-                        Ok(json) => { socket.send(ws::Message::Text(json.into())).await.ok(); }
-                        Err(error) => tracing::error!(%error, "failed to serialize server message"),
-                    }
+                    let delivered = match serde_json::to_string(&packet) {
+                        Ok(json) => deliver(&mut socket, ws::Message::Text(json.into())).await,
+                        Err(error) => {
+                            tracing::error!(%error, "failed to serialize server message");
+                            true
+                        }
+                    };
                     if let ServerMessage::Error(ErrorMessage::ConnectedElsewhere) | ServerMessage::ServerClosed = message {
-                        socket.send(ws::Message::Close(None)).await.ok();
+                        deliver(&mut socket, ws::Message::Close(None)).await;
+                        break;
+                    }
+                    if !delivered {
+                        disconnected("cannot send");
                         break;
                     }
                 }

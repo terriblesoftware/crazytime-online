@@ -1,6 +1,7 @@
 import type { ClientMessage } from "$protocol/generated/ClientMessage";
 import type { ServerMessage } from "$protocol/generated/ServerMessage";
 import type { ServerPacket } from "$protocol/generated/ServerPacket";
+import { checkLine, type Line } from "$net/liveness";
 import { ClockOffset, SequenceTracker } from "$net/sequence";
 import { isToken, nextRetry, type ConnectionStatus } from "$net/status";
 
@@ -12,6 +13,10 @@ export interface ConnectionListener {
 }
 
 const TOKEN_KEY = "chaoz.session";
+/** a try at connecting that takes longer is given up for a new one (a dead network just hangs) */
+const CONNECT_MS = 6000;
+/** how often the line is looked at (net/liveness) */
+const CHECK_MS = 1000;
 
 /** the stored session token, if it is one (a damaged one would be refused forever) */
 export function readToken(): string | null {
@@ -40,7 +45,8 @@ function websocketUrl(endpoint: string, token: string): string {
 
 /**
  * One persistent session with the game server. Handles token reuse, sequence gaps (resync via a
- * fresh snapshot), clock offset, and reconnecting within the server's grace period.
+ * fresh snapshot), clock offset, noticing a dead line, and reconnecting within the server's grace
+ * period.
  */
 export class Connection {
   readonly #endpoint: string;
@@ -51,6 +57,9 @@ export class Connection {
   #status: ConnectionStatus = { kind: "idle" };
   #droppedAt: number | null = null;
   #retryTimer: ReturnType<typeof setTimeout> | null = null;
+  #line: Line = { kind: "heard", at: 0 };
+  /** gives up on a socket that does not open, then watches over the open one */
+  #watch: ReturnType<typeof setTimeout> | null = null;
   #stopped = false;
   #outbox: ClientMessage[] = [];
 
@@ -78,9 +87,21 @@ export class Connection {
     if (this.#retryTimer) clearTimeout(this.#retryTimer);
     this.#retryTimer = null;
     this.#outbox = [];
-    this.#socket?.close();
-    this.#socket = null;
+    this.#letGo();
     this.#setStatus({ kind: "idle" });
+  }
+
+  /**
+   * The page was just looked at again, or the network is back: look at the line now, or try to
+   * connect now, instead of when its time comes.
+   */
+  wake(): void {
+    if (this.#socket?.readyState === WebSocket.OPEN) this.#check(true);
+    else if (this.#retryTimer) {
+      clearTimeout(this.#retryTimer);
+      this.#retryTimer = null;
+      void this.#attempt();
+    }
   }
 
   /**
@@ -107,7 +128,9 @@ export class Connection {
   }
 
   async #fetchToken(): Promise<string> {
-    const response = await fetch(`${this.#endpoint}/generate_token`);
+    const response = await fetch(`${this.#endpoint}/generate_token`, {
+      signal: AbortSignal.timeout(CONNECT_MS),
+    });
     if (!response.ok) throw new Error(`token request failed: ${response.status}`);
     const token = (await response.text()).trim();
     if (!isToken(token)) throw new Error("not a game server: no session token");
@@ -120,8 +143,16 @@ export class Connection {
     this.#socket = socket;
     this.#sequence.reset();
     this.#clock.reset();
+    this.#watch = setTimeout(() => {
+      this.#dropped();
+    }, CONNECT_MS);
     socket.addEventListener("open", () => {
       if (socket !== this.#socket) return;
+      if (this.#watch) clearTimeout(this.#watch);
+      this.#line = { kind: "heard", at: Date.now() };
+      this.#watch = setInterval(() => {
+        this.#check();
+      }, CHECK_MS);
       this.#droppedAt = null;
       this.#setStatus({ kind: "open" });
       for (const message of this.#outbox.splice(0)) socket.send(JSON.stringify(message));
@@ -131,15 +162,40 @@ export class Connection {
       this.#receive(event.data);
     });
     socket.addEventListener("close", () => {
-      if (socket !== this.#socket) return;
-      this.#socket = null;
-      if (this.#stopped || this.#status.kind === "replaced") return;
-      this.#droppedAt ??= Date.now();
-      this.#scheduleRetry();
+      if (socket === this.#socket) this.#dropped();
     });
   }
 
+  /** asks the server for a sign of life when it is time to, and gives up on a dead line */
+  #check(anyway = false): void {
+    const check = checkLine(this.#line, Date.now(), anyway);
+    if (check.kind === "dead") {
+      this.#dropped();
+      return;
+    }
+    this.#line = check.line;
+    if (check.kind === "ask") this.send("Ping");
+  }
+
+  /** forgets the socket, closed or not (a dead one takes minutes to close) */
+  #letGo(): void {
+    if (this.#watch) clearTimeout(this.#watch);
+    this.#watch = null;
+    const socket = this.#socket;
+    this.#socket = null;
+    socket?.close();
+  }
+
+  /** the connection is gone: come back, unless the session moved to another tab */
+  #dropped(): void {
+    this.#letGo();
+    if (this.#stopped || this.#status.kind === "replaced") return;
+    this.#droppedAt ??= Date.now();
+    this.#scheduleRetry();
+  }
+
   #receive(data: string): void {
+    this.#line = { kind: "heard", at: Date.now() };
     let packet: ServerPacket;
     try {
       packet = JSON.parse(data) as ServerPacket;
@@ -156,7 +212,7 @@ export class Connection {
     ) {
       this.#setStatus({ kind: "replaced" });
     }
-    this.#listener.message(packet.message);
+    if (packet.message !== "Pong") this.#listener.message(packet.message);
     // lost packets: rebuild state from a fresh snapshot instead of guessing what happened
     if (verdict.kind === "gap") this.send("FetchLobbyInfo");
   }
@@ -166,7 +222,10 @@ export class Connection {
     const droppedFor = this.#droppedAt === null ? 0 : Date.now() - this.#droppedAt;
     const { status, delayMs: delay } = nextRetry(this.#status, droppedFor);
     this.#setStatus(status);
-    this.#retryTimer = setTimeout(() => void this.#attempt(), delay);
+    this.#retryTimer = setTimeout(() => {
+      this.#retryTimer = null;
+      void this.#attempt();
+    }, delay);
   }
 
   #setStatus(status: ConnectionStatus): void {

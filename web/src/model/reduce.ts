@@ -13,6 +13,9 @@ import type { GameModel, LobbyModel, MatchModel, Model, RoundModel, Seat } from 
 export function reduce(model: Model, message: ServerMessage): Model {
   const msg = tag(message);
   switch (msg.type) {
+    // the connection's own (net/connection)
+    case "Pong":
+      return model;
     case "ServerClosed":
       return { ...model, lobby: null, leftReason: "ServerClosed" };
     case "ConnectedToLobby": {
@@ -104,6 +107,8 @@ export function reduce(model: Model, message: ServerMessage): Model {
     }
     case "MatchScheduled":
       return game(model, (g) => ({ ...g, nextMatchAt: msg.value.starts_at }));
+    case "MatchNotStarted":
+      return game(model, (g) => ({ ...g, nextMatchAt: null }));
 
     case "MatchStarted":
       return game(model, (g) => ({

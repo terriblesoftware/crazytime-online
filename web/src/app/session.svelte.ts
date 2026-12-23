@@ -160,6 +160,11 @@ export class Session {
       const next = checkLobbyCode(location.hash.replace(/^#/, ""));
       if (next.ok && !this.model.lobby && this.status.kind === "open") this.join(next.code);
     });
+    // the network is back, or the page is looked at again (perhaps after a sleep): is the line alive?
+    addEventListener("online", () => this.#connection?.wake());
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) this.#connection?.wake();
+    });
   }
 
   connect(): void {
@@ -385,6 +390,7 @@ export class Session {
         this.sfx("deny");
         break;
       case "LeftLobby":
+      case "Pong":
       case "ServerClosed":
       case "LobbySettingsUpdated":
       case "PlayerRenamed":
@@ -399,6 +405,7 @@ export class Session {
       case "RuleRemoved":
       case "AutoStartPausedChanged":
       case "MatchScheduled":
+      case "MatchNotStarted":
       case "MatchStarted":
       case "PlayerGotRidOfCardsToPool":
       case "PlayerPickedUpRevealedCards":

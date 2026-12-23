@@ -53,10 +53,10 @@
   .logo {
     display: grid;
     justify-items: center;
-    gap: clamp(14px, 2.6vh, 24px);
+    gap: clamp(14px, 2.6dvh, 24px);
   }
   .mark {
-    width: clamp(124px, 25vh, 230px);
+    width: clamp(124px, 25dvh, 230px);
     height: auto;
   }
   .disc {
@@ -69,7 +69,7 @@
     display: grid;
     justify-items: center;
     margin: 0;
-    font: 900 clamp(36px, 6.6vh, 60px) / 0.92 var(--m-font);
+    font: 900 clamp(36px, 6.6dvh, 60px) / 0.92 var(--m-font);
     color: var(--m-text);
   }
 </style>

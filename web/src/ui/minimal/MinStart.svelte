@@ -93,7 +93,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
-    padding: max(48px, 8vh) 20px max(24px, 4vh);
+    padding: max(48px, 8dvh) 20px max(24px, 4dvh);
     overflow: auto;
   }
   .top {
@@ -198,7 +198,8 @@
   }
   .sheet {
     position: fixed;
-    inset: 0;
+    inset: 0 0 auto;
+    height: var(--app-h);
     z-index: 40;
     display: flex;
     flex-direction: column;

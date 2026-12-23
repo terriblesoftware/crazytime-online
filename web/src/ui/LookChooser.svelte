@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { session } from "$app/session.svelte";
+  import { ON_PHONE, session } from "$app/session.svelte";
   import { SPACE_ART_URL } from "$theme/art/space";
   import { LOOK_PREVIEW_URL } from "$theme/art/brand";
   import { t } from "$i18n/en";
@@ -12,15 +12,18 @@
    * picture of that look mid-match: Classic a maximalist pixel-art plate cut from the painted
    * space (deep bevel, glow, twinkling stars, a strip of tape over its corner saying it is
    * recommended), Minimal a flat rounded button. No words beyond that: the pictures explain.
+   * On a phone it is the other way round: Minimal comes first and is the recommended one (the arrows
+   * point at it), as Classic is laid out for a big screen.
    * Styled on its own: it sits over either look. The first time there is no way round choosing;
    * after that a click beside it or Escape keeps the look, as with the other popups.
    */
   const L = t.looks;
 
-  // ---- the arrows round the popup, all pointing at Classic (ui/lookArrows.ts, D96)
+  // ---- the arrows round the popup, all pointing at the recommended look (ui/lookArrows.ts, D96)
   let back: HTMLDivElement | undefined = $state();
   let panel: HTMLDivElement | undefined = $state();
   let classic: HTMLButtonElement | undefined = $state();
+  let minimal: HTMLButtonElement | undefined = $state();
   let arrows: Arrow[] = $state([]);
   /** "pick this", at the tail of one of them */
   let label: Label | null = $state(null);
@@ -28,8 +31,9 @@
   const LABEL_W = 130;
   const LABEL_H = 44;
   $effect(() => {
-    if (!back || !panel || !classic) return;
-    const [b, p, c] = [back, panel, classic];
+    if (!back || !panel || !classic || !minimal) return;
+    const [b, p] = [back, panel];
+    const [best, other] = ON_PHONE ? [minimal, classic] : [classic, minimal];
     const place = () => {
       const screen = b.getBoundingClientRect();
       // in the page's own pixels (the app may be zoomed to fit the screen, ui/zoom)
@@ -46,16 +50,15 @@
         range.selectNodeContents(el);
         return local(range.getBoundingClientRect());
       });
-      // the empty space in the minimal option, between its name and its picture
-      const minimal = p.querySelector<HTMLElement>(".minimal");
-      const word = p.querySelector(".minimal .word");
-      const shot = p.querySelector(".minimal .shot");
+      // the empty space in the other option, between its name and its picture
+      const word = other.querySelector(".word");
+      const shot = other.querySelector(".shot");
       let gap: Rect | null = null;
-      if (minimal && word && shot) {
+      if (word && shot) {
         const range = document.createRange();
         range.selectNodeContents(word);
         const [box, text, picture] = [
-          local(minimal.getBoundingClientRect()),
+          local(other.getBoundingClientRect()),
           local(range.getBoundingClientRect()),
           local(shot.getBoundingClientRect()),
         ];
@@ -63,7 +66,7 @@
       }
       const room = { w: b.clientWidth, h: b.clientHeight };
       // (a local first: reading the state back here would make this effect depend on it)
-      const placed = placeArrows(room, local(c.getBoundingClientRect()), words, gap);
+      const placed = placeArrows(room, local(best.getBoundingClientRect()), words, gap);
       arrows = placed;
       label = placeLabel(placed, room, LABEL_W, LABEL_H);
     };
@@ -76,7 +79,7 @@
     };
   });
 
-  const current = $derived(session.settings.lookChosen ? session.settings.look : null);
+  const current = $derived(lookChooser.closable ? session.settings.look : null);
   /** a few stars on the classic plate, at fixed places */
   const STARS = [
     { x: 8, y: 22, d: 0 },
@@ -90,7 +93,7 @@
 
 <svelte:window
   onkeydown={(event: KeyboardEvent) => {
-    if (event.key === "Escape" && session.settings.lookChosen) lookChooser.close();
+    if (event.key === "Escape" && lookChooser.closable) lookChooser.close();
   }}
 />
 
@@ -103,7 +106,7 @@
   tabindex="-1"
   bind:this={back}
   onclick={(event) => {
-    if (session.settings.lookChosen && !panel?.contains(event.target as Node)) lookChooser.close();
+    if (lookChooser.closable && !panel?.contains(event.target as Node)) lookChooser.close();
   }}
 >
   <div class="arrows" aria-hidden="true">
@@ -133,7 +136,7 @@
   </div>
   <div class="panel" bind:this={panel}>
     <h2 id="look-title">{L.title}</h2>
-    <div class="options">
+    <div class="options" class:phone={ON_PHONE}>
       <div class="classic-wrap">
         <button
           class="classic"
@@ -149,21 +152,22 @@
           <span class="word">{L.classic}</span>
           <img class="shot" src={LOOK_PREVIEW_URL.classic} alt="" />
         </button>
-        <span class="tape" aria-hidden="true"><span>{L.recommended}</span></span>
+        <span class="tape" aria-hidden="true"><span>{ON_PHONE ? L.bigScreens : L.recommended}</span></span>
       </div>
       <div class="minimal-wrap">
         <button
           class="minimal"
+          bind:this={minimal}
           class:current={current === "minimal"}
           onclick={() => lookChooser.pick("minimal")}
         >
           <span class="word">{L.minimal}</span>
           <img class="shot" src={LOOK_PREVIEW_URL.minimal} alt="" />
         </button>
-        <span class="tape slop" aria-hidden="true"><span>{L.slop}</span></span>
+        <span class="tape slop" aria-hidden="true"><span>{ON_PHONE ? L.recommended : L.slop}</span></span>
       </div>
     </div>
-    {#if session.settings.lookChosen}
+    {#if lookChooser.closable}
       <button class="close" onclick={() => lookChooser.close()}>{L.close}</button>
     {/if}
   </div>
@@ -261,6 +265,9 @@
     flex-direction: column;
     gap: 26px;
     width: 100%;
+  }
+  .options.phone {
+    flex-direction: column-reverse;
   }
   button {
     cursor: pointer;

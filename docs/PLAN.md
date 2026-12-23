@@ -490,7 +490,10 @@ the minimal look can do what the classic one can: the host also makes rules of c
 the bots' levels · D110 (user, 2026-12-23) the table never waits for its pictures or fonts: after 0.8 s it comes up with
 drawn stand-ins, which are painted over as the pictures arrive (failed ones are asked for again); setting
 it up is retried; one graphics context for the key hatch however often the window changes size (each size
-made a new one, and past about 16 the browser took the table's away) · D81 performance switches
+made a new one, and past about 16 the browser took the table's away) · D111 (user, 2026-12-23) phones
+start in the minimal look without being asked; there the theme chooser recommends Minimal, and the classic
+look has a SWITCH THEME key that keeps its size; the app is as tall as what is visible (never `100vh`,
+which reaches under a phone's address bar) · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

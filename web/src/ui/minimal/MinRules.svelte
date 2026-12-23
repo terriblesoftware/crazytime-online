@@ -180,7 +180,7 @@
     position: fixed;
     inset: 0 0 auto;
     z-index: 30;
-    max-height: 100%;
+    max-height: var(--app-h);
     overflow: auto;
     padding: 76px 16px 18px;
     border-radius: 0 0 24px 24px;

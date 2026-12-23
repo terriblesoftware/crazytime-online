@@ -433,6 +433,8 @@ export const en = {
   /** the minimal look (D89): flat UI, also the phone UI */
   /** the minimal look's own words: sentence case, and only as many as needed */
   min: {
+    /** the classic look's strip on a phone, where Minimal is the recommended one */
+    bigScreens: "For big screens",
     close: "Close",
     /** in the empty place of whoever starts the round */
     starts: "Starts",

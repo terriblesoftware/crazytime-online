@@ -28,11 +28,12 @@ export type Look = (typeof LOOKS)[number];
 export const THEMES = ["system", "dark", "light"] as const;
 export type Theme = (typeof THEMES)[number];
 
-/** phones (a coarse pointer on a small screen) start in the minimal look */
-function defaultLook(): Look {
-  const small = Math.min(screen.width, screen.height) < 600;
-  return small && matchMedia("(pointer: coarse)").matches ? "minimal" : "classic";
-}
+/** a phone: touched, with a small screen, whichever way it is held (a stylus does not change that) */
+export const ON_PHONE =
+  Math.min(screen.width, screen.height) < 600 && matchMedia("(any-pointer: coarse)").matches;
+
+/** phones start in the minimal look, without being asked (ui/lookChooser): it is made for them */
+const defaultLook = (): Look => (ON_PHONE ? "minimal" : "classic");
 
 export interface ClientSettings {
   endpoint: string;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { session } from "$app/session.svelte";
+  import { ON_PHONE, session } from "$app/session.svelte";
   import Game from "$ui/Game.svelte";
   import NetBanner from "$ui/NetBanner.svelte";
   import Start from "$ui/Start.svelte";
@@ -8,6 +8,7 @@
   import MinStart from "$ui/minimal/MinStart.svelte";
   import MinGame from "$ui/minimal/MinGame.svelte";
   import LookChooser from "$ui/LookChooser.svelte";
+  import PhoneNote from "$ui/PhoneNote.svelte";
   import { lookChooser } from "$ui/lookChooser.svelte";
   import { zoom } from "$ui/zoom.svelte";
   import { warmTable } from "$app/table.svelte";
@@ -52,13 +53,16 @@
 
 <svelte:window onpointerdown={() => session.audio.unlock()} onkeydown={() => session.audio.unlock()} />
 
-<!-- scaled to fit the screen (ui/zoom): sized in its own pixels, so it fills the screen exactly -->
+<!-- scaled to fit the screen (ui/zoom): sized in its own pixels, so it fills the screen exactly.
+     Not 100vh: on a phone that is the height without the browser's address bar, so the bottom of the
+     app would be cut off while the bar shows. The measured height and the browser's own (dvh) should
+     agree; the smaller counts if one lags behind, so the bottom is never out of reach. -->
 <div
   class="app"
   style:zoom={zoom.value}
   style:--bar="{bar / zoom.value}px"
   style:width="{100 / zoom.value}vw"
-  style:height="{100 / zoom.value}vh"
+  style:--app-h="min({zoom.height}px, {100 / zoom.value}dvh)"
 >
   {#if minimal}
     {#if !lobby}
@@ -76,6 +80,7 @@
 {#if arrival}<Arrival {abduct} done={() => (arrival = false)} />{/if}
 <!-- the popups over everything, scaled like the app (ui/zoom); they place themselves (fixed) -->
 <div class="overlays" style:zoom={zoom.overlay}>
+  {#if ON_PHONE && !minimal && !arrival}<PhoneNote />{/if}
   {#if lookChooser.open}<LookChooser />{/if}
   <NetBanner />
   <Toasts />
@@ -83,6 +88,6 @@
 
 <style>
   .app {
-    height: 100%;
+    height: var(--app-h);
   }
 </style>

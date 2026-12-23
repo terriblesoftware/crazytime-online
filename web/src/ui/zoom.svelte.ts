@@ -16,10 +16,15 @@ class Zoom {
   #height = $state(innerHeight);
 
   constructor() {
-    addEventListener("resize", () => {
+    const measure = () => {
       this.#width = innerWidth;
       this.#height = innerHeight;
-    });
+    };
+    addEventListener("resize", measure);
+    // a phone's address bar sliding in or out, or the phone turned: not every browser tells the
+    // window of it (or tells it before the size has changed)
+    window.visualViewport?.addEventListener("resize", measure);
+    addEventListener("pageshow", measure);
   }
 
   /** how much the UI is scaled */

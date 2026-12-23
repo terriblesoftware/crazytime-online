@@ -372,7 +372,7 @@
   }
   /* the result needs more room than that: the table makes it */
   .watching.up {
-    height: min(300px, 44vh);
+    height: min(300px, 44dvh);
   }
   .wide .watching {
     position: absolute;

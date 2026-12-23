@@ -7,13 +7,14 @@
   import { arriving } from "$ui/arrivals.svelte";
   import { isBuiltInRule, panel } from "$ui/panel.svelte";
   import Icon from "$ui/minimal/Icon.svelte";
+  import { hatch } from "$ui/hatch/hatch.svelte";
 
   /**
    * The rules in the minimal look (D89): a list with each rule's green "when" card and its words;
    * opening one turns up its "then" card below, as the classic reader and screen do.
    * - `bar` (phones): a thin row of the cards that fit, and the list over the table.
    * - `column` (wide screens): the list, always open.
-   * The host adds rules here and removes them (the two built-in rules stay, as on the server).
+   * The host adds rules here, random ones or of cards they pick (MinRuleMaker), and removes them (the two built-in rules stay, as on the server).
    */
   let { rules, host, mode }: { rules: readonly RuleInfo[]; host: boolean; mode: "bar" | "column" } = $props();
 
@@ -68,6 +69,15 @@
   {#if host}
     <button class="m-btn add" onclick={() => session.send("AddNewRule")}>
       <Icon name="plus" size={18} stroke={2.6} />{t.min.addRule}
+    </button>
+    <button
+      class="m-btn own"
+      onclick={() => {
+        expanded = false;
+        hatch.open = true;
+      }}
+    >
+      {t.min.makeRule}
     </button>
   {/if}
 {/snippet}
@@ -245,6 +255,9 @@
   .remove {
     padding: 0;
   }
+  .own {
+    margin-top: 8px;
+  }
   .add {
     margin-top: 12px;
     color: var(--m-accent);
@@ -264,8 +277,14 @@
       font-size: 13px;
       line-height: 1.3;
     }
-    .row .chev {
+    .row .chev,
+    .add :global(svg) {
       display: none;
+    }
+    .add,
+    .own {
+      padding: 0 8px;
+      font-size: 14px;
     }
   }
 </style>

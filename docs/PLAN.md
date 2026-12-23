@@ -484,7 +484,10 @@ of it once closed, or under the lobby code; the display above the keypad has no 
 player's cards against the biggest pile (ui/CardTube.svelte) · D108 (user,
 2026-12-23) the host can turn the Log tab off in the lobby settings (`match_log`, on by default), for
 competitions: nothing is written down while it is off, the tab stays where it is and says so, and how
-a round ended is still explained · D110 (user, 2026-12-23) the table never waits for its pictures or fonts: after 0.8 s it comes up with
+a round ended is still explained · D109 (user, 2026-12-23)
+the minimal look can do what the classic one can: the host also makes rules of cards they pick there
+(ui/minimal/MinRuleMaker.svelte, over the game view, on the hatch's own state), and the match tab shows
+the bots' levels · D110 (user, 2026-12-23) the table never waits for its pictures or fonts: after 0.8 s it comes up with
 drawn stand-ins, which are painted over as the pictures arrive (failed ones are asked for again); setting
 it up is retried; one graphics context for the key hatch however often the window changes size (each size
 made a new one, and past about 16 the browser took the table's away) · D81 performance switches

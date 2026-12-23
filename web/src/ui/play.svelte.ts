@@ -114,7 +114,7 @@ class Play {
           this.#clearTable();
           break;
         case "rule-added":
-          // the host picking cards behind the hatch knows their rule: no show, it is just there
+          // the host picking cards (behind the hatch, or in the minimal look's rule maker) knows their rule: no show, it is just there
           if (hatch.open) break;
           this.reveals = [...this.reveals, cue.rule];
           arriving.add(cue.rule.id);
@@ -384,6 +384,7 @@ class Play {
       // typing into a field, or a dialog has the keyboard (a slider or list just used does not)
       target?.closest(TYPING) ||
       lookChooser.open ||
+      hatch.open ||
       this.reveals.length > 0 ||
       event.ctrlKey ||
       event.metaKey ||

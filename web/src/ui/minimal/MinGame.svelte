@@ -6,6 +6,7 @@
   import type { HitType } from "$protocol/generated/HitType";
   import { t } from "$i18n/en";
   import { BANNER_MS, play } from "$ui/play.svelte";
+  import { hatch } from "$ui/hatch/hatch.svelte";
   import { zoom } from "$ui/zoom.svelte";
   import Icon from "$ui/minimal/Icon.svelte";
   import MinControls from "$ui/minimal/MinControls.svelte";
@@ -13,6 +14,7 @@
   import MinPanels from "$ui/minimal/MinPanels.svelte";
   import MinResult from "$ui/minimal/MinResult.svelte";
   import MinRuleReveal from "$ui/minimal/MinRuleReveal.svelte";
+  import MinRuleMaker from "$ui/minimal/MinRuleMaker.svelte";
   import MinRules from "$ui/minimal/MinRules.svelte";
   import MinSheet from "$ui/minimal/MinSheet.svelte";
   import MinTable from "$ui/minimal/MinTable.svelte";
@@ -76,6 +78,10 @@
   const match = $derived(game.match);
   const host = $derived(isHost(lobby));
   const canAct = $derived(play.canAct);
+  $effect(() => {
+    // somebody else is the host now
+    if (!host) hatch.open = false;
+  });
   const won = $derived(play.canWin ? () => play.declareWin() : undefined);
 
   function keydown(event: KeyboardEvent) {
@@ -168,6 +174,7 @@
 {#snippet overlays()}
   <!-- the popups: over the game view only (on wide screens the stage; the rules column and the
        menu beside it stay visible and usable), over everything on a phone -->
+  {#if hatch.open && host}<MinRuleMaker rules={game.rules.length} />{/if}
   {#if spectate.asking}<MinSpectateDialog />{/if}
 
   {#if play.reveals[0] && !play.winnerFirst}

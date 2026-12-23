@@ -2,7 +2,7 @@
 #
 # serverUrl: where the game server is, e.g. "https://chaoz.example.org" (http(s) or ws(s)). Left
 # null, the client uses the page's own host on port 1212. Override with
-#   chaoz-time.packages.${system}.web.override { serverUrl = "https://…"; }
+#   crazytime-online.packages.${system}.web.override { serverUrl = "https://…"; }
 {
   lib,
   stdenvNoCC,
@@ -14,7 +14,7 @@
 }:
 
 stdenvNoCC.mkDerivation (finalAttrs: {
-  pname = "chaoz-time-web";
+  pname = "crazytime-online-web";
   version = "0.1.0";
 
   src = lib.cleanSourceWith {

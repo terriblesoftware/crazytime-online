@@ -183,7 +183,7 @@ async fn main() -> color_eyre::Result<()> {
 /** what went wrong binding the listening address, and what to change */
 fn bind_failure(addr: SocketAddr, error: &std::io::Error) -> String {
     let fix = "Set CRAZYTIME_PORT (and/or CRAZYTIME_ADDRESS) to change it, e.g. \
-               CRAZYTIME_PORT=1313; on NixOS: services.chaoz-time.port / .address";
+               CRAZYTIME_PORT=1313; on NixOS: services.crazytime-online.port / .address";
     match error.kind() {
         std::io::ErrorKind::AddrInUse => format!(
             "cannot listen on {addr}: port {} is already in use (another server, or another copy \

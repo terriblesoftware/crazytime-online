@@ -57,14 +57,14 @@
       }
     )
     // {
-      # services.chaoz-time: the server as a systemd service (see nix/module.nix)
+      # services.crazytime-online: the server as a systemd service (see nix/module.nix)
       nixosModules.default = import ./nix/module.nix self;
       overlays.default = final: _prev: {
-        chaoz-time-server = final.callPackage ./nix/server.nix { };
-        chaoz-time-web = final.callPackage ./nix/web.nix { };
-        chaoz-time = final.callPackage ./nix/play.nix {
-          server = final.chaoz-time-server;
-          web = final.chaoz-time-web.override { serverUrl = "/"; };
+        crazytime-online-server = final.callPackage ./nix/server.nix { };
+        crazytime-online-web = final.callPackage ./nix/web.nix { };
+        crazytime-online = final.callPackage ./nix/play.nix {
+          server = final.crazytime-online-server;
+          web = final.crazytime-online-web.override { serverUrl = "/"; };
         };
       };
     };

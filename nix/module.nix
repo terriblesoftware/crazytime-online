@@ -1,8 +1,8 @@
 # NixOS module: the Chaoz Time game server as a hardened systemd service.
 #
-#   inputs.chaoz-time.url = "…";
-#   imports = [ inputs.chaoz-time.nixosModules.default ];
-#   services.chaoz-time = {
+#   inputs.crazytime-online.url = "…";
+#   imports = [ inputs.crazytime-online.nixosModules.default ];
+#   services.crazytime-online = {
 #     enable = true;
 #     # behind a reverse proxy (WebSockets on "/"): keep the default 127.0.0.1
 #     # address = "0.0.0.0"; openFirewall = true;   # or serve it directly
@@ -17,7 +17,7 @@ self:
 }:
 
 let
-  cfg = config.services.chaoz-time;
+  cfg = config.services.crazytime-online;
   inherit (lib)
     mkEnableOption
     mkIf
@@ -26,13 +26,13 @@ let
     ;
 in
 {
-  options.services.chaoz-time = {
+  options.services.crazytime-online = {
     enable = mkEnableOption "the Chaoz Time game server";
 
     package = mkOption {
       type = types.package;
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.server;
-      defaultText = lib.literalExpression "chaoz-time.packages.\${system}.server";
+      defaultText = lib.literalExpression "crazytime-online.packages.\${system}.server";
       description = "The server package to run.";
     };
 
@@ -70,7 +70,7 @@ in
     webPackage = mkOption {
       type = types.package;
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.web.override { serverUrl = "/"; };
-      defaultText = lib.literalExpression ''chaoz-time.packages.''${system}.web.override { serverUrl = "/"; }'';
+      defaultText = lib.literalExpression ''crazytime-online.packages.''${system}.web.override { serverUrl = "/"; }'';
       description = "The web client to serve with `serveWeb` (built to talk to the server it came from).";
     };
 
@@ -89,7 +89,7 @@ in
   };
 
   config = mkIf cfg.enable {
-    systemd.services.chaoz-time = {
+    systemd.services.crazytime-online = {
       description = "Chaoz Time game server";
       wantedBy = [ "multi-user.target" ];
       wants = [ "network-online.target" ];

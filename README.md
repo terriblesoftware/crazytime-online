@@ -42,7 +42,7 @@ CRAZYTIME_BOTS=0 CRAZYTIME_PORT=8080 nix run github:terriblesoftware/crazytime-o
 If flakes are not enabled on your machine, add
 `--extra-experimental-features 'nix-command flakes'` after `nix`. From a clone of this repository
 it is just `nix run`. To keep the command around in a shell instead:
-`nix shell github:terriblesoftware/crazytime-online`, then run `chaoz-time`.
+`nix shell github:terriblesoftware/crazytime-online`, then run `crazytime-online`.
 
 Other outputs: `.#server` is the server alone, `.#web` the client alone (see
 [Hosting the client separately](#hosting-the-client-separately)).
@@ -72,10 +72,10 @@ CRAZYTIME_WEB_DIR=../web/dist ./target/release/crazytime-server
 ```
 
 The server is a single binary and the client a folder: copy `server/target/release/crazytime-server`
-and `web/dist` anywhere (for example `/opt/chaoz-time/`) and point `CRAZYTIME_WEB_DIR` at the folder.
+and `web/dist` anywhere (for example `/opt/crazytime-online/`) and point `CRAZYTIME_WEB_DIR` at the folder.
 
 To keep it running on a Linux server with systemd, a unit like this in
-`/etc/systemd/system/chaoz-time.service` does it (then `systemctl enable --now chaoz-time`):
+`/etc/systemd/system/crazytime-online.service` does it (then `systemctl enable --now crazytime-online`):
 
 ```ini
 [Unit]
@@ -84,8 +84,8 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-ExecStart=/opt/chaoz-time/crazytime-server
-Environment=CRAZYTIME_WEB_DIR=/opt/chaoz-time/web
+ExecStart=/opt/crazytime-online/crazytime-server
+Environment=CRAZYTIME_WEB_DIR=/opt/crazytime-online/web
 # 127.0.0.1 behind a reverse proxy (below); 0.0.0.0 to serve it directly
 Environment=CRAZYTIME_ADDRESS=127.0.0.1
 DynamicUser=yes
@@ -101,12 +101,12 @@ The flake has a NixOS module that runs the server as a hardened systemd service:
 
 ```nix
 # flake.nix of your system
-inputs.chaoz-time.url = "github:terriblesoftware/crazytime-online";
+inputs.crazytime-online.url = "github:terriblesoftware/crazytime-online";
 
 # a NixOS configuration
 { inputs, ... }: {
-  imports = [ inputs.chaoz-time.nixosModules.default ];
-  services.chaoz-time = {
+  imports = [ inputs.crazytime-online.nixosModules.default ];
+  services.crazytime-online = {
     enable = true;
     serveWeb = true;         # serve the web client too: one address for the whole game
     # bots = false;          # don't let hosts add computer players
@@ -172,7 +172,7 @@ nix build --impure --expr '(builtins.getFlake "github:terriblesoftware/crazytime
 ```
 
 and on NixOS: `services.nginx.virtualHosts."play.example.org".root =
-inputs.chaoz-time.packages.${pkgs.system}.web.override { serverUrl = "https://chaoz.example.org"; };`.
+inputs.crazytime-online.packages.${pkgs.system}.web.override { serverUrl = "https://chaoz.example.org"; };`.
 
 `VITE_SERVER_URL` is the server's address, or `/` for "the server this page came from" (the setup
 above). Left unset, the client looks for the server on its own host at port 1212 (the development

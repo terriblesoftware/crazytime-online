@@ -11,13 +11,13 @@
 }:
 
 writeShellApplication {
-  name = "chaoz-time";
+  name = "crazytime-online";
   text = ''
     export CRAZYTIME_WEB_DIR="''${CRAZYTIME_WEB_DIR:-${web}}"
     exec ${server}/bin/crazytime-server "$@"
   '';
   meta = {
     description = "Chaoz Time: the game server, serving its web client (open http://localhost:1212)";
-    mainProgram = "chaoz-time";
+    mainProgram = "crazytime-online";
   };
 }

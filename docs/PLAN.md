@@ -494,7 +494,7 @@ made a new one, and past about 16 the browser took the table's away) · D111 (us
 start in the minimal look without being asked; there the theme chooser recommends Minimal, and the classic
 look has a SWITCH THEME key that keeps its size; the app is as tall as what is visible (never `100vh`,
 which reaches under a phone's address bar) · D112 (user, 2026-12-23) a bot has two levels, accuracy (slips,
-overlooked rules, noticing hits and errors) and speed (every reaction time); one level sets both unless the
+overlooked rules, noticing hits and errors) and speed (every reaction time; on 2026-12-24 levels 2-4 became the former 1-3, under a slower new level 1); one level sets both unless the
 host turns on "advanced" (kept per device), and a bot whose two differ is always shown with both · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,

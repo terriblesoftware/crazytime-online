@@ -98,10 +98,11 @@ impl BotPolicy {
     /// the chances to slip and to notice
     pub const fn new(skill: BotSkill) -> Self {
         let (move_ms, hit_ms, follow_ms, report_ms, sigma) = match skill.speed {
-            BotLevel::Level1 => (1900.0, 1800.0, 700.0, 3400.0, 0.45),
-            BotLevel::Level2 => (1300.0, 1300.0, 520.0, 2600.0, 0.38),
-            BotLevel::Level3 => (900.0, 950.0, 400.0, 1900.0, 0.3),
-            BotLevel::Level4 => (650.0, 700.0, 320.0, 1400.0, 0.22),
+            // (a hesitation is at most four times the median: within the default turn limit)
+            BotLevel::Level1 => (2400.0, 2300.0, 900.0, 4200.0, 0.45),
+            BotLevel::Level2 => (1900.0, 1800.0, 700.0, 3400.0, 0.45),
+            BotLevel::Level3 => (1300.0, 1300.0, 520.0, 2600.0, 0.38),
+            BotLevel::Level4 => (900.0, 950.0, 400.0, 1900.0, 0.3),
             // not human: well under a tenth of a second
             BotLevel::Infinite => (80.0, 70.0, 60.0, 90.0, 0.08),
         };
@@ -640,6 +641,17 @@ mod tests {
             assert_eq!(looked, Some(InputPlayerAction::ReportError));
             let (delay, _) = plan(&view(1, &report), &slow_and_sure, &mut rng).unwrap();
             assert!(delay.as_millis() > 1000);
+        }
+    }
+
+    /// a slow bot must not lose for running out of time at the default settings
+    #[test]
+    fn the_slowest_bot_is_within_the_default_turn_limit() {
+        let mut rng = StdRng::seed_from_u64(10);
+        let limit = crate::game::LobbySettings::default().action_timeout_rate;
+        let slow = BotPolicy::even(BotLevel::Level1);
+        for median in [slow.move_ms, slow.hit_ms] {
+            assert!((0..5000).all(|_| slow.reaction(median, &mut rng) < limit));
         }
     }
 

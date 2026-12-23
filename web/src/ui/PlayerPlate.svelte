@@ -1,6 +1,6 @@
 <script lang="ts">
   import { handSvg, playerColour } from "$theme/art/hands";
-  import { botLevel, type SeatRow } from "$ui/panel.svelte";
+  import { botWords, type SeatRow } from "$ui/panel.svelte";
   import { t } from "$i18n/en";
   import CardTube from "$ui/CardTube.svelte";
 
@@ -20,7 +20,7 @@
   <span class="who">
     {seat.name}
     {#if seat.you}<em>{t.lobby.you}</em>{/if}
-    {#if seat.bot}<small>{t.lobby.botDifficulty(botLevel(seat.bot))}</small>{/if}
+    {#if seat.bot}<small>{botWords(seat.bot, t.lobby.botPlays)}</small>{/if}
     {#if seat.offline}<small>{t.lobby.offline}</small>{/if}
   </span>
   <span class="cards" class:few={seat.cards <= 3} title={t.sidebar.cards(seat.cards)}>

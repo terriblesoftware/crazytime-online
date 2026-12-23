@@ -6,7 +6,7 @@
 
 use crate::{
     ErrorMessage, ServerMessage, SessionId,
-    bots::{self, BotDifficulty, BotPlan, BotPolicy, BotView},
+    bots::{self, BotLevel, BotPlan, BotPolicy, BotSkill, BotView},
     game::{
         GameInfo, GameState, LobbySettings, after,
         round::{Expectation, InputPlayerAction},
@@ -75,7 +75,7 @@ pub enum LobbyMessage {
     SetName(String),
     SetSkin(HandSkin),
     SetSpectating(bool),
-    SetAutopilot(Option<BotDifficulty>),
+    SetAutopilot(Option<BotLevel>),
     PerformAction(InputPlayerAction),
     Host(HostMessage),
 }
@@ -98,9 +98,9 @@ pub enum HostMessage {
     SetSettings(LobbySettings),
     SetAutoStartPaused(bool),
     CancelMatch,
-    AddBot(BotDifficulty),
+    AddBot(BotSkill),
     /// change how well a bot plays
-    SetBotDifficulty(PlayerId, BotDifficulty),
+    SetBotSkill(PlayerId, BotSkill),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -374,7 +374,7 @@ impl Lobby {
             }
             LobbyMessage::SetAutopilot(level) => {
                 if self.autopilot_allowed {
-                    self.set_autopilot(player_id, level.map(BotPolicy::for_difficulty));
+                    self.set_autopilot(player_id, level.map(BotPolicy::even));
                     self.timers.cancel(TimerKey::Bot(player_id));
                     self.bot_plans.remove(&player_id);
                 } else {
@@ -485,15 +485,14 @@ impl Lobby {
                 let (mut ctx, game, _) = self.ctx(now);
                 game.cancel_match(&mut ctx)?;
             }
-            HostMessage::SetBotDifficulty(bot, difficulty) => {
-                self.players.set_bot_difficulty(&bot, difficulty)?;
-                self.broadcaster
-                    .broadcast(ServerMessage::BotDifficultyChanged {
-                        player_id: bot,
-                        difficulty,
-                    });
+            HostMessage::SetBotSkill(bot, skill) => {
+                self.players.set_bot_skill(&bot, skill)?;
+                self.broadcaster.broadcast(ServerMessage::BotSkillChanged {
+                    player_id: bot,
+                    skill,
+                });
             }
-            HostMessage::AddBot(difficulty) => {
+            HostMessage::AddBot(skill) => {
                 if !self.bots_allowed {
                     return Err(ErrorMessage::BotsDisabled);
                 }
@@ -501,7 +500,7 @@ impl Lobby {
                     return Err(ErrorMessage::LobbyFull);
                 }
                 let session = SessionId::from_bytes(self.rng.random());
-                let bot = self.players.add(session, Some(difficulty));
+                let bot = self.players.add(session, Some(skill));
                 self.broadcaster
                     .broadcast(ServerMessage::PlayerJoined(self.players.info(&bot)));
             }
@@ -702,7 +701,7 @@ pub struct LobbyPlayerInfo {
     name: String,
     online: bool,
     /// set for computer players
-    bot: Option<BotDifficulty>,
+    bot: Option<BotSkill>,
     skin: HandSkin,
     /// watching: not dealt into matches
     spectating: bool,
@@ -814,7 +813,7 @@ struct LobbyPlayer {
     name: String,
     skin: HandSkin,
     online: bool,
-    bot: Option<BotDifficulty>,
+    bot: Option<BotSkill>,
     /// watching: not dealt into matches (see `SetSpectating`)
     spectating: bool,
     /// set for bots, and for humans whose seat the server plays (dev/testing)
@@ -852,7 +851,7 @@ impl LobbyPlayers {
     }
 
     /// adds a human (`bot == None`) or a bot; humans start online, they are connecting right now
-    fn add(&mut self, session: SessionId, bot: Option<BotDifficulty>) -> PlayerId {
+    fn add(&mut self, session: SessionId, bot: Option<BotSkill>) -> PlayerId {
         let id = PlayerId(self.next_id);
         self.next_id += 1;
         let name = self.default_name(bot.is_some());
@@ -872,7 +871,7 @@ impl LobbyPlayers {
                 online: true,
                 bot,
                 spectating: false,
-                autopilot: bot.map(BotPolicy::for_difficulty),
+                autopilot: bot.map(BotPolicy::new),
             },
         );
         self.sessions.insert(session, id);
@@ -922,18 +921,14 @@ impl LobbyPlayers {
         Ok(())
     }
 
-    fn set_bot_difficulty(
-        &mut self,
-        id: &PlayerId,
-        difficulty: BotDifficulty,
-    ) -> Result<(), ErrorMessage> {
+    fn set_bot_skill(&mut self, id: &PlayerId, skill: BotSkill) -> Result<(), ErrorMessage> {
         let entry = self
             .players
             .get_mut(id)
             .filter(|entry| entry.bot.is_some())
             .ok_or(ErrorMessage::UnknownPlayer)?;
-        entry.bot = Some(difficulty);
-        entry.autopilot = Some(BotPolicy::for_difficulty(difficulty));
+        entry.bot = Some(skill);
+        entry.autopilot = Some(BotPolicy::new(skill));
         Ok(())
     }
 

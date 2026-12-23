@@ -346,9 +346,9 @@ async function lobbyHalf() {
     await steady("lobby: a better bot", () =>
       page.evaluate(() =>
         globalThis.__session.send({
-          SetBotDifficulty: [
+          SetBotSkill: [
             globalThis.__session.model.lobby.players[1].id,
-            "Infinite",
+            { accuracy: "Infinite", speed: "Infinite" },
           ],
         }),
       ),

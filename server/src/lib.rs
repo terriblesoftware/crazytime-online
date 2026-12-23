@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    bots::BotDifficulty,
+    bots::{BotLevel, BotSkill},
     game::{
         ActiveGameSettings, LobbySettings,
         r#match::{MatchInfo, MatchTerminationType},
@@ -56,9 +56,9 @@ pub enum ServerMessage {
     /// the lobby settings changed; also applies to the running game if `ActiveGameSettingsUpdated` follows
     LobbySettingsUpdated(LobbySettings),
     PlayerJoined(LobbyPlayerInfo),
-    BotDifficultyChanged {
+    BotSkillChanged {
         player_id: PlayerId,
-        difficulty: BotDifficulty,
+        skill: BotSkill,
     },
     PlayerSkinChanged {
         player_id: PlayerId,
@@ -205,9 +205,9 @@ pub enum ClientMessage {
     /// host: end the current match without a winner
     CancelMatch,
     /// host: add a computer player
-    AddBot(BotDifficulty),
+    AddBot(BotSkill),
     /// dev servers only: let the server play your seat at this level (`null` to take over again)
-    SetAutopilot(Option<BotDifficulty>),
+    SetAutopilot(Option<BotLevel>),
     // game
     /// host: add a rule of a random criteria and effect
     AddNewRule,
@@ -220,7 +220,7 @@ pub enum ClientMessage {
     /// host: remove every added rule
     ResetRules,
     /// host: change how well a bot plays
-    SetBotDifficulty(PlayerId, BotDifficulty),
+    SetBotSkill(PlayerId, BotSkill),
 
     // round
     PerformAction(InputPlayerAction),

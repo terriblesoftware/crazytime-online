@@ -1,6 +1,7 @@
 import { session } from "$app/session.svelte";
 import { isSpectating, mySeat, playerName, type LobbyModel } from "$model/model";
-import type { BotDifficulty } from "$protocol/generated/BotDifficulty";
+import type { BotLevel } from "$protocol/generated/BotLevel";
+import type { BotSkill } from "$protocol/generated/BotSkill";
 import type { HandSkin } from "$protocol/generated/HandSkin";
 import type { LobbySettings } from "$protocol/generated/LobbySettings";
 import type { RuleInfo } from "$protocol/generated/RuleInfo";
@@ -13,11 +14,24 @@ import { fromDraft, toDraft, type SettingsDraft } from "$ui/settingsDraft";
  * of what each tab lists, in which order, that both looks draw.
  */
 
-/** the bots' difficulties, easiest first (shown as difficulty 1-4 and ∞ in both looks) */
-export const BOT_LEVELS: readonly BotDifficulty[] = ["Level1", "Level2", "Level3", "Level4", "Infinite"];
-/** a bot's difficulty as players see it: 1-4, or ∞ for the flawless one */
-export const botLevel = (difficulty: BotDifficulty): string =>
-  difficulty === "Infinite" ? "∞" : String(BOT_LEVELS.indexOf(difficulty) + 1);
+/** the bots' levels, easiest first (shown as 1-4 and ∞ in both looks) */
+export const BOT_LEVELS: readonly BotLevel[] = ["Level1", "Level2", "Level3", "Level4", "Infinite"];
+/** a bot's level as players see it: 1-4, or ∞ */
+export const botLevel = (level: BotLevel): string =>
+  level === "Infinite" ? "∞" : String(BOT_LEVELS.indexOf(level) + 1);
+/** the two sides of how well a bot plays */
+export const BOT_SKILLS = ["accuracy", "speed"] as const;
+/** a bot's levels are shown one by one: the host sets them apart, or this bot's differ */
+export const showApart = (skill: BotSkill): boolean =>
+  session.settings.botsApart || skill.accuracy !== skill.speed;
+/** how well a bot plays in words: one level, or both when they differ */
+export const botWords = (
+  skill: BotSkill,
+  words: { even: (level: string) => string; apart: (accuracy: string, speed: string) => string },
+): string =>
+  skill.accuracy === skill.speed
+    ? words.even(botLevel(skill.speed))
+    : words.apart(botLevel(skill.accuracy), botLevel(skill.speed));
 
 /** the two default rules stay; the host can remove the others (a server rule) */
 export const isBuiltInRule = (rule: RuleInfo): boolean => rule.id <= 1;
@@ -53,6 +67,14 @@ class Panel {
   /** RESET RULES was pressed: are you sure? */
   resetting = $state(false);
 
+  /** how well the next bot plays */
+  newBot: BotSkill = $state.raw({ accuracy: "Level2", speed: "Level2" });
+
+  /** one level sets both again, for the next bot too (bots already set apart stay as they are) */
+  setBotsApart(on: boolean): void {
+    session.saveSettings({ botsApart: on });
+    if (!on) this.newBot = { accuracy: this.newBot.accuracy, speed: this.newBot.accuracy };
+  }
   tab(lobby: LobbyModel): Tab {
     return this.chosen ?? (lobby.game.match ? "match" : "lobby");
   }

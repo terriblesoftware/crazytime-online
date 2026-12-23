@@ -196,9 +196,7 @@ fn route(message: ClientMessage) -> Route {
         ClientMessage::SetSkin(skin) => Route::Lobby(LobbyMessage::SetSkin(skin)),
         ClientMessage::SetSpectating(on) => Route::Lobby(LobbyMessage::SetSpectating(on)),
         ClientMessage::ResetRules => host(HostMessage::ResetRules),
-        ClientMessage::SetBotDifficulty(bot, difficulty) => {
-            host(HostMessage::SetBotDifficulty(bot, difficulty))
-        }
+        ClientMessage::SetBotSkill(bot, skill) => host(HostMessage::SetBotSkill(bot, skill)),
         ClientMessage::SetAutopilot(level) => Route::Lobby(LobbyMessage::SetAutopilot(level)),
         ClientMessage::PerformAction(action) => Route::Lobby(LobbyMessage::PerformAction(action)),
         ClientMessage::StartMatch => host(HostMessage::StartMatch),
@@ -208,7 +206,7 @@ fn route(message: ClientMessage) -> Route {
         ClientMessage::SetSettings(settings) => host(HostMessage::SetSettings(settings)),
         ClientMessage::SetAutoStartPaused(paused) => host(HostMessage::SetAutoStartPaused(paused)),
         ClientMessage::CancelMatch => host(HostMessage::CancelMatch),
-        ClientMessage::AddBot(difficulty) => host(HostMessage::AddBot(difficulty)),
+        ClientMessage::AddBot(skill) => host(HostMessage::AddBot(skill)),
         ClientMessage::AddNewRule => host(HostMessage::AddNewRule),
         ClientMessage::AddChosenRule { criteria, rule } => {
             host(HostMessage::AddChosenRule { criteria, rule })

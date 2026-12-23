@@ -493,7 +493,9 @@ it up is retried; one graphics context for the key hatch however often the windo
 made a new one, and past about 16 the browser took the table's away) · D111 (user, 2026-12-23) phones
 start in the minimal look without being asked; there the theme chooser recommends Minimal, and the classic
 look has a SWITCH THEME key that keeps its size; the app is as tall as what is visible (never `100vh`,
-which reaches under a phone's address bar) · D81 performance switches
+which reaches under a phone's address bar) · D112 (user, 2026-12-23) a bot has two levels, accuracy (slips,
+overlooked rules, noticing hits and errors) and speed (every reaction time); one level sets both unless the
+host turns on "advanced" (kept per device), and a bot whose two differ is always shown with both · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

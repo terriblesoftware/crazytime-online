@@ -1,16 +1,17 @@
 <script lang="ts">
   import { session } from "$app/session.svelte";
   import { isHost, type LobbyModel } from "$model/model";
-  import type { BotDifficulty } from "$protocol/generated/BotDifficulty";
+  import type { BotSkill } from "$protocol/generated/BotSkill";
   import { DEFAULT_SKIN, NATURAL_TONES, SKIN_TONES, SLEEVES, handSvg } from "$theme/art/hands";
   import { t } from "$i18n/en";
   import Invite from "$ui/Invite.svelte";
-  import DifficultySwitch from "$ui/DifficultySwitch.svelte";
-  import { panel, setSkin, skinParts } from "$ui/panel.svelte";
+  import BotSkillMark from "$ui/BotSkillMark.svelte";
+  import BotSwitch from "$ui/BotSwitch.svelte";
+  import { BOT_SKILLS, panel, setSkin, showApart, skinParts } from "$ui/panel.svelte";
 
   /**
-   * The lobby, as a sidebar tab: who is here (with their hands, and a bot's difficulty on a 1-4
-   * slide switch the host can move), the host's keys beside the list (make host, kick: pick a
+   * The lobby, as a sidebar tab: who is here (with their hands, and a bot's level on a
+   * slide switch the host can move, or its accuracy and speed on two: advanced), the host's keys beside the list (make host, kick: pick a
    * player first) and adding bots, your own name and hand skin, and the invite at the bottom.
    */
   let { lobby }: { lobby: LobbyModel } = $props();
@@ -23,7 +24,6 @@
   /** the player picked in the list, for the host's keys beside it (shared with the minimal look) */
   const picked = $derived(panel.picked);
   const keys = $derived(panel.hostKeys(lobby));
-  let newBot: BotDifficulty = $state("Level2");
 
   // the list keeps its size and scrolls: whoever comes in is brought into sight
   let list: HTMLElement | undefined = $state();
@@ -70,10 +70,10 @@
         </span>
         {#if player.bot}
           {@const bot = player.bot}
-          <DifficultySwitch
-            level={bot}
-            label={t.lobby.botLevel(player.name)}
-            pick={host ? (l: BotDifficulty) => session.send({ SetBotDifficulty: [player.id, l] }) : undefined}
+          <BotSwitch
+            skill={bot}
+            name={player.name}
+            pick={host ? (skill: BotSkill) => session.send({ SetBotSkill: [player.id, skill] }) : undefined}
           />
         {/if}
       </li>
@@ -99,8 +99,33 @@
 {#if host}
   <div class="addbot">
     <span class="engrave">{t.lobby.newBot}</span>
-    <DifficultySwitch level={newBot} pick={(l: BotDifficulty) => (newBot = l)} label={t.lobby.newBotLevel} />
-    <button class="key" onclick={() => session.addBot(newBot)}>{t.lobby.addBot}</button>
+    <span class="level">
+      <BotSwitch
+        skill={panel.newBot}
+        pick={(skill: BotSkill) => (panel.newBot = skill)}
+        name={t.lobby.newBotName}
+      />
+    </span>
+    <button class="key" onclick={() => session.addBot(panel.newBot)}>{t.lobby.addBot}</button>
+    <button
+      class="apart"
+      role="switch"
+      aria-checked={session.settings.botsApart}
+      title={t.lobby.botsApartHint}
+      onclick={() => {
+        session.sfx("click");
+        panel.setBotsApart(!session.settings.botsApart);
+      }}
+    >
+      <i aria-hidden="true"></i>{t.lobby.botsApart}
+    </button>
+    <!-- what the two signs beside the switches mean, while there are two -->
+    <span
+      class="legend"
+      class:on={lobby.players.some((p) => p.bot && showApart(p.bot)) || session.settings.botsApart}
+    >
+      {#each BOT_SKILLS as side (side)}<span><BotSkillMark {side} />{t.lobby.skills[side]}</span>{/each}
+    </span>
   </div>
 {/if}
 <p class="note">{t.sidebar.hostNote}</p>
@@ -273,9 +298,10 @@
     cursor: not-allowed;
   }
   .addbot {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
     align-items: center;
-    gap: 10px;
+    gap: 6px 10px;
     margin-bottom: 10px;
     padding: 6px 8px;
     background: #15101f;
@@ -284,8 +310,63 @@
       inset 2px 2px 0 #000,
       0 2px 0 #3a3150;
   }
-  .addbot .key {
-    margin-left: auto;
+  /* as much room as the two switches need: nothing moves when they come and go */
+  .addbot .level {
+    display: grid;
+    align-items: center;
+    justify-items: center;
+    height: 38px;
+  }
+  /* a latching key with a lamp */
+  .apart {
+    grid-column: 1 / 3;
+    justify-self: start;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px 4px 5px;
+    border: 2px solid #07050c;
+    background: #2a2340;
+    color: #a79dc4;
+    font: 8px var(--font-pix);
+    letter-spacing: 0.08em;
+    box-shadow:
+      inset 0 2px 0 #40365f,
+      0 2px 0 #1a1626;
+    cursor: pointer;
+  }
+  .apart[aria-checked="true"] {
+    background: #1b1630;
+    color: #ece6f7;
+    box-shadow: inset 0 2px 0 #07050c;
+  }
+  .apart i {
+    width: 6px;
+    height: 6px;
+    background: #0b0812;
+    box-shadow: 0 0 0 1px #07050c;
+  }
+  .apart[aria-checked="true"] i {
+    background: var(--star);
+    box-shadow:
+      0 0 0 1px #07050c,
+      0 0 6px var(--star);
+  }
+  .legend {
+    display: grid;
+    gap: 2px;
+    font: 7px var(--font-pix);
+    letter-spacing: 0.06em;
+    color: #8d83a8;
+    visibility: hidden;
+  }
+  .legend.on {
+    visibility: visible;
+  }
+  .legend span {
+    display: flex;
+    align-items: center;
+    gap: 4px;
   }
   .engrave {
     font: 8px var(--font-pix);

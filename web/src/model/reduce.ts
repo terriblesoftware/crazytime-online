@@ -46,11 +46,11 @@ export function reduce(model: Model, message: ServerMessage): Model {
         players: l.players.map((p) => (p.id === player_id ? { ...p, name } : p)),
       }));
     }
-    case "BotDifficultyChanged": {
-      const { player_id, difficulty } = msg.value;
+    case "BotSkillChanged": {
+      const { player_id, skill } = msg.value;
       return lobby(model, (l) => ({
         ...l,
-        players: l.players.map((p) => (p.id === player_id ? { ...p, bot: difficulty } : p)),
+        players: l.players.map((p) => (p.id === player_id ? { ...p, bot: skill } : p)),
       }));
     }
     case "PlayerSkinChanged": {

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { session } from "$app/session.svelte";
   import { isHost, isSpectating, playerName, type LobbyModel } from "$model/model";
-  import type { BotDifficulty } from "$protocol/generated/BotDifficulty";
+  import type { BotLevel } from "$protocol/generated/BotLevel";
+  import type { BotSkill } from "$protocol/generated/BotSkill";
   import { SKIN_TONES, SLEEVES } from "$theme/art/hands";
   import { t } from "$i18n/en";
   import ErrorTrace from "$ui/ErrorTrace.svelte";
@@ -15,7 +16,10 @@
     skinParts,
     type Tab,
     spectate,
+    BOT_SKILLS,
     botLevel,
+    botWords,
+    showApart,
   } from "$ui/panel.svelte";
   import { scrollTabs } from "$ui/logScroll.svelte";
   import HandDisc from "$ui/minimal/HandDisc.svelte";
@@ -52,8 +56,11 @@
     lobbySettings.follow(lobby.settings);
   });
 
-  /** a new bot is as good as the last one you set */
-  let newBot: BotDifficulty = $state("Level2");
+  /** sets how well a bot plays; the next new bot is as good as the last one you set */
+  function setBot(player: number, skill: BotSkill) {
+    panel.newBot = skill;
+    session.send({ SetBotSkill: [player, skill] });
+  }
   const watching = $derived(isSpectating(lobby));
 
   function about(player: LobbyModel["players"][number]): string {
@@ -65,7 +72,7 @@
         : player.id === lobby.host
           ? M.isHost
           : player.bot
-            ? M.bot(botLevel(player.bot))
+            ? botWords(player.bot, M.bot)
             : null,
       player.online ? null : M.offline,
       player.spectating ? M.watching : null,
@@ -120,6 +127,22 @@
   </div>
 {/snippet}
 
+{#snippet levels(label: string, now: BotLevel, set: (level: BotLevel) => void)}
+  <div class="m-seg" role="radiogroup" aria-label={label}>
+    {#each BOT_LEVELS as level (level)}
+      <button
+        role="radio"
+        aria-checked={now === level}
+        onclick={() => {
+          set(level);
+        }}
+      >
+        {botLevel(level)}
+      </button>
+    {/each}
+  </div>
+{/snippet}
+
 <div class="panels" class:below={tabsBelow}>
   {#if !tabsBelow}{@render tabs()}{/if}
 
@@ -136,8 +159,14 @@
               <HandDisc skin={seat.skin} size={38} />
               <span class="who">
                 {seat.name}
-                {#if seat.you || seat.offline}<small>
-                    {[seat.you ? M.you : "", seat.offline ? M.offline : ""].filter(Boolean).join(", ")}
+                {#if seat.you || seat.bot || seat.offline}<small>
+                    {[
+                      seat.you ? M.you : "",
+                      seat.bot ? botWords(seat.bot, M.bot) : "",
+                      seat.offline ? M.offline : "",
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
                   </small>{/if}
               </span>
               <span class="bar" aria-hidden="true"><i style:width="{(seat.cards / most) * 100}%"></i></span>
@@ -197,20 +226,34 @@
             {:else if on && host}
               <div class="more">
                 {#if player.bot}
-                  <div class="m-seg" role="radiogroup" aria-label={t.lobby.botLevel(player.name)}>
-                    {#each BOT_LEVELS as level (level)}
-                      <button
-                        role="radio"
-                        aria-checked={player.bot === level}
-                        onclick={() => {
-                          newBot = level;
-                          session.send({ SetBotDifficulty: [player.id, level] });
-                        }}
-                      >
-                        {botLevel(level)}
-                      </button>
+                  {@const bot = player.bot}
+                  {#if showApart(bot)}
+                    {#each BOT_SKILLS as side (side)}
+                      <span class="side">{M.skills[side]}</span>
+                      {@render levels(
+                        `${t.lobby.botLevel(player.name)}, ${M.skills[side]}`,
+                        bot[side],
+                        (level) => {
+                          setBot(player.id, { ...bot, [side]: level });
+                        },
+                      )}
                     {/each}
-                  </div>
+                  {:else}
+                    {@render levels(t.lobby.botLevel(player.name), bot.speed, (level) => {
+                      setBot(player.id, { accuracy: level, speed: level });
+                    })}
+                  {/if}
+                  <label class="apart">
+                    <span>{M.botsApart}</span>
+                    <input
+                      type="checkbox"
+                      class="m-switch"
+                      checked={session.settings.botsApart}
+                      onchange={(event) => {
+                        panel.setBotsApart(event.currentTarget.checked);
+                      }}
+                    />
+                  </label>
                 {:else}
                   <button class="m-btn" onclick={() => panel.makeHost()}>{M.makeHost}</button>
                 {/if}
@@ -224,7 +267,7 @@
             <button
               class="line add"
               onclick={() => {
-                session.addBot(newBot);
+                session.addBot(panel.newBot);
               }}
             >
               <span class="plus"><Icon name="plus" size={22} stroke={2.6} /></span>{M.addBot}
@@ -427,6 +470,25 @@
   }
   .more .m-seg {
     flex: 1 1 150px;
+  }
+  /* a bot's accuracy and speed, each on a line of its own */
+  .side {
+    flex: 0 0 72px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .side + .m-seg {
+    flex-basis: calc(100% - 84px);
+  }
+  .apart {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex: 1 0 100%;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
   }
   .swatches {
     display: grid;

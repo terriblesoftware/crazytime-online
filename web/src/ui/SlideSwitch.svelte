@@ -3,7 +3,7 @@
    * A slide switch lying sideways: a recessed slot with a ribbed slider cap that snaps to one of
    * the positions, their marks printed above it. With `pick` it can be moved (click a position,
    * drag the cap, arrow keys); without, it only shows the value. `names` are read out and shown on
-   * hover; `marks` are printed.
+   * hover; `marks` are printed (not with `scale` off: the one above it has them). `slim`: a lower slot.
    */
   let {
     value,
@@ -13,6 +13,8 @@
     pick,
     label,
     cell = 13,
+    scale = true,
+    slim = false,
   }: {
     value: T;
     options: readonly T[];
@@ -21,6 +23,8 @@
     pick?: (value: T) => void;
     label: string;
     cell?: number;
+    scale?: boolean;
+    slim?: boolean;
   } = $props();
 
   const index = $derived(Math.max(0, options.indexOf(value)));
@@ -69,6 +73,7 @@
   style:--cell="{cell}px"
   style:--n={options.length}
   class:live={pick !== undefined}
+  class:slim
   role="slider"
   tabindex={pick ? 0 : -1}
   aria-label={label}
@@ -83,13 +88,15 @@
     e.stopPropagation();
   }}
 >
-  <span class="scale" aria-hidden="true">
-    {#each options as l, i (l)}<span class:on={i === index}>
-        {#if marks[i] === "∞"}<svg class="inf" viewBox="0 0 12 6">
-            <path d={INFINITY} />
-          </svg>{:else}{marks[i] ?? i + 1}{/if}
-      </span>{/each}
-  </span>
+  {#if scale}
+    <span class="scale" aria-hidden="true">
+      {#each options as l, i (l)}<span class:on={i === index && !slim}>
+          {#if marks[i] === "∞"}<svg class="inf" viewBox="0 0 12 6">
+              <path d={INFINITY} />
+            </svg>{:else}{marks[i] ?? i + 1}{/if}
+        </span>{/each}
+    </span>
+  {/if}
   <span
     class="slot"
     bind:this={slot}
@@ -167,5 +174,11 @@
       inset 1px 1px 0 #ebe6f6,
       inset -1px -1px 0 #5d5675;
     transition: left 80ms steps(2);
+  }
+  .slim .slot {
+    height: 11px;
+  }
+  .slim .cap {
+    height: 7px;
   }
 </style>

@@ -29,16 +29,26 @@ export const en = {
     closeQr: "CLOSE",
     changeName: "CHANGE NAME",
     addBot: "ADD BOT",
-    botLevel: (name: string) => `${name}'s difficulty`,
-    newBotLevel: "Difficulty of the new bot",
+    botLevel: (name: string) => `${name}'s level`,
+    newBotName: "The new bot",
+    skills: { accuracy: "ACCURACY", speed: "SPEED" },
+    skillHints: {
+      accuracy: "how seldom it makes mistakes, and how surely it notices hits and errors",
+      speed: "how quickly it plays, hits and reports",
+    },
+    botsApart: "ADVANCED",
+    botsApartHint: "Set a bot's accuracy and speed apart (off: one level sets both)",
     newBot: "NEW BOT",
     hostKey: "HOST",
     hostKeys: "Host keys: pick a player in the list first",
     host: "HOST",
     you: "(you)",
-    /** a bot's difficulty, 1 (easiest) to 4, and ∞ (flawless) */
-    difficulty: (level: string) => `DIFFICULTY ${level}`,
-    botDifficulty: (level: string) => `BOT · LEVEL ${level}`,
+    /** a bot's level, 1 (easiest) to 4, and ∞ (flawless and instant) */
+    level: (level: string) => `LEVEL ${level}`,
+    botPlays: {
+      even: (level: string) => `BOT · LEVEL ${level}`,
+      apart: (accuracy: string, speed: string) => `ACCURACY ${accuracy} · SPEED ${speed}`,
+    },
     offline: "offline",
     /** a spectator, in the lobby list */
     watching: "WATCHING",
@@ -423,6 +433,8 @@ export const en = {
     title: "Choose a theme",
     classic: "Classic",
     recommended: "Recommended",
+    /** the classic look's strip on a phone, where Minimal is the recommended one */
+    bigScreens: "For big screens",
     /** scribbled in red at the tail of an arrow pointing at Classic */
     pickThis: "pick this",
     /** the minimal look's strip of tape */
@@ -433,8 +445,6 @@ export const en = {
   /** the minimal look (D89): flat UI, also the phone UI */
   /** the minimal look's own words: sentence case, and only as many as needed */
   min: {
-    /** the classic look's strip on a phone, where Minimal is the recommended one */
-    bigScreens: "For big screens",
     close: "Close",
     /** in the empty place of whoever starts the round */
     starts: "Starts",
@@ -554,7 +564,12 @@ export const en = {
     offline: "Offline",
     watching: "Watching",
     playing: "Playing",
-    bot: (level: string) => `Bot, level ${level}`,
+    bot: {
+      even: (level: string) => `Bot, level ${level}`,
+      apart: (accuracy: string, speed: string) => `Bot, accuracy ${accuracy}, speed ${speed}`,
+    },
+    skills: { accuracy: "Accuracy", speed: "Speed" },
+    botsApart: "Set accuracy and speed apart",
     level: "Level",
     addBot: "Add a bot",
     makeHost: "Make host",

@@ -1,4 +1,5 @@
-import type { BotDifficulty } from "$protocol/generated/BotDifficulty";
+import type { BotLevel } from "$protocol/generated/BotLevel";
+import type { BotSkill } from "$protocol/generated/BotSkill";
 import type { ClientMessage } from "$protocol/generated/ClientMessage";
 import type { InputPlayerAction } from "$protocol/generated/InputPlayerAction";
 import type { Card } from "$protocol/generated/Card";
@@ -53,6 +54,8 @@ export interface ClientSettings {
   theme: Theme;
   /** the player has picked a look (the first start asks) */
   lookChosen: boolean;
+  /** advanced: a bot's accuracy and speed are set apart (off: one level sets both) */
+  botsApart: boolean;
 }
 
 export interface LogEntry {
@@ -93,6 +96,7 @@ function loadSettings(): ClientSettings {
     look: defaultLook(),
     theme: "dark",
     lookChosen: false,
+    botsApart: false,
   };
   try {
     const stored = localStorage.getItem(SETTINGS_KEY);
@@ -256,8 +260,9 @@ export class Session {
     this.send({ JoinLobby: code });
   }
 
-  addBot(difficulty: BotDifficulty): void {
-    this.send({ AddBot: difficulty });
+  /** a bot of one level in everything, or with its accuracy and speed set apart */
+  addBot(skill: BotLevel | BotSkill): void {
+    this.send({ AddBot: typeof skill === "string" ? { accuracy: skill, speed: skill } : skill });
   }
 
   /** asks for a new name; false (and nothing sent) if the server would refuse it anyway */
@@ -400,7 +405,7 @@ export class Session {
       case "PlayerLeft":
       case "HostChanged":
       case "PlayerSkinChanged":
-      case "BotDifficultyChanged":
+      case "BotSkillChanged":
       case "ActiveGameSettingsUpdated":
       case "RuleAdded":
       case "RuleRemoved":

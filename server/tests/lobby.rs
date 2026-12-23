@@ -2,7 +2,7 @@ mod sim;
 
 use crazytime_server::{
     ErrorMessage, ServerMessage,
-    bots::{BotDifficulty, BotPolicy},
+    bots::{BotLevel, BotPolicy, BotSkill},
     game::{
         LobbySettings,
         r#match::MatchTerminationType,
@@ -98,7 +98,7 @@ fn longest_staying_player_becomes_host() {
 #[test]
 fn last_human_leaving_closes_the_lobby() {
     let mut sim = Sim::new(2);
-    sim.host(HostMessage::AddBot(BotDifficulty::Level2));
+    sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Level2)));
     sim.send("host", LobbyMessage::LeaveLobby);
     assert_eq!(sim.status, LobbyStatus::Closed);
     assert!(has(sim.log("host"), |m| matches!(
@@ -300,14 +300,13 @@ fn reconnect_gets_a_fresh_snapshot() {
 
 /// Bots (and an autopilot host) play matches back to back with automatic starts. Every event checks
 /// card conservation; the run must finish every match without stalling.
-fn soak(seed: u64, matches: usize, players: usize, all_rules: bool, difficulty: BotDifficulty) {
+fn soak(seed: u64, matches: usize, players: usize, all_rules: bool, level: BotLevel) {
     let mut sim = Sim::new(seed);
     for _ in 1..players {
-        sim.host(HostMessage::AddBot(difficulty));
+        sim.host(HostMessage::AddBot(BotSkill::even(level)));
     }
     let host = sim.id("host");
-    sim.lobby
-        .set_autopilot(host, Some(BotPolicy::for_difficulty(difficulty)));
+    sim.lobby.set_autopilot(host, Some(BotPolicy::even(level)));
     sim.host(HostMessage::SetSettings(LobbySettings {
         auto_start_round: Some(Duration::from_secs(1)),
         auto_start_match: Some(Duration::from_secs(2)),
@@ -339,10 +338,10 @@ fn soak(seed: u64, matches: usize, players: usize, all_rules: bool, difficulty: 
 #[test]
 fn soak_100_matches_with_bots() {
     let levels = [
-        BotDifficulty::Level1,
-        BotDifficulty::Level2,
-        BotDifficulty::Level3,
-        BotDifficulty::Level4,
+        BotLevel::Level1,
+        BotLevel::Level2,
+        BotLevel::Level3,
+        BotLevel::Level4,
     ];
     for seed in 0..5 {
         soak(seed, 20, 6, false, levels[seed as usize % levels.len()]);
@@ -352,26 +351,23 @@ fn soak_100_matches_with_bots() {
 #[test]
 fn soak_with_every_rule_active() {
     for seed in 10..13 {
-        soak(seed, 5, 5, true, BotDifficulty::Level3);
+        soak(seed, 5, 5, true, BotLevel::Level3);
     }
 }
 
 #[test]
 fn soak_small_and_large_tables() {
-    soak(20, 5, 3, false, BotDifficulty::Level1);
-    soak(21, 5, 9, false, BotDifficulty::Level4);
+    soak(20, 5, 3, false, BotLevel::Level1);
+    soak(21, 5, 9, false, BotLevel::Level4);
 }
 
 #[test]
 fn autopilot_plays_a_seat_on_dev_servers() {
     let mut sim = Sim::new(30);
     for _ in 0..3 {
-        sim.host(HostMessage::AddBot(BotDifficulty::Level4));
+        sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Level4)));
     }
-    sim.send(
-        "host",
-        LobbyMessage::SetAutopilot(Some(BotDifficulty::Level4)),
-    );
+    sim.send("host", LobbyMessage::SetAutopilot(Some(BotLevel::Level4)));
     sim.host(HostMessage::SetSettings(LobbySettings {
         auto_start_round: Some(Duration::from_secs(1)),
         auto_start_match: None,
@@ -529,9 +525,9 @@ fn the_host_can_reset_added_rules() {
 }
 
 #[test]
-fn the_host_can_change_a_bots_difficulty() {
+fn the_host_can_change_how_well_a_bot_plays() {
     let mut sim = Sim::new(3);
-    sim.host(HostMessage::AddBot(BotDifficulty::Level1));
+    sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Level1)));
     let bot = sim
         .log("host")
         .iter()
@@ -541,17 +537,19 @@ fn the_host_can_change_a_bots_difficulty() {
         })
         .expect("a bot joined");
     let id: crazytime_server::lobby::PlayerId = serde_json::from_value(bot["id"].clone()).unwrap();
-    sim.host(HostMessage::SetBotDifficulty(id, BotDifficulty::Level4));
+    // both levels, set apart: slow, and never wrong
+    let skill = BotSkill {
+        accuracy: BotLevel::Infinite,
+        speed: BotLevel::Level1,
+    };
+    sim.host(HostMessage::SetBotSkill(id, skill));
     assert!(has(sim.log("host"), |m| matches!(
         m,
-        ServerMessage::BotDifficultyChanged {
-            difficulty: BotDifficulty::Level4,
-            ..
-        }
+        ServerMessage::BotSkillChanged { skill: now, .. } if *now == skill
     )));
     // humans are not bots
     let host = sim.id("host");
-    sim.host(HostMessage::SetBotDifficulty(host, BotDifficulty::Level4));
+    sim.host(HostMessage::SetBotSkill(host, skill));
     assert!(has(sim.log("host"), |m| matches!(
         m,
         ServerMessage::Error(ErrorMessage::UnknownPlayer)
@@ -601,17 +599,14 @@ fn reported_errors_explain_what_was_expected() {
 /// a lobby full of bots plays `seed`'s matches; everything the host saw
 fn bot_matches(seed: u64) -> String {
     let mut sim = Sim::new(seed);
-    sim.send(
-        "host",
-        LobbyMessage::SetAutopilot(Some(BotDifficulty::Level1)),
-    );
+    sim.send("host", LobbyMessage::SetAutopilot(Some(BotLevel::Level1)));
     for level in [
-        BotDifficulty::Level1,
-        BotDifficulty::Level2,
-        BotDifficulty::Level3,
-        BotDifficulty::Level4,
+        BotLevel::Level1,
+        BotLevel::Level2,
+        BotLevel::Level3,
+        BotLevel::Level4,
     ] {
-        sim.host(HostMessage::AddBot(level));
+        sim.host(HostMessage::AddBot(BotSkill::even(level)));
     }
     sim.host(HostMessage::SetSettings(LobbySettings {
         n_cards_per_player: Some(6),
@@ -727,9 +722,9 @@ fn bots_are_bot_n_and_people_are_player_n() {
         names
     };
     // each kind counts on its own, whatever order they come in
-    sim.host(HostMessage::AddBot(BotDifficulty::Level2));
+    sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Level2)));
     sim.join("bea");
-    sim.host(HostMessage::AddBot(BotDifficulty::Level3));
+    sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Level3)));
     sim.send("host", LobbyMessage::FetchLobbyInfo);
     assert_eq!(names(&sim), ["Bot #1", "Bot #2", "Player #1", "Player #2"]);
     // a leaver's number is given to the next one of their kind
@@ -751,7 +746,7 @@ fn bots_are_bot_n_and_people_are_player_n() {
         })
         .expect("Bot #1 is here");
     sim.host(HostMessage::KickPlayer(PlayerId::from(first_bot as usize)));
-    sim.host(HostMessage::AddBot(BotDifficulty::Level1));
+    sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Level1)));
     sim.send("host", LobbyMessage::FetchLobbyInfo);
     assert_eq!(names(&sim), ["Bot #1", "Bot #2", "Player #1", "Player #2"]);
     // nobody can pass for a bot
@@ -776,12 +771,9 @@ fn bots_are_bot_n_and_people_are_player_n() {
 fn level_infinity_never_makes_a_mistake() {
     for seed in 0..6 {
         let mut sim = Sim::new(100 + seed);
-        sim.send(
-            "host",
-            LobbyMessage::SetAutopilot(Some(BotDifficulty::Infinite)),
-        );
+        sim.send("host", LobbyMessage::SetAutopilot(Some(BotLevel::Infinite)));
         for _ in 0..4 {
-            sim.host(HostMessage::AddBot(BotDifficulty::Infinite));
+            sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Infinite)));
         }
         sim.host(HostMessage::SetSettings(LobbySettings {
             n_cards_per_player: Some(8),
@@ -922,7 +914,7 @@ fn bots_hit_right_after_laying_but_never_twice_at_once() {
     use std::collections::HashMap;
     let mut sim = Sim::new(7);
     for _ in 0..4 {
-        sim.host(HostMessage::AddBot(BotDifficulty::Infinite));
+        sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Infinite)));
     }
     sim.send("host", LobbyMessage::SetSpectating(true));
     sim.host(HostMessage::SetSettings(LobbySettings {

@@ -35,20 +35,40 @@ use crate::{
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub enum BotDifficulty {
-    /// slow, forgetful, often misses errors
+pub enum BotLevel {
+    /// slow, or forgetful and often missing errors
     Level1,
     Level2,
     Level3,
-    /// fast and nearly flawless
+    /// fast, or nearly flawless
     Level4,
-    /// level ∞: never wrong, and as good as instant
+    /// level ∞: as good as instant, or never wrong
     Infinite,
+}
+
+/// How well a bot plays: two levels that can be set apart (a slow bot that is never wrong, a quick
+/// careless one). A bot "of level 3" has 3 in both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct BotSkill {
+    /// how seldom it slips, overlooks or mixes up rules, and how surely it spots hits and errors
+    pub accuracy: BotLevel,
+    /// how quickly it moves, hits, follows and reports
+    pub speed: BotLevel,
+}
+
+impl BotSkill {
+    pub const fn even(level: BotLevel) -> Self {
+        Self {
+            accuracy: level,
+            speed: level,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BotPolicy {
-    pub difficulty: BotDifficulty,
+    // ---- speed
     /// median reaction times (ms)
     pub move_ms: f64,
     /// spotting a hit yourself, before anyone else has hit
@@ -58,6 +78,7 @@ pub struct BotPolicy {
     pub report_ms: f64,
     /// spread of the log-normal reaction time
     pub sigma: f64,
+    // ---- accuracy
     /// chance to count past the wrap when the count wraps (13:00 instead of 01:00)
     pub mistake: f64,
     /// extra mistake chance per active rule beyond the two defaults
@@ -73,81 +94,45 @@ pub struct BotPolicy {
 }
 
 impl BotPolicy {
-    pub const fn for_difficulty(difficulty: BotDifficulty) -> Self {
-        match difficulty {
-            BotDifficulty::Level1 => Self {
-                difficulty,
-                move_ms: 1900.0,
-                hit_ms: 1800.0,
-                follow_ms: 700.0,
-                report_ms: 3400.0,
-                sigma: 0.45,
-                mistake: 0.06,
-                pressure: 0.02,
-                rule_blindness: 0.35,
-                notice: 0.55,
-                vigilance: 0.35,
-                confusion: 0.08,
-            },
-            BotDifficulty::Level2 => Self {
-                difficulty,
-                move_ms: 1300.0,
-                hit_ms: 1300.0,
-                follow_ms: 520.0,
-                report_ms: 2600.0,
-                sigma: 0.38,
-                mistake: 0.035,
-                pressure: 0.012,
-                rule_blindness: 0.18,
-                notice: 0.75,
-                vigilance: 0.55,
-                confusion: 0.03,
-            },
-            BotDifficulty::Level3 => Self {
-                difficulty,
-                move_ms: 900.0,
-                hit_ms: 950.0,
-                follow_ms: 400.0,
-                report_ms: 1900.0,
-                sigma: 0.3,
-                mistake: 0.015,
-                pressure: 0.006,
-                rule_blindness: 0.07,
-                notice: 0.9,
-                vigilance: 0.8,
-                confusion: 0.012,
-            },
-            BotDifficulty::Level4 => Self {
-                difficulty,
-                move_ms: 650.0,
-                hit_ms: 700.0,
-                follow_ms: 320.0,
-                report_ms: 1400.0,
-                sigma: 0.22,
-                mistake: 0.006,
-                pressure: 0.003,
-                rule_blindness: 0.02,
-                notice: 0.97,
-                vigilance: 0.95,
-                confusion: 0.004,
-            },
-            // flawless: never slips, overlooks, misreads or gets confused, always notices a hit
-            // and an error at once; reacts in well under a tenth of a second
-            BotDifficulty::Infinite => Self {
-                difficulty,
-                move_ms: 80.0,
-                hit_ms: 70.0,
-                follow_ms: 60.0,
-                report_ms: 90.0,
-                sigma: 0.08,
-                mistake: 0.0,
-                pressure: 0.0,
-                rule_blindness: 0.0,
-                notice: 1.0,
-                vigilance: 1.0,
-                confusion: 0.0,
-            },
+    /// a policy from its two tables: the speed level sets the reaction times, the accuracy level
+    /// the chances to slip and to notice
+    pub const fn new(skill: BotSkill) -> Self {
+        let (move_ms, hit_ms, follow_ms, report_ms, sigma) = match skill.speed {
+            BotLevel::Level1 => (1900.0, 1800.0, 700.0, 3400.0, 0.45),
+            BotLevel::Level2 => (1300.0, 1300.0, 520.0, 2600.0, 0.38),
+            BotLevel::Level3 => (900.0, 950.0, 400.0, 1900.0, 0.3),
+            BotLevel::Level4 => (650.0, 700.0, 320.0, 1400.0, 0.22),
+            // not human: well under a tenth of a second
+            BotLevel::Infinite => (80.0, 70.0, 60.0, 90.0, 0.08),
+        };
+        let (mistake, pressure, rule_blindness, notice, vigilance, confusion) = match skill.accuracy
+        {
+            BotLevel::Level1 => (0.06, 0.02, 0.35, 0.55, 0.35, 0.08),
+            BotLevel::Level2 => (0.035, 0.012, 0.18, 0.75, 0.55, 0.03),
+            BotLevel::Level3 => (0.015, 0.006, 0.07, 0.9, 0.8, 0.012),
+            BotLevel::Level4 => (0.006, 0.003, 0.02, 0.97, 0.95, 0.004),
+            // flawless: never slips, overlooks, misreads or gets confused, always notices a hit and an
+            // error at its first look
+            BotLevel::Infinite => (0.0, 0.0, 0.0, 1.0, 1.0, 0.0),
+        };
+        Self {
+            move_ms,
+            hit_ms,
+            follow_ms,
+            report_ms,
+            sigma,
+            mistake,
+            pressure,
+            rule_blindness,
+            notice,
+            vigilance,
+            confusion,
         }
+    }
+
+    /// the same level for both
+    pub const fn even(level: BotLevel) -> Self {
+        Self::new(BotSkill::even(level))
     }
 
     /// log-normal around `median_ms`, clamped to a humanly possible range (level ∞ is not human:
@@ -470,7 +455,7 @@ mod tests {
     #[test]
     fn level_infinity_reacts_at_once() {
         let mut rng = StdRng::seed_from_u64(8);
-        let policy = BotPolicy::for_difficulty(BotDifficulty::Infinite);
+        let policy = BotPolicy::even(BotLevel::Infinite);
         for median in [policy.move_ms, policy.hit_ms, policy.report_ms] {
             for _ in 0..200 {
                 let ms = policy.reaction(median, &mut rng).as_millis();
@@ -478,7 +463,7 @@ mod tests {
             }
         }
         // and the people-like levels never react faster than a person can
-        let level4 = BotPolicy::for_difficulty(BotDifficulty::Level4);
+        let level4 = BotPolicy::even(BotLevel::Level4);
         assert!((0..200).all(|_| level4.reaction(level4.follow_ms, &mut rng).as_millis() >= 120));
     }
 
@@ -489,7 +474,7 @@ mod tests {
         notice: 1.0,
         vigilance: 1.0,
         confusion: 0.0,
-        ..BotPolicy::for_difficulty(BotDifficulty::Level4)
+        ..BotPolicy::even(BotLevel::Level4)
     };
 
     #[test]
@@ -619,18 +604,57 @@ mod tests {
         assert_eq!(wrap_slip(to(Time::Five), None), None);
     }
 
+    /// the two levels do not leak into each other: slow and flawless, and quick and careless
     #[test]
-    fn reaction_times_are_ordered_by_difficulty() {
+    fn accuracy_and_speed_are_set_apart() {
+        let slow_and_sure = BotPolicy::new(BotSkill {
+            accuracy: BotLevel::Infinite,
+            speed: BotLevel::Level1,
+        });
+        let (sure, slow) = (
+            BotPolicy::even(BotLevel::Infinite),
+            BotPolicy::even(BotLevel::Level1),
+        );
+        assert_eq!(
+            slow_and_sure,
+            BotPolicy {
+                move_ms: slow.move_ms,
+                hit_ms: slow.hit_ms,
+                follow_ms: slow.follow_ms,
+                report_ms: slow.report_ms,
+                sigma: slow.sigma,
+                ..sure
+            }
+        );
+        // it plays like it: always right, never at once
+        let mut rng = StdRng::seed_from_u64(9);
+        let report = Expectation::Report;
+        for _ in 0..200 {
+            assert_eq!(slow_and_sure.mistake_chance(12), 0.0);
+            let looked = act(
+                &view(1, &report),
+                &BotPlan::Respond,
+                &slow_and_sure,
+                &mut rng,
+            );
+            assert_eq!(looked, Some(InputPlayerAction::ReportError));
+            let (delay, _) = plan(&view(1, &report), &slow_and_sure, &mut rng).unwrap();
+            assert!(delay.as_millis() > 1000);
+        }
+    }
+
+    #[test]
+    fn reaction_times_are_ordered_by_level() {
         let mut rng = StdRng::seed_from_u64(7);
-        let mean = |difficulty, rng: &mut StdRng| {
-            let policy = BotPolicy::for_difficulty(difficulty);
+        let mean = |level, rng: &mut StdRng| {
+            let policy = BotPolicy::even(level);
             (0..500)
                 .map(|_| policy.reaction(policy.hit_ms, rng).as_millis())
                 .sum::<u128>()
                 / 500
         };
-        let rookie = mean(BotDifficulty::Level1, &mut rng);
-        let ace = mean(BotDifficulty::Level4, &mut rng);
+        let rookie = mean(BotLevel::Level1, &mut rng);
+        let ace = mean(BotLevel::Level4, &mut rng);
         assert!(rookie > ace * 2, "rookie {rookie}ms vs ace {ace}ms");
         assert!(ace >= 150);
     }
@@ -638,7 +662,7 @@ mod tests {
     #[test]
     fn followers_are_much_quicker_than_the_first_hand() {
         let mut rng = StdRng::seed_from_u64(3);
-        let policy = BotPolicy::for_difficulty(BotDifficulty::Level2);
+        let policy = BotPolicy::even(BotLevel::Level2);
         let first = exp_hit(&[0, 1, 2, 3], HitType::Single);
         let last = exp_hit(&[3], HitType::Single);
         let mean = |expectation: &Expectation, rng: &mut StdRng| {
@@ -661,7 +685,7 @@ mod tests {
     #[test]
     fn a_waiting_bot_hurries_up_when_others_hit() {
         let mut rng = StdRng::seed_from_u64(4);
-        let policy = BotPolicy::for_difficulty(BotDifficulty::Level1);
+        let policy = BotPolicy::even(BotLevel::Level1);
         let three_down = exp_hit(&[3], HitType::Single);
         let sooner = follow_sooner(
             &view(3, &three_down),

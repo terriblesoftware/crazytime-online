@@ -1,4 +1,4 @@
-import { chromium } from "playwright-core";
+import { chromium, firefox } from "playwright-core";
 import { mkdirSync, readdirSync } from "node:fs";
 
 /**
@@ -41,6 +41,24 @@ export async function launch(
         );
     });
   }
+  const problems = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") problems.push(`console: ${msg.text()}`);
+  });
+  page.on("pageerror", (err) =>
+    problems.push(`pageerror: ${err.stack ?? err.message}`),
+  );
+  return { browser, page, problems };
+}
+
+/** launches the nix-provided headless Firefox, with the same checks for errors */
+export async function launchFirefox(viewport = { width: 1600, height: 900 }) {
+  const browsers = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  const build = readdirSync(browsers).find((d) => d.startsWith("firefox-"));
+  const browser = await firefox.launch({
+    executablePath: `${browsers}/${build}/firefox/firefox`,
+  });
+  const page = await browser.newPage({ viewport });
   const problems = [];
   page.on("console", (msg) => {
     if (msg.type() === "error") problems.push(`console: ${msg.text()}`);

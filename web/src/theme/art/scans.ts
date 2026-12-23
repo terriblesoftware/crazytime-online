@@ -69,20 +69,41 @@ export function installRuleArt(root: HTMLElement = document.documentElement): vo
 
 const images = new Map<string, HTMLImageElement>();
 let loading: Promise<void> | null = null;
+const listeners = new Set<(name: string) => void>();
+/** a picture that fails is asked for again after these waits (ms), then left to the drawn art */
+const RETRY_MS = [1500, 5000, 15000] as const;
 
-function load(name: string): Promise<void> {
-  const image = new Image();
-  image.decoding = "async";
-  image.src = url(name);
-  return image.decode().then(
-    () => {
-      images.set(name, image);
-    },
-    () => undefined, // a missing file falls back to the drawn placeholder art
-  );
+/** the art of a time card, as onCardArt names it */
+export const cardArtName = (card: Card): string => `${card.clock}-${card.time}`;
+
+/**
+ * Tells of each card picture as it arrives. Nothing on the table waits for the pictures (on a slow
+ * connection one of them can take ages): it is drawn without them, and again once they are here.
+ */
+export function onCardArt(listener: (name: string) => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
-/** loads every card image once; resolves even if some fail */
+async function load(name: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    const image = new Image();
+    image.decoding = "async";
+    image.src = url(name);
+    try {
+      await image.decode();
+      images.set(name, image);
+      for (const listener of [...listeners]) listener(name);
+      return;
+    } catch {
+      const wait = RETRY_MS[attempt];
+      if (wait === undefined) return; // the drawn placeholder art stays
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+}
+
+/** loads every card image once; resolves when all are here or given up on (may take long) */
 export function preloadCardArt(): Promise<void> {
   loading ??= Promise.all([
     ...Object.entries(DECK).flatMap(([clock, times]) => times.map((time) => load(`${clock}-${time}`))),
@@ -177,7 +198,7 @@ function plate(ctx: CanvasRenderingContext2D, digits: string, s: number): void {
 
 /** the scanned face with drawn number plates, or null if its image is not loaded */
 export function drawScannedFace(card: Card): HTMLCanvasElement | null {
-  const image = images.get(`${card.clock}-${card.time}`);
+  const image = images.get(cardArtName(card));
   const made = image && blank();
   if (!image || !made) return null;
   const [c, ctx] = made;
@@ -210,7 +231,7 @@ const faceUrls = new Map<string, string>();
  * once per card; null until the art is loaded (preloadCardArt).
  */
 export function scannedFaceUrl(card: Card): string | null {
-  const key = `${card.clock}-${card.time}`;
+  const key = cardArtName(card);
   const known = faceUrls.get(key);
   if (known) return known;
   const canvas = drawScannedFace(card);

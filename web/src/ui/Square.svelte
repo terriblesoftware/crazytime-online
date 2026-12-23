@@ -46,11 +46,12 @@
     const host = stage;
     if (!host) return;
     let disposed = false;
-    void mountTable(host, {
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const hooks = {
       ownPile: () => {
         apply({ type: "pile" });
       },
-      targetHover: (over) => {
+      targetHover: (over: boolean) => {
         if (over && canAct && hands.kind === "closed") {
           viaTarget = true;
           hands = { kind: "open", hit: "Single" };
@@ -59,15 +60,28 @@
           hands = HANDS_CLOSED;
         }
       },
-    }).then((handle) => {
-      if (disposed) handle.destroy();
-      else {
-        table = handle;
-        handle.setModel(lobby);
-      }
-    });
+    };
+    // the table must not stay away because something went wrong once (a graphics context that could
+    // not be had, say): tried again, a little later each time
+    const mount = (wait: number) => {
+      mountTable(host, hooks).then(
+        (handle) => {
+          if (disposed) handle.destroy();
+          else {
+            table = handle;
+            handle.setModel(lobby);
+          }
+        },
+        (error: unknown) => {
+          console.warn("the table could not be set up, trying again:", error);
+          if (!disposed) retry = setTimeout(() => mount(Math.min(wait * 2, 15000)), wait);
+        },
+      );
+    };
+    mount(500);
     return () => {
       disposed = true;
+      clearTimeout(retry);
       table?.destroy();
       table = null;
     };

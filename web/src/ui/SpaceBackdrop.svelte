@@ -44,7 +44,11 @@
       return;
     }
     // rendered small and scaled up with hard pixels, so the moving art is pixel art too
-    const stop = startSpaceShader(painted, { imageUrl: SPACE_ART_URL, scale: 0.34 });
+    const stop = startSpaceShader(painted, {
+      imageUrl: SPACE_ART_URL,
+      scale: 0.34,
+      onLost: () => (paintedLive = false),
+    });
     paintedLive = stop !== null;
     return () => stop?.();
   });

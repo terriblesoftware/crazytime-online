@@ -120,6 +120,8 @@ export interface SpaceShaderOptions {
   readonly still?: boolean;
   /** a fixed moment in seconds instead of the clock (previews and tests); implies `still` */
   readonly time?: number;
+  /** the browser took the graphics context away: show the still image */
+  readonly onLost?: () => void;
 }
 
 export function startSpaceShader(
@@ -150,6 +152,8 @@ export function startSpaceShader(
   const uAspect = gl.getUniformLocation(program, "u_aspect");
   gl.uniform1i(gl.getUniformLocation(program, "u_tex"), 0);
 
+  const lost = () => options.onLost?.();
+  canvas.addEventListener("webglcontextlost", lost);
   let stopped = false;
   let ready = false;
   let frame = 0;
@@ -211,5 +215,6 @@ export function startSpaceShader(
     stopped = true;
     cancelAnimationFrame(frame);
     observer.disconnect();
+    canvas.removeEventListener("webglcontextlost", lost);
   };
 }

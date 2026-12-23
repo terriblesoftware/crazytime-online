@@ -83,13 +83,17 @@
 
   // while it moves, a 3D model of door, lock and key stands in for the wall's own hatch
   let model: KeyHatch | null = $state.raw(null);
+  /** the size changed (the window being dragged): the next model waits until it has settled */
+  let resized = false;
   $effect(() => {
     if (!host || !w || !h) return;
     let made: KeyHatch | null = null;
     let left = false;
     const noise = new Image();
     noise.src = getComputedStyle(plate).getPropertyValue("--noise").trim().slice(5, -2);
-    void noise.decode().then(() => {
+    const settled = new Promise((resolve) => setTimeout(resolve, resized ? 250 : 0));
+    resized = true;
+    void Promise.all([noise.decode(), settled]).then(() => {
       if (left) return;
       try {
         made = new KeyHatch(w, h, noise);

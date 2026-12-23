@@ -6,6 +6,7 @@ import {
   DirectionalLight,
   ExtrudeGeometry,
   Group,
+  Light,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -21,6 +22,7 @@ import {
   SRGBColorSpace,
   WebGLRenderer,
   type Material,
+  type Texture,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
@@ -175,9 +177,46 @@ function rings(g: CanvasRenderingContext2D, list: readonly (readonly [number, nu
   }
 }
 
+/**
+ * What every hatch is drawn with: one renderer, its canvas and the room it mirrors, made once and
+ * kept. A new size of the wall needs a new model (its door is painted to measure), but never a new
+ * graphics context: a browser allows only so many at once, and dragging the window's edge used them
+ * up, after which it took the oldest away (the table's, or the space's). The shaders stay built too.
+ */
+interface Studio {
+  readonly renderer: WebGLRenderer;
+  readonly room: Texture;
+}
+let studio: Studio | null = null;
+function enter(): Studio {
+  if (studio && !studio.renderer.getContext().isContextLost()) return studio;
+  const renderer = new WebGLRenderer({ alpha: true, antialias: true });
+  renderer.shadowMap.enabled = true;
+  const env = new PMREMGenerator(renderer);
+  const room = env.fromScene(new RoomEnvironment(), 0.03).texture;
+  env.dispose();
+  studio = { renderer, room };
+  return studio;
+}
+/** models no longer shown: let go once the next one is drawn, so the shaders they share stay built */
+const retired: Scene[] = [];
+function clearOut(): void {
+  for (const scene of retired.splice(0))
+    scene.traverse((o) => {
+      if (o instanceof Light) o.dispose();
+      if (!(o instanceof Mesh)) return;
+      const { geometry, material } = o as Mesh;
+      geometry.dispose();
+      for (const m of Array.isArray(material) ? material : [material]) {
+        if (m instanceof MeshBasicMaterial) m.map?.dispose();
+        m.dispose();
+      }
+    });
+}
+
 export class KeyHatch {
-  readonly canvas = document.createElement("canvas");
-  readonly #renderer = new WebGLRenderer({ canvas: this.canvas, alpha: true, antialias: true });
+  readonly canvas: HTMLCanvasElement;
+  readonly #renderer: WebGLRenderer;
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera();
   readonly #door = new Group();
@@ -189,11 +228,10 @@ export class KeyHatch {
 
   constructor(w: number, h: number, noise: HTMLImageElement) {
     this.#width = w;
-    const r = this.#renderer;
-    r.shadowMap.enabled = true;
-    const env = new PMREMGenerator(r);
-    this.#scene.environment = env.fromScene(new RoomEnvironment(), 0.03).texture;
-    env.dispose();
+    const { renderer, room } = enter();
+    this.#renderer = renderer;
+    this.canvas = renderer.domElement;
+    this.#scene.environment = room;
 
     const silver = new MeshStandardMaterial({ color: 0xc6c9d4, metalness: 1, roughness: 0.34 });
     const groove = new MeshStandardMaterial({ color: 0x565866, metalness: 1, roughness: 0.5 });
@@ -400,9 +438,10 @@ export class KeyHatch {
     k.position.z = FACE + 0.4 - BLADE + (1 - pose.insert) * (BLADE + 8);
     for (const m of this.#fading) m.opacity = Math.min(1, pose.insert * 1.8);
     r.render(this.#scene, c);
+    clearOut();
   }
 
   dispose(): void {
-    this.#renderer.dispose();
+    retired.push(this.#scene);
   }
 }

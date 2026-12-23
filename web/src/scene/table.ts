@@ -1,6 +1,16 @@
 import { SHORTEST_FRAME_MS } from "$lib/frames";
 import { t } from "$i18n/en";
-import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture } from "pixi.js";
+import {
+  Application,
+  CanvasTextMetrics,
+  Container,
+  Graphics,
+  Rectangle,
+  Sprite,
+  Text,
+  Texture,
+  WebGLRenderer,
+} from "pixi.js";
 import type { Card } from "$protocol/generated/Card";
 import type { HitType } from "$protocol/generated/HitType";
 import type { PlayerId } from "$protocol/generated/PlayerId";
@@ -10,7 +20,15 @@ import { type LobbyModel } from "$model/model";
 import { tableSeats, type TableSeat } from "$model/seats";
 import { BUBBLE_MS, REVEAL_MS, bubbleFor } from "$director/presentation";
 import { drawCardBack, drawCardFace } from "$theme/art/cards";
-import { CARD_CORNER, drawScannedExtra, drawScannedFace, preloadCardArt } from "$theme/art/scans";
+import {
+  CARD_CORNER,
+  SCAN_PX,
+  cardArtName,
+  drawScannedExtra,
+  drawScannedFace,
+  onCardArt,
+  preloadCardArt,
+} from "$theme/art/scans";
 import {
   DEFAULT_SKIN,
   HAND_H,
@@ -57,6 +75,13 @@ type SeatView = TableSeat;
 const FLYING_CARDS = 6;
 /** a card held up to read (revealed, or lifted off its pile): its size, in table units */
 const READING_SIZE = 24;
+
+/** how long the table waits for its fonts and card pictures before it comes up without them */
+const ASSETS_WAIT_MS = 800;
+
+/** the browser took the graphics context away (it gives it back later, or not at all) */
+const contextLost = (app: Application): boolean =>
+  app.renderer instanceof WebGLRenderer && app.renderer.context.isLost;
 
 /** empties a layer, freeing what was drawn on it */
 function clear(layer: Container): void {
@@ -167,6 +192,8 @@ export class TableScene {
   /** dev only: a fixed urgency to preview the melt */
   #urgencyPreview: number | null = null;
   #urgency = 0;
+  /** cards drawn without their picture: how to paint it over them (false: still not here) */
+  readonly #standIns = new Map<string, () => boolean>();
   #ownPileBounds: { x: number; y: number; w: number; h: number } | null = null;
 
   private constructor(app: Application, hooks: TableHooks) {
@@ -193,8 +220,7 @@ export class TableScene {
     );
     this.#overlay.addChild(this.#portal, this.#bubbles);
     this.#target.addChild(this.#targetShape);
-    const stop = drawScannedExtra("stop");
-    if (stop) this.#target.addChild(new Sprite(this.#smoothTexture("stop", () => stop)));
+    this.#addStopCard();
     this.#target.eventMode = "static";
     this.#target.cursor = "pointer";
     this.#target.on("pointerover", () => {
@@ -217,6 +243,8 @@ export class TableScene {
         frames: () => this.#frames,
         tweens: () => this.#tweens.active,
         started: () => app.ticker.started,
+        /** draw now (its picture can only be read right after) */
+        render: () => app.render(),
         /** preview the portal at a fixed urgency (null = follow the game again) */
         urgency: (u: number | null) => (this.#urgencyPreview = u),
         /** where a seat's revealed pile is on screen (client px), and whether a card is lifted */
@@ -239,13 +267,23 @@ export class TableScene {
   /** a table application set up ahead of time (warmUp), handed to the next create() */
   static #spare: Promise<Application> | null = null;
 
+  /**
+   * The table's fonts and card pictures: settles when all are here, and never fails (a font that
+   * does not load leaves its fallback, a picture the drawn art).
+   */
+  static #assets(): Promise<unknown> {
+    return Promise.all([TableScene.#fonts(), preloadCardArt()]);
+  }
+
+  static async #fonts(): Promise<void> {
+    const faces = ["30px VT323", "14px Silkscreen", "16px 'Pixelify Sans'", "700 16px 'Pixelify Sans'"];
+    await Promise.allSettled(faces.map((font) => document.fonts.load(font)));
+  }
+
   static async #newApp(): Promise<Application> {
-    await Promise.all([
-      ...["30px VT323", "14px Silkscreen", "16px 'Pixelify Sans'", "700 16px 'Pixelify Sans'"].map((font) =>
-        document.fonts.load(font),
-      ),
-      preloadCardArt(),
-    ]);
+    // usually they are here in a moment and the table starts out complete; if not (a slow or broken
+    // connection), it comes up without them, and they are drawn in as they arrive
+    await Promise.race([TableScene.#assets(), new Promise((resolve) => setTimeout(resolve, ASSETS_WAIT_MS))]);
     const app = new Application();
     await app.init({
       width: 1,
@@ -273,15 +311,25 @@ export class TableScene {
    * WebGL context, its shaders: about a quarter of a second), so the table appears without a
    * stall. The application is kept and used by the next table.
    */
-  static warmUp(): Promise<void> {
-    TableScene.#spare ??= TableScene.#newApp();
-    return TableScene.#spare.then(() => undefined);
+  static async warmUp(): Promise<void> {
+    const spare = (TableScene.#spare ??= TableScene.#newApp());
+    try {
+      await spare;
+    } catch {
+      // not kept: the table tries again itself when it is needed
+      if (TableScene.#spare === spare) TableScene.#spare = null;
+    }
   }
 
   static async create(host: HTMLElement, hooks: TableHooks): Promise<TableScene> {
     const spare = TableScene.#spare;
     TableScene.#spare = null;
-    const app = await (spare ?? TableScene.#newApp());
+    let app = await (spare ?? TableScene.#newApp()).catch(() => TableScene.#newApp());
+    // one set up ahead can have lost its graphics context while it waited: not that one, then
+    if (spare && contextLost(app)) {
+      app.destroy(true);
+      app = await TableScene.#newApp();
+    }
     host.appendChild(app.canvas);
     const scene = new TableScene(app, hooks);
     // the pointer, for holding a revealing card while its pile is hovered (#overRevealedPile)
@@ -324,7 +372,21 @@ export class TableScene {
       pending = requestAnimationFrame(fit);
     };
     addEventListener("resize", onWindow);
+    const stopArt = onCardArt((name) => {
+      scene.#artArrived(name);
+    });
+    // (one may have come between setting the scene up and listening)
+    scene.#artArrived(null);
+    // text drawn before its font was here is drawn again with it
+    let gone = false;
+    void TableScene.#fonts().then(() => {
+      if (gone) return;
+      CanvasTextMetrics.clearMetrics();
+      scene.#drawPiles();
+    });
     scene.#onDestroy = () => {
+      gone = true;
+      stopArt();
       observer.disconnect();
       removeEventListener("resize", onWindow);
       cancelAnimationFrame(pending);
@@ -878,15 +940,54 @@ export class TableScene {
     return texture;
   }
 
+  /**
+   * A card's face, or the back. While its picture is not here (yet) the drawn placeholder art stands
+   * in, on a canvas of the same size: the picture is painted over it when it arrives, so every
+   * sprite that shows it, moving or not, just changes its looks.
+   */
   #cardTexture(card: Card | null): Texture {
-    if (!card) {
-      const back = drawScannedExtra("back");
-      return back ? this.#smoothTexture("back", () => back) : this.#pixelTexture("back", drawCardBack);
+    const name = card ? cardArtName(card) : "back";
+    return this.#smoothTexture(`card:${name}`, () => {
+      const scan = () => (card ? drawScannedFace(card) : drawScannedExtra("back"));
+      const picture = scan();
+      if (picture) return picture;
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = SCAN_PX;
+      const ctx = canvas.getContext("2d", TEXTURE_CANVAS);
+      if (!ctx) return canvas;
+      const paint = (art: HTMLCanvasElement) => {
+        ctx.clearRect(0, 0, SCAN_PX, SCAN_PX);
+        ctx.drawImage(art, 0, 0, SCAN_PX, SCAN_PX);
+      };
+      ctx.imageSmoothingEnabled = false;
+      paint(card ? drawCardFace(card) : drawCardBack());
+      this.#standIns.set(name, () => {
+        const late = scan();
+        if (late) paint(late);
+        return late !== null;
+      });
+      return canvas;
+    });
+  }
+
+  /** a card picture is here (null: look for all that were missing) */
+  #artArrived(name: string | null): void {
+    if ((name === null || name === "stop") && this.#target.children.length < 2 && this.#addStopCard())
+      this.#layout();
+    for (const [missing, paint] of [...this.#standIns]) {
+      if ((name !== null && name !== missing) || !paint()) continue;
+      this.#standIns.delete(missing);
+      const source = this.#textures.get(`card:${missing}`)?.source;
+      source?.update();
+      source?.updateMipmaps();
     }
-    return this.#smoothTexture(
-      `face:${card.clock}:${card.time}`,
-      () => drawScannedFace(card) ?? drawCardFace(card),
-    );
+  }
+
+  /** the stop card in the middle, once its picture is here (a drawn target until then) */
+  #addStopCard(): boolean {
+    const stop = drawScannedExtra("stop");
+    if (stop) this.#target.addChild(new Sprite(this.#smoothTexture("stop", () => stop)));
+    return stop !== null;
   }
 
   #handTexture(kind: HandKind, skin: HandSkin): Texture {

@@ -6,7 +6,7 @@
   import type { PlayerId } from "$protocol/generated/PlayerId";
   import { formatCount } from "$protocol/counts";
   import { BUBBLE_MS, REVEAL_MS, bubbleFor, type Bubble } from "$director/presentation";
-  import { extraArtUrl, preloadCardArt, scannedFaceUrl } from "$theme/art/scans";
+  import { extraArtUrl, onCardArt, preloadCardArt, scannedFaceUrl } from "$theme/art/scans";
   import { FLAT_HAND_H, FLAT_HAND_W, FLAT_TIP } from "$theme/art/flatHand";
   import { t } from "$i18n/en";
   import FlatHand from "$ui/minimal/FlatHand.svelte";
@@ -42,11 +42,13 @@
   /** a speech bubble fades out over this long after BUBBLE_MS */
   const FADE_MS = 380;
 
-  let artReady = $state(false);
-  void preloadCardArt().then(() => (artReady = true));
+  /** how many card pictures have arrived while this table is up: the faces are looked up again */
+  let arrived = $state(0);
+  $effect(() => onCardArt(() => arrived++));
+  void preloadCardArt();
   const back = extraArtUrl("back");
   const stop = extraArtUrl("stop");
-  const faceOf = (card: Card) => (artReady ? scannedFaceUrl(card) : null);
+  const faceOf = (card: Card) => (arrived >= 0 ? scannedFaceUrl(card) : null);
 
   const match = $derived(lobby.game.match);
   const seats = $derived(

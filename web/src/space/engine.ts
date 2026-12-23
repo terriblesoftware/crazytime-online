@@ -146,7 +146,17 @@ export class Space {
     });
     this.#renderer.setPixelRatio(1);
 
-    const sky = makeSky(paintSky(this.#renderer, 1536).texture);
+    let painted = paintSky(this.#renderer, 1536);
+    const sky = makeSky(painted.texture);
+    // the browser can take the graphics context away and give it back (the computer slept, the
+    // driver restarted): what was painted once is gone then, the rest three.js makes again itself
+    this.canvas.addEventListener("webglcontextrestored", () => {
+      painted.dispose();
+      painted = paintSky(this.#renderer, 1536);
+      const map = sky.material.uniforms["uMap"];
+      if (map) map.value = painted.texture;
+      if (!this.#running) this.#step(0, performance.now());
+    });
     this.#sky = sky.material;
     this.#scene.add(sky.mesh);
     this.#parts.set("sky", [sky.mesh]);

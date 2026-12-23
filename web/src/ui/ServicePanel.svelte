@@ -6,7 +6,8 @@
 
   /**
    * A panel in the sidebar's wall that nothing says can be opened: a seam and four small screws. They
-   * do come out, though, and there is a service bay behind it. It shows when the wall has room.
+   * do come out, though, and there is a service bay behind it. It shows when the wall has room (the list of
+   * players over it gives way: ui/Sidebar.svelte).
    */
   const CORNERS = ["tl", "tr", "bl", "br"] as const;
   /** each screw stopped turning somewhere else */
@@ -75,10 +76,11 @@
     left: 10px;
     right: 10px;
     bottom: 14px;
-    /* always the same size: with too many players over it there is only wall */
+    /* always the same size: on a very low screen there is only wall */
     height: 100cqw;
   }
-  @container (min-height: 316px) {
+  /* as high as it is wide at the widest sidebar, and its margin */
+  @container (min-height: 303px) {
     .place {
       display: block;
     }

@@ -97,6 +97,7 @@
   <div
     class="body"
     class:walled={tab === "match" || tab === "lobby"}
+    class:match={tab === "match"}
     class:client={tab === "client"}
     bind:this={body}
   >
@@ -112,7 +113,7 @@
         </ol>
         <p class="note">{t.sidebar.seatNote}</p>
       {/if}
-      <div class="rest"><ServicePanel /></div>
+      <div class="rest panel"><ServicePanel /></div>
     {:else if tab === "log"}
       <h3 class="label">{t.sidebar.actions}</h3>
       <ol class="log">
@@ -463,6 +464,30 @@
     margin: 0 calc(-1 * max(4px, 14px - var(--bar))) -14px -14px;
     overflow: hidden;
     container-type: size;
+  }
+  /* the match tab does not scroll, its list of players does: the panel under it keeps its room */
+  .match {
+    overflow: hidden;
+    scrollbar-gutter: auto;
+    padding-right: calc(max(4px, 14px - var(--bar)) + var(--bar));
+  }
+  .match > .players {
+    /* three players at the least (a match has no fewer) */
+    flex: 0 10000 auto;
+    min-height: 155px;
+    margin-bottom: 8px;
+    /* its scrollbar goes where the other tabs have theirs */
+    margin-right: calc(-1 * (max(4px, 14px - var(--bar)) + var(--bar)));
+    padding-right: max(4px, 14px - var(--bar));
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #5d5284 transparent;
+    scrollbar-gutter: stable;
+    align-content: start;
+  }
+  .match > .panel {
+    /* (what ServicePanel needs to show, and a little) */
+    flex: 1 1 306px;
   }
   /* the window's full size first; what is left over goes to the list of players (LobbyPanel) */
   .walled > .works {

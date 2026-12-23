@@ -12,7 +12,7 @@
    * reported it; or the final count; and what starts the next one. On a desktop in front of the
    * table (D106), where only the part with the keys stays once the rest is closed; where there is no
    * room for that, over the keys, which do nothing then, so the table stays in view. The log has the
-   * whole trace.
+   * whole trace (unless the host turned it off).
    */
   let { lobby, over }: { lobby: LobbyModel; over: "table" | "keys" } = $props();
   const name = (id: number) => playerName(lobby, id);
@@ -67,8 +67,10 @@
             </dd>
           {/each}
         </dl>
-        {#if verdict.rows.length > 0}
+        {#if verdict.rows.length > 0 && lobby.settings.match_log}
           <p>{verdict.others > 0 ? t.min.verdict.others(verdict.others) : t.min.verdict.log}</p>
+        {:else if verdict.others > 0}
+          <p>{t.min.verdict.othersNoLog(verdict.others)}</p>
         {/if}
       {:else}
         <ol>

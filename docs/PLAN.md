@@ -481,7 +481,10 @@ white, the winner, the win key and the cursor violet. Whoever starts the round h
 in the empty place of their first card, instead of any symbol. On desktops the key that starts a match
 or a round is always in the same spot in the middle of the table, on the result card, on what is left
 of it once closed, or under the lobby code; the display above the keypad has no keys there. In the classic look's seat order a glass tube shows each
-player's cards against the biggest pile (ui/CardTube.svelte) · D81 performance switches
+player's cards against the biggest pile (ui/CardTube.svelte) · D108 (user,
+2026-12-23) the host can turn the Log tab off in the lobby settings (`match_log`, on by default), for
+competitions: nothing is written down while it is off, the tab stays where it is and says so, and how
+a round ended is still explained · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

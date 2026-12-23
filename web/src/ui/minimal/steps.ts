@@ -101,6 +101,9 @@ export function typed(draft: SettingsDraft, key: Step, text: string): SettingsDr
 }
 
 /** how many settings differ from what the lobby plays with */
-export function changes(draft: SettingsDraft, from: SettingsDraft): Step[] {
-  return (Object.keys(RANGES) as Step[]).filter((key) => stepValue(draft, key) !== stepValue(from, key));
+export function changes(draft: SettingsDraft, from: SettingsDraft): (Step | "log")[] {
+  const steps = (Object.keys(RANGES) as Step[]).filter(
+    (key) => stepValue(draft, key) !== stepValue(from, key),
+  );
+  return draft.log === from.log ? steps : [...steps, "log"];
 }

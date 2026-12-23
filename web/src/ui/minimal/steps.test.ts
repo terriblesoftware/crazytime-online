@@ -12,6 +12,7 @@ const draft: SettingsDraft = {
   timeout: 12,
   autoRound: "5",
   autoMatch: "",
+  log: true,
 };
 /** presses minus or plus `times`, and reads the value */
 function press(key: Step, way: -1 | 1, times = 1, from = draft) {
@@ -66,6 +67,7 @@ describe("settings steppers", () => {
   it("counts what changed", () => {
     expect(changes(draft, draft)).toEqual([]);
     expect(changes({ ...draft, pickup: 9, autoMatch: "10" }, draft)).toEqual(["pickup", "autoMatch"]);
+    expect(changes({ ...draft, log: false }, draft)).toEqual(["log"]);
     // the number kept behind "no limit" does not count
     const unlimited = { ...draft, pickupUnlimited: true };
     expect(changes({ ...unlimited, pickup: 9 }, unlimited)).toEqual([]);

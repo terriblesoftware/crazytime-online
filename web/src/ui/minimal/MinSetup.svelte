@@ -106,6 +106,21 @@
           </span>
         </label>
       {/each}
+      {#if group === "lobby"}
+        <label class="m-row" class:changed={changed.includes("log")} title={t.settings.logHint}>
+          <span>{M.settings.log}</span>
+          <input
+            class="m-switch"
+            type="checkbox"
+            role="switch"
+            disabled={!host}
+            checked={draft.log}
+            onchange={(e) => {
+              set({ ...draft, log: e.currentTarget.checked });
+            }}
+          />
+        </label>
+      {/if}
     </div>
   {/each}
   {#if host}
@@ -216,7 +231,7 @@
     font: 600 13px var(--m-font);
     color: var(--m-muted);
   }
-  input {
+  .value input {
     min-width: 0;
     padding: 6px 0;
     border: 0;
@@ -226,18 +241,18 @@
     font-variant-numeric: tabular-nums;
     text-align: center;
   }
-  input.word {
+  .value input.word {
     font-size: 14px;
   }
-  input::placeholder {
+  .value input::placeholder {
     color: inherit;
     opacity: 1;
   }
-  input:focus {
+  .value input:focus {
     outline: none;
     box-shadow: 0 2px 0 var(--m-accent);
   }
-  .changed input {
+  .changed .value input {
     color: var(--m-accent);
   }
   .apply {

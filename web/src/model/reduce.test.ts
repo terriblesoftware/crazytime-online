@@ -13,6 +13,7 @@ const settings = {
   action_timeout_rate: 10000,
   auto_start_match: 10000,
   auto_start_round: 3000,
+  match_log: true,
 } as const;
 
 function snapshot(players = 3): LobbyInfo {

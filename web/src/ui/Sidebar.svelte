@@ -116,8 +116,9 @@
       <div class="rest panel"><ServicePanel /></div>
     {:else if tab === "log"}
       <h3 class="label">{t.sidebar.actions}</h3>
+      {#if !lobby.settings.match_log}<p class="note">{t.sidebar.logOff}</p>{/if}
       <ol class="log">
-        {#each session.log as entry (entry.id)}
+        {#each lobby.settings.match_log ? session.log : [] as entry (entry.id)}
           {#if entry.trace}
             <li class="trace">
               <ErrorTrace
@@ -176,6 +177,11 @@
                     <option value={true}>{t.settings.unlimited}</option>
                   </select>
                 </span>
+              {:else if field.kind === "switch"}
+                <select bind:value={draft[field.key]} title={field.title}>
+                  <option value={true}>{t.settings.logOn}</option>
+                  <option value={false}>{t.settings.logOff}</option>
+                </select>
               {:else if field.kind === "number"}
                 <span class="unit">
                   <input

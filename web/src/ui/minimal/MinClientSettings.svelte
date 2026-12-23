@@ -73,7 +73,7 @@
     <label class="m-row">
       <span>{M.animations}</span>
       <input
-        class="switch"
+        class="m-switch"
         type="checkbox"
         role="switch"
         checked={session.settings.animations}
@@ -191,8 +191,7 @@
     cursor: grab;
   }
   .slider input:focus-visible,
-  .colours button:focus-visible,
-  .switch:focus-visible {
+  .colours button:focus-visible {
     outline: 2px solid var(--m-text);
     outline-offset: 2px;
   }
@@ -299,38 +298,6 @@
   }
   .change :global(svg) {
     rotate: -90deg;
-  }
-  .switch {
-    appearance: none;
-    position: relative;
-    flex: none;
-    width: 54px;
-    height: 32px;
-    margin: 0;
-    border-radius: 16px;
-    background: var(--m-raised);
-    cursor: pointer;
-    transition: background 150ms;
-  }
-  .switch::after {
-    content: "";
-    position: absolute;
-    top: 4px;
-    left: 4px;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: var(--m-muted);
-    transition:
-      translate 150ms,
-      background 150ms;
-  }
-  .switch:checked {
-    background: var(--m-accent);
-  }
-  .switch:checked::after {
-    translate: 22px 0;
-    background: var(--m-on-accent);
   }
   .address {
     min-width: 0;

@@ -44,4 +44,9 @@ auto_start_match: number | null,
 /**
  * the time after a round ends to auto start the next round
  */
-auto_start_round: number | null, };
+auto_start_round: number | null, 
+/**
+ * whether the players' screens keep a log of everything said, laid and hit (off for playing
+ * competitively: nobody can look back). Play itself does not depend on it.
+ */
+match_log: boolean, };

@@ -415,6 +415,8 @@ export class Session {
   }
 
   #addLog(at: number | null, text: string, kind: LogEntry["kind"], trace?: LogEntry["trace"]): void {
+    // turned off by the host: nothing is kept, so turning it on again does not tell what was missed
+    if (this.model.lobby?.settings.match_log === false) return;
     const entry: LogEntry = { id: ++this.#logId, at, text, kind, ...(trace ? { trace } : {}) };
     this.log = [...this.log.slice(-(LOG_LIMIT - 1)), entry];
   }

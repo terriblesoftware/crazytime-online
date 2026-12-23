@@ -39,6 +39,7 @@ describe("cuesFor", () => {
       action_timeout_rate: 10000,
       auto_start_match: null,
       auto_start_round: null,
+      match_log: true,
     } as const;
     const withGame = reduce(initialModel, {
       ConnectedToLobby: {

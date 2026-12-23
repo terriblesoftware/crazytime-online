@@ -197,7 +197,8 @@ async function startScreen() {
   }
 }
 if (part !== "match") await startScreen();
-await button(/host game/i).click();
+// (setting up the table takes a while on a busy machine)
+await button(/host game/i).click({ timeout: 20000 });
 await page.waitForFunction(() => globalThis.__session.model.lobby !== null);
 // (fonts and pictures come in for a moment at first)
 await page.evaluate(() => document.fonts.ready);
@@ -413,10 +414,10 @@ async function lobbyHalf() {
     await steady("setup: undone", click("Undo", page.locator(".panels")));
   } else {
     await steady("setup: a cap on the cards", () =>
-      page.locator(".settings select").selectOption({ index: 0 }),
+      page.locator(".settings .unit select").selectOption({ index: 0 }),
     );
     await steady("setup: no cap", () =>
-      page.locator(".settings select").selectOption({ index: 1 }),
+      page.locator(".settings .unit select").selectOption({ index: 1 }),
     );
   }
   await shut();
@@ -437,11 +438,15 @@ async function matchHalf() {
     await page.waitForTimeout(60);
   }
   await page.waitForTimeout(400);
-  for (let i = 0; i < 9 && (await page.locator(".reveal").count()); i++) {
-    await page
-      .locator(".reveal")
-      .click({ timeout: 500 })
-      .catch(() => {});
+  // each new rule comes up by itself, the next one a moment later: until none has for a while
+  for (let i = 0, gone = 0; i < 60 && gone < 4; i++) {
+    const up = (await page.locator(".reveal").count()) > 0;
+    gone = up ? 0 : gone + 1;
+    if (up)
+      await page
+        .locator(".reveal")
+        .click({ timeout: 500 })
+        .catch(() => {});
     await page.waitForTimeout(250);
   }
 

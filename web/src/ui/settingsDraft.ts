@@ -18,6 +18,8 @@ export interface SettingsDraft {
   timeout: number;
   autoRound: string;
   autoMatch: string;
+  /** the Log tab */
+  log: boolean;
 }
 
 /** the form's fields, in order; both looks draw these */
@@ -40,7 +42,8 @@ export type SettingsField =
       readonly title?: string;
       readonly unit?: string;
     }
-  | { readonly key: "pickup"; readonly kind: "pickup"; readonly label: string };
+  | { readonly key: "pickup"; readonly kind: "pickup"; readonly label: string }
+  | { readonly key: "log"; readonly kind: "switch"; readonly label: string; readonly title: string };
 
 const S = t.settings;
 export const SETTINGS_FIELDS: readonly SettingsField[] = [
@@ -71,6 +74,7 @@ export const SETTINGS_FIELDS: readonly SettingsField[] = [
     inputmode: "decimal",
     unit: `${S.seconds}, ${S.off}`,
   },
+  { key: "log", kind: "switch", label: S.log, title: S.logHint },
 ];
 
 export function toDraft(s: LobbySettings): SettingsDraft {
@@ -85,6 +89,7 @@ export function toDraft(s: LobbySettings): SettingsDraft {
     timeout: s.action_timeout_rate / 1000,
     autoRound: s.auto_start_round === null ? "" : String(s.auto_start_round / 1000),
     autoMatch: s.auto_start_match === null ? "" : String(s.auto_start_match / 1000),
+    log: s.match_log,
   };
 }
 
@@ -125,5 +130,6 @@ export function fromDraft(d: SettingsDraft, current: LobbySettings): LobbySettin
     action_timeout_rate: or(d.timeout, current.action_timeout_rate, ms),
     auto_start_round: optional(d.autoRound, current.auto_start_round, ms),
     auto_start_match: optional(d.autoMatch, current.auto_start_match, ms),
+    match_log: d.log,
   };
 }

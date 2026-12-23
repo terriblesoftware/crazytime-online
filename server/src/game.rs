@@ -81,6 +81,15 @@ pub struct LobbySettings {
     #[serde(with = "crate::wire::duration_ms_opt")]
     #[ts(type = "number | null")]
     pub auto_start_round: Option<std::time::Duration>,
+
+    /// whether the players' screens keep a log of everything said, laid and hit (off for playing
+    /// competitively: nobody can look back). Play itself does not depend on it.
+    #[serde(default = "on")]
+    pub match_log: bool,
+}
+
+fn on() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -102,6 +111,7 @@ impl Default for LobbySettings {
             // off by default: the host starts matches, so people can be invited first
             auto_start_match: None,
             auto_start_round: Some(std::time::Duration::from_secs(3)),
+            match_log: true,
         }
     }
 }

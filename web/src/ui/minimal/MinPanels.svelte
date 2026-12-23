@@ -148,8 +148,9 @@
         <p class="m-note">{t.sidebar.seatNote}</p>
       {/if}
     {:else if tab === "log"}
+      {#if !lobby.settings.match_log}<p class="m-note">{t.sidebar.logOff}</p>{/if}
       <div class="log">
-        {#each session.log as entry (entry.id)}
+        {#each lobby.settings.match_log ? session.log : [] as entry (entry.id)}
           {#if entry.trace}
             <div class="trace">
               <ErrorTrace

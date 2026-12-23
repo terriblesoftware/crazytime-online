@@ -174,6 +174,7 @@ class Settings {
       action_timeout_rate: 0,
       auto_start_round: null,
       auto_start_match: null,
+      match_log: true,
     }),
   );
   #from: LobbySettings | null = null;

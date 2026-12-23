@@ -10,6 +10,7 @@ const current: LobbySettings = {
   action_timeout_rate: 10000,
   auto_start_round: 3000,
   auto_start_match: null,
+  match_log: true,
 };
 const draft: SettingsDraft = {
   maxPlayers: 8,
@@ -21,6 +22,7 @@ const draft: SettingsDraft = {
   timeout: 12,
   autoRound: "2,5",
   autoMatch: "",
+  log: false,
 };
 
 describe("the settings form", () => {
@@ -34,6 +36,7 @@ describe("the settings form", () => {
       action_timeout_rate: 12000,
       auto_start_round: 2500,
       auto_start_match: null,
+      match_log: false,
     });
   });
 

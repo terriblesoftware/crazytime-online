@@ -123,7 +123,8 @@ In clock: 0–9 · N · Backspace · Enter · Shift+Enter · Esc. Keymap is a ta
 Digit-anywhere auto-open: not now (D29).
 
 ### Audio (D21, D63)
-Music loops in game; separate music/SFX volume. SFX set: button thocks, LCD beeps, tick/tack (last 4 s),
+Music loops in game (none for now: the placeholder was removed 2026-12-23, the user replaces it;
+`AUDIO_MANIFEST.music`); separate music/SFX volume, both 0 by default until the final audio is there. SFX set: button thocks, LCD beeps, tick/tack (last 4 s),
 error buzzer, card flip, hit thump, rule-reveal sting. Placeholders: `knas-time-web/assets/*.opus`
 (user's) + synthesized; final audio from the user. Asset manifest makes swaps trivial.
 

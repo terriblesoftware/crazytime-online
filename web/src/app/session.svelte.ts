@@ -83,8 +83,9 @@ function loadSettings(): ClientSettings {
   const defaults: ClientSettings = {
     endpoint: defaultEndpoint(),
     masterVolume: 1,
-    musicVolume: 0.5,
-    sfxVolume: 0.8,
+    // silent until the player turns them up: the sounds are placeholders, and there is no music yet
+    musicVolume: 0,
+    sfxVolume: 0,
     name: null,
     backdrop: "space",
     animations: !matchMedia("(prefers-reduced-motion: reduce)").matches,

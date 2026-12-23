@@ -1,8 +1,9 @@
 import { Howl } from "howler";
 
 /**
- * Game audio. Music and the tick/tack samples are files (placeholders listed in the manifest);
- * everything else is synthesized with WebAudio, so there are no assets to load and no latency.
+ * Game audio. The tick/tack samples are files (placeholders, listed in the manifest), and so is the
+ * music once there is some; everything else is synthesized with WebAudio, so there are no assets
+ * to load and no latency.
  */
 export type Sfx =
   | "click"
@@ -24,19 +25,20 @@ export type Sfx =
 
 // under the app's base path, like the art (a deployment may live in a subfolder)
 const BASE = import.meta.env.BASE_URL;
-export const AUDIO_MANIFEST = {
-  music: `${BASE}audio/music.opus`,
+export const AUDIO_MANIFEST: { music: string | null; tick: string; tack: string } = {
+  /** none yet: put the file in public/audio and its address here, and it plays in the game */
+  music: null,
   tick: `${BASE}audio/tick.opus`,
   tack: `${BASE}audio/tack.opus`,
-} as const;
+};
 
 export class AudioEngine {
   #context: AudioContext | null = null;
   #sfxGain: GainNode | null = null;
   #music: Howl | null = null;
   #samples: Partial<Record<"tick" | "tack", Howl>> = {};
-  #musicVolume = 0.5;
-  #sfxVolume = 0.8;
+  #musicVolume = 0;
+  #sfxVolume = 0;
   #wantMusic = false;
 
   setVolumes(music: number, sfx: number): void {
@@ -65,7 +67,7 @@ export class AudioEngine {
 
   startMusic(): void {
     this.#wantMusic = true;
-    if (!this.#context) return; // waits for unlock
+    if (!this.#context || AUDIO_MANIFEST.music === null) return; // waits for unlock
     this.#music ??= new Howl({
       src: [AUDIO_MANIFEST.music],
       loop: true,

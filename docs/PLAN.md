@@ -95,7 +95,7 @@ these. Esc, the × or a click outside goes back. Classic look only.
 ### Count clock (D15, D47)
 States: **off** (black) → **ready** (blinking underscore) → digits/phrase. Opens on Space, click on the
 LCD, or click on own pile. Digits auto-format (`1`→01:00, `13`→13:00, `123`→12:30, `013`→01:30);
-unrepresentable values (e.g. 15:50, 20:00) shown red and never sent. `N` = "the name of this rule".
+unrepresentable values (e.g. 15:50, 20:00) shown red and never sent. `N` or `T` = "the name of this rule".
 Enter / card button = say + lay; Shift+Enter / megaphone = say only; empty + lay = lay only; Esc = off.
 
 ### Hit gesture (D16, D48, D56, D65, D66)

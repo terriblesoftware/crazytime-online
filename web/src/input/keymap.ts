@@ -3,7 +3,7 @@ import type { HitType } from "$protocol/generated/HitType";
 
 /**
  * Global game keys (docs/PLAN.md D41). Kept as data so rebinding can come later. The clock takes
- * digits, N, Enter, Backspace and Esc directly (it needs no turning on); these work at any time,
+ * digits, N or T ("the name of this rule", by either word), Enter, Backspace and Esc directly (it needs no turning on); these work at any time,
  * even mid-typing.
  */
 export type GameCommand =
@@ -30,7 +30,7 @@ export function clockEventForKey(
   clockOn: boolean,
 ): ClockEvent | null {
   if (/^[0-9]$/.test(key)) return { type: "digit", digit: key };
-  if (key.toLowerCase() === "n") return { type: "phrase" };
+  if (/^[nt]$/i.test(key)) return { type: "phrase" };
   if (key === "Enter") return { type: "submit", lay: !shiftKey };
   if (clockOn && key === "Backspace") return { type: "backspace" };
   if (clockOn && key === "Escape") return { type: "off" };

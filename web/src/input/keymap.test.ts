@@ -3,9 +3,10 @@ import { clockEventForKey, commandForKey } from "$input/keymap";
 const key = (key: string, shiftKey = false) => ({ key, shiftKey });
 
 describe("game keys", () => {
-  it("feeds the clock digits, N and Enter at any time", () => {
+  it("feeds the clock digits, N or T and Enter at any time", () => {
     expect(clockEventForKey(key("7"), false)).toEqual({ type: "digit", digit: "7" });
-    expect(clockEventForKey(key("N"), false)).toEqual({ type: "phrase" });
+    for (const letter of ["n", "N", "t", "T"])
+      expect(clockEventForKey(key(letter), false)).toEqual({ type: "phrase" });
     expect(clockEventForKey(key("Enter"), false)).toEqual({ type: "submit", lay: true });
     expect(clockEventForKey(key("Enter", true), true)).toEqual({ type: "submit", lay: false });
   });

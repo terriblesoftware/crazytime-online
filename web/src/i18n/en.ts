@@ -221,7 +221,7 @@ export const en = {
   },
   controls: [
     ["0-9", "Type the time (13 = 01:30, 130 = 13:00)"],
-    ["N", "“the name of this rule”"],
+    ["N / T", "“the name of this rule”"],
     ["ENTER", "Say and lay card"],
     ["CLICK PILE", "Lay card (saying the typed time, if any)"],
     ["⇧ ENTER", "Say only"],

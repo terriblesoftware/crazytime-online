@@ -15,6 +15,8 @@
    */
   let { rule, done }: { rule: RuleInfo; done: () => void } = $props();
   let flipped = $state(0);
+  /** a wall of text: it is on the cards alone, and they are as big as they can be */
+  const fine = $derived(ruleWording(rule.rule.english).fine === true);
 
   $effect(() => runRuleReveal((turned) => (flipped = turned), finish));
 
@@ -29,7 +31,7 @@
 
 <button
   class="reveal"
-  class:fine={ruleWording(rule.rule.english).fine}
+  class:fine
   class:scripted={session.scripted}
   data-tutorial="reveal"
   aria-label={t.game.continue}
@@ -44,7 +46,9 @@
             <span class="back"></span>
             <span class="face rule-card"><RuleFace {text} {side} /></span>
           </span>
-          <span class="words"><strong>{label}</strong><RuleSentence english={text} {side} /></span>
+          <span class="words">
+            <strong>{label}</strong>{#if !fine}<RuleSentence english={text} {side} />{/if}
+          </span>
         </span>
       {/each}
     </span>
@@ -148,19 +152,21 @@
   .effect .back {
     background-image: var(--art-effect-back);
   }
-  /* a wall of text: the cards alone, as big as they can be */
-  .fine .title,
-  .fine .words {
-    display: none;
+  /* a wall of text: only "when" and "then" beside the cards, which get all the room there is (what is
+     taken off: those words; the title, the gaps and the tutorial's box) */
+  .fine .all {
+    width: min(100%, 620px);
   }
-  .fine .halves {
-    justify-items: center;
+  .fine .half {
+    gap: 12px;
+  }
+  .fine .words {
+    flex: none;
   }
   .fine .card {
-    width: min(92cqw, 100cqh / 2 - 100px);
+    width: min(100cqw - 132px, (89cqh - 170px) / 2);
   }
-  /* the tutorial goes on from its own box, at the bottom */
-  /* (the tutorial's own button goes on) */
+  /* (the tutorial goes on from its own box, at the bottom) */
   .reveal.scripted {
     cursor: default;
   }
@@ -193,7 +199,7 @@
       width: min(100%, 840px);
     }
     .fine .card {
-      width: min(100%, 62cqh);
+      width: min(100%, 62cqh, 100cqh - 290px);
     }
   }
   /* phones on their side: room for the cards beside their words only */
@@ -216,6 +222,18 @@
     }
     strong {
       font-size: 19px;
+    }
+    /* (those are too large for that. The tutorial's box is not below them here) */
+    .fine .all {
+      padding-bottom: 20px;
+    }
+    .fine .half {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+    }
+    .fine .card {
+      width: min(100%, 62cqh);
     }
   }
 </style>

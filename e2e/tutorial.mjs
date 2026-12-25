@@ -166,7 +166,11 @@ async function play(browser, name, part = null) {
         )
         .map((e) => e.dataset.tutorial ?? e.className),
     );
-    check(wrong.length === 0, `${name}: ${what}: only what works can be pressed`, wrong.join(", "));
+    check(
+      wrong.length === 0,
+      `${name}: ${what}: only what works can be pressed`,
+      wrong.join(", "),
+    );
     const { inside, over } = await page.evaluate(() => {
       const r = document
         .querySelector("[data-tutorial-box]")
@@ -382,6 +386,16 @@ async function play(browser, name, part = null) {
     await mark(page, "reveal").waitFor();
     await page.waitForTimeout(1500);
     await shot("absurd");
+    // the made-up rule comes as any other does: a new rule, when and then
+    if (name !== "classic")
+      for (const word of ["New rule", "When", "Then"])
+        check(
+          await page
+            .locator(".reveal")
+            .getByText(word, { exact: true })
+            .isVisible(),
+          `${name}: the absurd rule is shown with "${word}"`,
+        );
     await reveal("button");
   });
   await go(

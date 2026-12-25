@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Tutorial character: three concepts</title>
+<meta name="viewport" content="width=device-width">
+<style>
+@font-face{font-family:Tiny5;src:url(fonts/tiny5-latin-400-normal.woff2)}
+@font-face{font-family:Silk;src:url(fonts/silkscreen-latin-400-normal.woff2)}
+@font-face{font-family:Inter;font-weight:100 900;src:url(fonts/inter-latin-wght-normal.woff2)}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:20px}
+body{margin:0;background:#0d0a16;color:#ece6f7;font:20px/1.4 Tiny5,sans-serif}
+main,.top{--side:max(24px,calc((100vw - 1376px)/2))}
+.top{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:baseline;padding:30px var(--side) 26px}
+h1{margin:0 auto 0 0;font:400 34px/1.1 Silk,monospace}
+a{color:#a98be8;text-underline-offset:4px}a:hover{color:#ece6f7}
+section{border-top:3px solid #07050c;box-shadow:inset 0 3px 0 #2c2240;background:#130e20;padding:44px 0 56px}
+.in{padding:0 var(--side)}
+.first{display:grid;grid-template-columns:600px minmax(0,1fr);gap:48px;align-items:start}
+.hero{display:block;width:600px;height:464px;border:3px solid #07050c;box-sizing:content-box}
+canvas{image-rendering:pixelated;display:block}
+h2{margin:0 0 14px;font:400 38px/1.1 Silk,monospace}
+h2 b{font-weight:400;color:#a98be8;margin-right:.3em}
+h3{margin:44px 0 6px;font:400 22px/1.2 Silk,monospace}
+p{margin:0 0 14px;max-width:62ch;text-wrap:pretty}
+.soft{color:#b3a9ca}
+.keys{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 0}
+button{padding:9px 14px 10px;border:3px solid #07050c;background:#2c2240;color:#ece6f7;font:18px/1 Tiny5,sans-serif;box-shadow:inset 0 3px 0 #4c4268;cursor:pointer}
+button:hover{background:#3a2e55}button[aria-pressed=true]{background:#6d4fb5;box-shadow:inset 0 3px 0 #a98be8}
+button:focus-visible,a:focus-visible{outline:3px solid #8ce8ff;outline-offset:2px}
+.states{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:20px;margin-top:36px}
+figure{margin:0}.states canvas{width:225px;height:174px;max-width:100%}
+figcaption{margin-top:10px;font-size:18px;line-height:1.35;color:#b3a9ca}figcaption b{display:block;font-weight:400;color:#ece6f7;font-size:20px}
+.place{position:relative;margin-top:16px;aspect-ratio:1.6;background:#0d0a16}
+.place img{position:absolute;inset:0;width:100%;height:100%;display:block}
+.place canvas,.place svg{position:absolute}
+.row{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between}
+.row .keys{margin:0}.row h3{margin-bottom:0}
+.flat{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:40px;align-items:start;margin-top:16px}
+.flat .place{margin:0;overflow:hidden;border-radius:16px}.phone{aspect-ratio:390/760!important}
+.minis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:22px;padding:14px;border-radius:16px;background:#161130}
+.minis svg{display:block;width:100%}
+@media(max-width:1180px){.first,.flat{grid-template-columns:1fr}.hero{width:100%;height:auto;aspect-ratio:150/116}.states{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}.states canvas{height:auto}.phone{max-width:390px}}
+</style>
+<header class="top"><h1>Tutorial character</h1><a href="index.html">D: A and C together</a><a href="#A">A: station clock</a><a href="#B">B: pendulum</a><a href="#C">C: round screen</a></header>
+<main></main>
+<script src="art.js"></script><script src="flat.js"></script>
+<script>
+const INFO = {
+  A: { who: A, name: "Station clock",
+    text: ["Almost only an eye: a red lens in the middle of a clock that hangs from the ceiling. The clock itself never moves.", "Its two hands do the talking. They show the real time, both point at what you should use, and they stand like a smile or a frown."],
+    states: { idle: ["Waiting", "Shows the real time. One lamp goes out each second."], talk: ["Talking", "The eye glows with every syllable."], look: ["Looking", "The eye and both hands point at it."], pleased: ["Pleased", "Ten past ten: the hands go up."], cross: ["Displeased", "Twenty past eight. The eye gets small and the seconds run backwards."] } },
+  B: { who: B, name: "Pendulum",
+    text: ["The eye is the weight of a clock's pendulum. It swings slowly while it waits, and a wheel at the top clicks along.", "A shutter of seven blades opens and closes in front of a cold blue light. When you make a mistake, the clock stops."],
+    states: { idle: ["Waiting", "Swings a little, one second each way."], talk: ["Talking", "The shutter opens and closes with the words."], look: ["Looking", "The rod leans over and the eye turns."], pleased: ["Pleased", "Wide open, and it swings faster."], cross: ["Displeased", "Stands still, open only a crack."] } },
+  C: { who: C, name: "Round screen",
+    text: ["The most robot of the three: an arm on a rail, with a round screen as its head. It leans and turns towards things.", "The eye is only a drawing of light on the screen, so it can turn into anything: a sound wave, a smile, a tired look."],
+    states: { idle: ["Waiting", "Glances to the side now and then."], talk: ["Talking", "The ring becomes the wave of its voice."], look: ["Looking", "The arm moves and the head turns."], pleased: ["Pleased", "The eye becomes a smile."], cross: ["Displeased", "A lid comes down, and its neck lets off steam."] } },
+};
+// on the 1600 x 1000 screenshots: what it looks at, the text box's upper edge with where its tail is
+const SCENES = {
+  pile: { label: "Your pile", img: "img/classic-06-goal.webp", at: [828, 795], tail: [828, 602], play: [["talk", 2.6], ["look", 2.4], ["pleased", 1.4]] },
+  error: { label: "The mistake", img: "img/classic-12-report.webp", at: [460, 865], tail: [580, 579], play: [["cross", 1.8], ["talk", 2.6], ["look", 2.4]] },
+  shred: { label: "The shredder", img: "img/classic-21-shred-sure.webp", at: [62, 922], tail: [420, 864], play: [["cross", 1.8], ["talk", 2.2], ["look", 2.6]] },
+};
+const LOOP = [["idle", 2.6], ["talk", 2.6], ["look", 1.8], ["pleased", 2], ["idle", 1.4], ["cross", 2.6]];
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
+const live = [];
+const seen = new IntersectionObserver((all) => all.forEach((e) => (e.target.live.on = e.isIntersecting)), { rootMargin: "60px" });
+/** something that moves while it is on the screen */
+function add(node, actor, draw, fps, play) {
+  const it = { actor, draw, every: 1 / fps, play, on: false, due: Math.random() / fps, last: 0 };
+  node.live = it; seen.observe(node); live.push(it);
+  if (play) actor.state = play()[0][0];
+  actor.step(0); draw(); return it;
+}
+function pixels(cls, actor, back) {
+  const c = el("canvas", cls); c.width = W; c.height = H;
+  const art = new Art(), g = c.getContext("2d"); if (back) art.wall();
+  return [c, () => { actor.draw(art); g.putImageData(art.img, 0, 0); }];
+}
+function svg(box, actor, how) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", box); s.setAttribute("aria-hidden", "true");
+  return [s, () => { s.innerHTML = actor.who[how](actor.p, actor.t, actor.state); }];
+}
+const towards = (from, to) => { const [x, y] = [to[0] - from[0], to[1] - from[1]], m = Math.hypot(x, y) || 1; return [x / m, y / m]; };
+const main = document.querySelector("main");
+for (const [id, { who, name, text, states }] of Object.entries(INFO)) {
+  const s = el("section"); s.id = id; main.append(s);
+  const first = el("div", "in first"); s.append(first);
+  const hero = new Actor(who, "idle", [0.72, 0.62]), [hc, hd] = pixels("hero", hero, true);
+  hc.setAttribute("role", "img"); hc.setAttribute("aria-label", name); first.append(hc);
+  let chosen = null; const heroPlay = () => (chosen ? [[chosen, 99]] : LOOP);
+  const heroIt = add(hc, hero, hd, 24, heroPlay);
+  const words = el("div", "", `<h2><b>${id}</b>${name}</h2>${text.map((q) => `<p>${q}</p>`).join("")}`); first.append(words);
+  const keys = el("div", "keys"); words.append(keys);
+  for (const [key, label] of [[null, "All, in turn"], ...Object.entries(states).map(([k, v]) => [k, v[0]])]) {
+    const b = el("button", "", label); b.setAttribute("aria-pressed", key === chosen);
+    b.onclick = () => { chosen = key; heroIt.i = 0; heroIt.left = undefined; for (const o of keys.children) o.setAttribute("aria-pressed", o === b); };
+    keys.append(b);
+  }
+  const strip = el("div", "in states"); s.append(strip);
+  for (const [key, [label, what]] of Object.entries(states)) {
+    const a = new Actor(who, key, [-0.75, 0.6]), [c, d] = pixels("", a), f = el("figure"); a.t = 1.2;
+    f.append(c, el("figcaption", "", `<b>${label}</b>${what}`)); strip.append(f); add(c, a, d, 12);
+  }
+  // in the classic game
+  const row = el("div", "in row", "<h3>In the game, at its real size</h3>"), pick = el("div", "keys"); row.append(pick); s.append(row);
+  const place = el("div", "place"), img = el("img"); img.alt = "The game with the character at the top"; place.append(img); s.append(place);
+  const actor = new Actor(who), [c, d] = pixels("", actor);
+  // twice as big as it is drawn, hung from the upper edge of the game view, over the middle of the table
+  const X = 828 - who.hang * 2, Y = 28;
+  c.style.cssText = `left:${X / 16}%;top:${Y / 10}%;width:${W * 2 / 16}%;height:${H * 2 / 10}%`;
+  const tail = el("div"); tail.style.position = "absolute"; tail.innerHTML = `<svg viewBox="0 0 10 7" shape-rendering="crispEdges" style="width:100%;height:100%;inset:0"></svg>`;
+  place.append(tail, c);
+  let scene = SCENES.pile; const it = add(place, actor, d, 20, () => scene.play);
+  const go = (k) => {
+    scene = SCENES[k]; img.src = scene.img;
+    const eye = [X + who.eye[0] * 2, Y + who.eye[1] * 2];
+    actor.look = towards(eye, scene.at); it.i = 0; it.left = undefined;
+    // the speech bubble's tail, leaning to the one who speaks
+    const lean = Math.sign(Math.round((eye[0] - scene.tail[0]) / 120));
+    // (its last two rows cover the box's border)
+    let path = "";
+    const px = (x, y, w, c) => (path += `<rect x="${x}" y="${y}" width="${w}" height="1" fill="${c}"/>`);
+    for (let y = 0; y < 12; y++) {
+      const w = Math.min(y, 10), x = lean > 0 ? 12 - w : lean < 0 ? 1 : 7 - Math.floor(w / 2);
+      if (y < 10) px(x - 1, y, w + 2, "#07050c");
+      if (w > 0) px(x, y, w, "#1d1630");
+      if (w > 1 && y < 11) px(x, y, 1, "#4a4068");
+    }
+    tail.firstChild.setAttribute("viewBox", "0 0 14 12"); tail.firstChild.innerHTML = path;
+    tail.style.cssText += `;left:${(scene.tail[0] - 21) / 16}%;top:${(scene.tail[1] - 30) / 10}%;width:${42 / 16}%;height:${36 / 10}%`;
+    for (const o of pick.children) o.setAttribute("aria-pressed", o.dataset.k === k);
+  };
+  for (const [k, { label }] of Object.entries(SCENES)) { const b = el("button", "", label); b.dataset.k = k; b.onclick = () => go(k); pick.append(b); }
+  go("pile");
+  // the minimal look
+  s.append(el("div", "in", "<h3>Minimal, and on a phone</h3>"));
+  const flat = el("div", "in flat"), left = el("div"), desk = el("div", "place", `<img src="img/minimal-12-report.webp" alt="The minimal game on a computer">`), phone = el("div", "place phone", `<img src="img/phone-08-goal.webp" alt="The minimal game on a phone">`);
+  flat.append(left, phone); left.append(desk); s.append(flat);
+  const fa = new Actor(who, "idle", towards([712, 80], [408, 800])), [fs, fd] = svg(`0 0 ${W} ${H}`, fa, "flat");
+  fs.style.cssText = `left:${(712 - who.hang * 1.4) / 14.4}%;top:0;width:${W * 1.4 / 14.4}%`; desk.append(fs); add(desk, fa, fd, 30, () => SCENES.error.play);
+  const pa = new Actor(who, "idle", [0, 1]), [ps, pd] = svg("0 0 60 46", pa, "perch");
+  ps.style.cssText = `left:${(195 - 30) / 3.9}%;top:${(170 - 46) / 7.6}%;width:${60 / 3.9}%`; phone.append(ps); add(phone, pa, pd, 30, () => SCENES.pile.play);
+  const minis = el("div", "minis"); left.append(minis);
+  for (const key of Object.keys(states)) { const a = new Actor(who, key, [-0.75, 0.6]), [m, md] = svg(`0 0 ${W} ${H}`, a, "flat"); a.t = 1.2; minis.append(m); add(m, a, md, 20); }
+}
+let before = performance.now();
+requestAnimationFrame(function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.1, (now - before) / 1000); before = now;
+  for (const it of live) {
+    if (!it.on) continue;
+    if (it.play) {
+      const list = it.play(); it.i ??= 0; it.left ??= list[it.i % list.length][1];
+      if ((it.left -= dt) <= 0) { it.i = (it.i + 1) % list.length; it.left = list[it.i][1]; }
+      it.actor.state = list[it.i % list.length][0];
+    }
+    it.actor.step(dt);
+    if ((it.due -= dt) <= 0) { it.due = Math.max(0, it.due + it.every); const t0 = performance.now(); it.draw(); window.cost = (window.cost ?? 0) * 0.98 + (performance.now() - t0) * 0.02; }
+  }
+});
+</script>
+</html>

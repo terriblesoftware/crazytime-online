@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { session } from "$app/session.svelte";
   import type { HitType } from "$protocol/generated/HitType";
   import { readTypedDigits } from "$protocol/counts";
   import type { ClockState } from "$input/clock";
@@ -70,6 +71,7 @@
   onBump(
     () => shake,
     () =>
+      session.settings.animations &&
       display?.animate(
         [{ transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "none" }],
         { duration: 160 },
@@ -183,7 +185,6 @@
     font-family: var(--m-font);
     cursor: pointer;
     transition: translate 60ms;
-    -webkit-tap-highlight-color: transparent;
   }
   button:active:not(:disabled) {
     translate: 0 2px;
@@ -267,6 +268,10 @@
     width: calc(92px * var(--k, 1));
     background: var(--m-raised);
     font: 600 calc(12.5px * var(--k, 1)) / 1.25 var(--m-font);
+  }
+  .del:global(.barred),
+  .phrase:global(.barred) {
+    opacity: 0.45;
   }
   .phrase.on {
     background: var(--m-accent);
@@ -361,13 +366,16 @@
   }
   /* waiting: flat outlines, still readable */
   .idle .hit,
-  .idle .key {
+  .idle .key,
+  .controls .hit:global(.barred),
+  .controls .key:global(.barred) {
     background: none;
     box-shadow: inset 0 0 0 1.5px var(--m-line);
     color: var(--m-muted);
     cursor: default;
   }
-  .idle .key img {
+  .idle .key img,
+  .key:global(.barred) img {
     filter: grayscale(1);
     opacity: 0.55;
   }

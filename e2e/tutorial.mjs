@@ -1,13 +1,16 @@
 // Plays the whole tutorial (D116) as a new player would, in both looks and on a phone: the first
 // visit's question, every step by doing what the box says, trying what it does not ask for on the
-// way, and the real lobby it ends in. Also skipping, a reload in the middle, an invite link, and
-// no server. Leaves a screenshot of every step.
+// way, and the real lobby it ends in. Every button is pressed twice in a row after the match, and no
+// sound can be made during it: neither may matter. The dark and the light must not flash. Also skipping,
+// a reload in the middle, an invite link, and no server. Leaves a screenshot of every step.
 // usage: node tutorial.mjs <out-dir> [classic] [minimal] [phone] [ways]; classic:match plays only up to the
 // end of the match, classic:rules only what comes after it (the same for the others)
 import { launch, outDir } from "./lib.mjs";
 
 const out = outDir(process.argv[2] ?? "tutorial");
 const only = process.argv.slice(3);
+// STILL=1: with animations off
+const STILL = Boolean(process.env.STILL);
 const URL = process.env.URL ?? "http://localhost:5173/";
 const failed = [];
 const check = (ok, what) => {
@@ -35,7 +38,7 @@ const context = async (browser, name) => {
   });
   // ENDPOINT: another game server than the client's own default. The still background: drawing the
   // 3D one takes a headless browser so long that the tutorial would not end
-  const settings = { backdrop: "still" };
+  const settings = { backdrop: "still", animations: !STILL };
   if (process.env.ENDPOINT) settings.endpoint = process.env.ENDPOINT;
   await ctx.addInitScript((given) => {
     if (!localStorage.getItem("chaoz.settings"))
@@ -86,8 +89,40 @@ async function first(browser, name, query = "?first-visit", part = null) {
     }),
   );
   page.on("pageerror", (e) => check(false, `${name}: page error ${e.message}`));
+  // what is dark and lit, whenever it changes
+  await page.addInitScript(() => {
+    const seen = (globalThis.__seen = []);
+    const look = () => {
+      const svg = document.querySelector(".stage > svg.dark");
+      const step = globalThis.__tutorial?.step ?? null;
+      const dark = svg?.classList.contains("on") ?? false;
+      const lit = document.querySelectorAll("#tutorial-holes rect").length > 0;
+      const last = seen.at(-1);
+      if (last?.step !== step || last.dark !== dark || last.lit !== lit)
+        seen.push({ at: performance.now(), step, dark, lit });
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
   await page.goto(URL + query);
   return { ctx, page };
+}
+
+/** within a step it never gets bright, or loses its light, for a moment only */
+async function steady(page, name) {
+  const seen = await page.evaluate(() => globalThis.__seen);
+  const flashes = [];
+  for (const what of ["dark", "lit"])
+    for (let i = 1; i < seen.length - 1; i++) {
+      const [before, now] = [seen[i - 1], seen[i]];
+      if (!before[what] || now[what] || before.step !== now.step) continue;
+      const back = seen
+        .slice(i + 1)
+        .find((s) => s[what] || s.step !== now.step);
+      if (back?.[what] && back.step === now.step && back.at - now.at < 100)
+        flashes.push(`${what} in ${now.step}`);
+    }
+  check(flashes.length === 0, `${name}: nothing flashes ${flashes.join(", ")}`);
 }
 
 /** all of it, or only until the match is over ("match"), or only what comes after that ("rules") */
@@ -122,6 +157,16 @@ async function play(browser, name, part = null) {
     await says(page, words);
     await shot(what);
     // on the screen, whole, and in front of nothing that is to be used
+    // whatever does not work now does not go down either: it is dead, and all that works is not
+    const wrong = await page.evaluate(() =>
+      [...document.querySelectorAll("button:not([data-reads])")]
+        .filter(
+          (e) =>
+            globalThis.__tutorial.works(e) === e.classList.contains("barred"),
+        )
+        .map((e) => e.dataset.tutorial ?? e.className),
+    );
+    check(wrong.length === 0, `${name}: ${what}: only what works can be pressed`, wrong.join(", "));
     const { inside, over } = await page.evaluate(() => {
       const r = document
         .querySelector("[data-tutorial-box]")
@@ -159,9 +204,16 @@ async function play(browser, name, part = null) {
     place = now;
   };
   const next = () => box(page).getByRole("button").last().click();
+  // (someone who clicks twice in a row does not undo the first)
+  let twice = rules;
   const press = async (what) => {
+    const { x, y, width, height } = await mark(page, what).boundingBox();
     if (touch) await mark(page, what).tap();
     else await mark(page, what).click();
+    if (!twice) return;
+    const at = [x + width / 2, y + height / 2];
+    if (touch) await page.touchscreen.tap(...at);
+    else await page.mouse.click(...at);
   };
   /** a new rule is shown until the tutorial's own button puts it away: nothing else does */
   const reveal = async (how) => {
@@ -197,6 +249,18 @@ async function play(browser, name, part = null) {
 
   if (rules) await page.getByRole("button", { name: "Continue" }).click();
   else {
+    // a sound that cannot be made stops nothing
+    await page.evaluate(() => {
+      const fails = () => {
+        throw new Error("no sound");
+      };
+      for (const make of [
+        "createOscillator",
+        "createBufferSource",
+        "createGain",
+      ])
+        BaseAudioContext.prototype[make] = fails;
+    });
     await page.getByText("Have you played before?").waitFor();
     await shot("question");
     await page.getByRole("button", { name: "No", exact: true }).click();
@@ -212,7 +276,7 @@ async function play(browser, name, part = null) {
 
     await go("Host a game", "host", async () => {
       await press("host");
-      if (name !== "classic") return;
+      if (name !== "classic" || STILL) return; // (no arrival)
       // the tutorial waits for the arrival; its robot leaves before you do
       await page.waitForSelector(".arrival");
       const robot = page.locator("[data-tutorial-busy]");
@@ -247,9 +311,11 @@ async function play(browser, name, part = null) {
       // nothing else works: leaving, another tab
       await page.mouse.click(5, 5);
       await press("add-bot");
-      // one is not enough: nothing changes until both are there
-      await page.waitForTimeout(300);
-      await says(page, "Add two bots");
+      // one is not enough: nothing changes until both are there (and two quick clicks are two bots)
+      if (name === "classic") {
+        await page.waitForTimeout(300);
+        await says(page, "Add two bots");
+      }
       await press("add-bot");
     });
     await go("start the match", "match", async () => {
@@ -285,9 +351,18 @@ async function play(browser, name, part = null) {
     await go("hit last", "loser", next);
     await go("time machine", "machine", next);
     await go("Before 01:00", "back", () => say("12"));
-    await go("report the mistake", "report", () =>
-      touch ? press("error") : page.keyboard.press("e"),
-    );
+    await go("report the mistake", "report", async () => {
+      if (name === "minimal") {
+        const round = await page.evaluate(() =>
+          [...document.querySelectorAll("#tutorial-holes rect")].some(
+            (e) =>
+              Number(e.getAttribute("rx")) * 2 >= e.width.baseVal.value - 1,
+          ),
+        );
+        check(round, "minimal: the light around the round button is round");
+      }
+      await (touch ? press("error") : page.keyboard.press("e"));
+    });
     await go("nobody made", "reported", next);
     await go("last card", "last", () => say("2"));
     await go("no cards left", "win", () =>
@@ -295,9 +370,14 @@ async function play(browser, name, part = null) {
     );
   }
   if (part === "match") {
+    // (it goes on to what comes after)
+    await says(page, "new rule is added");
+    await mark(page, "reveal").waitFor();
+    await steady(page, name);
     await ctx.close();
     return;
   }
+  twice = true;
   await go("new rule is added", "new-rule", async () => {
     await mark(page, "reveal").waitFor();
     await page.waitForTimeout(1500);
@@ -347,6 +427,27 @@ async function play(browser, name, part = null) {
     });
     await shot("green");
     await stays("a green card is picked");
+    if (name !== "classic") {
+      // a turned phone, or a window of another shape, keeps the maker open and the card picked
+      const size = page.viewportSize();
+      await page.setViewportSize(
+        touch ? { width: 760, height: 390 } : { width: 800, height: 960 },
+      );
+      await page.waitForTimeout(500);
+      await page.setViewportSize(size);
+      await page.waitForTimeout(500);
+      check(
+        await model(
+          () =>
+            globalThis.__hatch.open &&
+            globalThis.__hatch.picked("criteria") !== null,
+        ),
+        `${name}: the maker stays open when the screen is turned`,
+      );
+      await says(page, "Pick a green");
+      await shot("turned");
+      await stays();
+    }
     await model(() => {
       const { ruleCards } = globalThis.__session.model.lobby.game;
       globalThis.__hatch.pick("effect", ruleCards.rules[4].english);
@@ -396,6 +497,7 @@ async function play(browser, name, part = null) {
     `${name}: the real lobby is the same as the tutorial's\n  ${before}\n  ${after}`,
   );
   check((await box(page).count()) === 0, `${name}: the tutorial is gone`);
+  await steady(page, name);
   // and it is a real one: a match starts
   await model(() => globalThis.__session.send("StartMatch"));
   await page.waitForFunction(
@@ -422,7 +524,7 @@ async function ways(browser) {
     );
     await page.getByRole("button", { name: "No", exact: true }).click();
     await says(page, "Classic is much prettier");
-    await box(page).getByRole("button", { name: "Skip" }).click();
+    await box(page).getByRole("button", { name: "Skip tutorial" }).click();
     await page.waitForTimeout(200);
     check((await box(page).count()) === 0, "theme skipped: no box");
     await page.locator("button.minimal").click();
@@ -435,7 +537,7 @@ async function ways(browser) {
   await page.getByRole("button", { name: "No", exact: true }).click();
   await page.locator("button.minimal").click();
   await says(page, "Host a game");
-  await box(page).getByRole("button", { name: "Skip" }).click();
+  await box(page).getByRole("button", { name: "Skip tutorial" }).click();
   await says(page, "again from the home screen");
   await page.screenshot({ path: `${out}/ways-skipped.png` });
   await box(page).getByRole("button", { name: "OK" }).click();
@@ -482,9 +584,10 @@ async function ways(browser) {
     else {
       await page.getByRole("button", { name: "Play tutorial first" }).click();
       await page.locator("button.minimal").click();
+      await says(page, "Host a game");
       await mark(page, "host").click();
       await says(page, "Add two bots");
-      await box(page).getByRole("button", { name: "Skip" }).click();
+      await box(page).getByRole("button", { name: "Skip tutorial" }).click();
       await box(page).getByRole("button", { name: "OK" }).click();
     }
     await page.waitForFunction(

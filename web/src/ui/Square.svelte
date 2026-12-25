@@ -11,6 +11,9 @@
   import OneOf from "$ui/OneOf.svelte";
   import ErrorButton from "$ui/ErrorButton.svelte";
   import HandMenu from "$ui/HandMenu.svelte";
+  import { tutorial } from "$ui/tutorial/tutorial.svelte";
+  import { DEFAULT_SKIN } from "$theme/art/hands";
+  import { turnFrames } from "$theme/art/handTurnFrames";
   import RuleReveal from "$ui/RuleReveal.svelte";
   import SpaceBackdrop from "$ui/SpaceBackdrop.svelte";
   import Invite from "$ui/Invite.svelte";
@@ -34,6 +37,9 @@
   $effect(() => play.attach());
   const game = $derived(lobby.game);
   const match = $derived(game.match);
+  const mySkin = $derived(lobby.players.find((p) => p.id === lobby.you)?.skin);
+  // (in the lobby already, so the match does not start with it; but not while you are on your way in)
+  $effect(() => (tutorial.covered ? undefined : turnFrames(mySkin ?? DEFAULT_SKIN).prepare()));
   const watching = $derived(isSpectating(lobby));
   const round = $derived(match?.round ?? null);
   const seat = $derived(mySeat(lobby));
@@ -212,6 +218,7 @@
 <div
   class="square"
   data-tutorial="table"
+  class:late={play.urgency > 0}
   class:pulse={play.pulse % 2 === 1}
   class:pulse2={play.pulse > 0 && play.pulse % 2 === 0}
   bind:this={square}
@@ -248,7 +255,7 @@
       behind={hands.kind === "open"}
       won={play.canWin ? () => play.declareWin() : undefined}
     />
-    <HandMenu menu={hands} skin={lobby.players.find((p) => p.id === lobby.you)?.skin} />
+    <HandMenu menu={hands} skin={mySkin} />
   {:else if match || watching}
     <!-- watching (by choice, or dealt in from the next match): no error button, no clock -->
     <div class="banner pix">{watching ? t.game.watching : t.game.spectating}</div>
@@ -357,6 +364,10 @@
     inset: 0;
     pointer-events: none;
     z-index: 30;
+  }
+  /* animations off: a red frame for as long as the time is running out, instead of beats */
+  :global(:root.still) .square.late::after {
+    box-shadow: inset 0 0 0 2.5cqmin rgb(226 70 59 / 35%);
   }
   .square.pulse::after {
     animation: pulse 550ms ease-out;

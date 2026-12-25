@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { session } from "$app/session.svelte";
   import { playerName, type LobbyModel } from "$model/model";
   import { t } from "$i18n/en";
   import HandDisc from "$ui/minimal/HandDisc.svelte";
@@ -41,7 +42,12 @@
   );
   /** between rounds with nothing (more) to tell: just what starts the next one */
   const bare = $derived(
-    over === "table" && match !== null && !match.round && !play.showVerdict && play.splash === null,
+    over === "table" &&
+      !session.scripted &&
+      match !== null &&
+      !match.round &&
+      !play.showVerdict &&
+      play.splash === null,
   );
   const skin = (id: number) => lobby.players.find((p) => p.id === id)?.skin;
   function close() {
@@ -93,7 +99,10 @@
         </ol>
       {/if}
     </div>
-    <div class="next"><MinWait {lobby} stacked={over === "table"} /></div>
+    <!-- (the tutorial goes on by itself) -->
+    {#if !session.scripted}
+      <div class="next"><MinWait {lobby} stacked={over === "table"} /></div>
+    {/if}
   </div>
 {/if}
 

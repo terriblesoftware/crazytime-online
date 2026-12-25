@@ -205,7 +205,7 @@
   const k = $derived((w - 8) / 1000);
 </script>
 
-<div class="hatch" style:width="{w}px" style:height="{h}px">
+<div class="hatch" data-moving={(T > 0 && !there) || undefined} style:width="{w}px" style:height="{h}px">
   <!-- made ahead, so opening does not stall -->
   {#if host && w > 0}
     <div

@@ -103,7 +103,11 @@ export class AudioEngine {
     const ctx = this.#context;
     const out = this.#sfxGain;
     if (!ctx || !out || this.#sfxVolume <= 0) return;
-    SYNTHS[sfx](new Voice(ctx, out));
+    try {
+      SYNTHS[sfx](new Voice(ctx, out));
+    } catch {
+      // a sound that cannot be made is left out: the game goes on
+    }
   }
 
   #sample(name: "tick" | "tack"): void {

@@ -131,7 +131,8 @@
   // ---- reading a pile: its top card lifts up to read while hovered (mouse), or after a tap
   // (touch) until tapped again or anywhere else (as the classic table's hover does)
   function hover(event: PointerEvent, player: PlayerId, over: boolean) {
-    if (event.pointerType !== "mouse") return;
+    // (in the tutorial the robot's words may be there, and the pointer happens to be over a pile)
+    if (event.pointerType !== "mouse" || session.scripted) return;
     if (over) peek = player;
     else if (peek === player) peek = null;
   }
@@ -254,6 +255,7 @@
           {@const face = faceOf(top)}
           <button
             class="read"
+            data-reads
             aria-label={t.min.readCard(seat.name)}
             aria-pressed={peek === seat.id}
             onpointerenter={(e) => {

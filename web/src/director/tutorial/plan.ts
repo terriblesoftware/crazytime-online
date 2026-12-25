@@ -71,7 +71,9 @@ interface Beside extends Held {
 
 const ALONG = [0, 0.25, 0.5, 0.75, 1] as const;
 /** what a pose takes up on the screen */
-function taken(pose: Pose): Taken {
+const headOf = (hx: number, hy: number, z = 1): Box => around(hx, hy, HEAD * 0.93 * z);
+const mastOf = (x: number, sy: number): Box => [x - 5, 0, 10, sy];
+function armOf(pose: Pose): Box[] {
   const f = forward(solve(pose));
   const arm: Box[] = [];
   for (const [a, b] of [
@@ -79,12 +81,13 @@ function taken(pose: Pose): Taken {
     [f.elbow, f.wrist],
   ] as const)
     for (const k of ALONG) arm.push(around(mix(a[0], b[0], k), mix(a[1], b[1], k), 6));
-  return {
-    head: around(pose.hx, pose.hy, HEAD * 0.93 * (pose.z ?? 1)),
-    arm,
-    mast: [pose.x - 5, 0, 10, pose.sy],
-  };
+  return arm;
 }
+const taken = (pose: Pose): Taken => ({
+  head: headOf(pose.hx, pose.hy, pose.z),
+  arm: armOf(pose),
+  mast: mastOf(pose.x, pose.sy),
+});
 
 /** how far a box is from the edge of a head at (x, y) */
 const gapTo = (b: Box, x: number, y: number) =>
@@ -99,40 +102,67 @@ export function plan(stage: Stage): Plan {
   const { w, h, target, keep, soft, clear, words, said = null, straight = false, lean = 1 } = stage;
   const never = target ? [target, ...keep] : keep;
 
-  const covers = (b: Taken): number => {
+  // what is wrong with where each part of it is
+  const headCovers = (head: Box): number => {
     let c = 0;
-    for (const r of never) {
-      c += shared(b.head, r) * 30 + shared(b.mast, r) * 12;
-      for (const p of b.arm) c += shared(p, r) * 12;
-    }
-    for (const r of soft) c += shared(b.head, r) * 0.05 + shared(b.mast, r) * 0.05;
-    for (const r of clear) c += shared(b.mast, r) * 0.12 + shared(b.head, r) * 0.012;
-    const [x, y, size] = b.head;
-    c +=
+    for (const r of never) c += shared(head, r) * 30;
+    for (const r of soft) c += shared(head, r) * 0.05;
+    for (const r of clear) c += shared(head, r) * 0.012;
+    const [x, y, size] = head;
+    return (
+      c +
       (Math.max(0, 3 - x) +
         Math.max(0, 9 - y) +
         Math.max(0, x + size + 3 - w) +
         Math.max(0, y + size + 3 - h)) *
-      400;
-    for (const p of b.arm) c += Math.max(0, -p[0] - 8, p[0] + p[2] - w - 8) * 30;
+        400
+    );
+  };
+  const mastCovers = (mast: Box): number => {
+    let c = 0;
+    for (const r of never) c += shared(mast, r) * 12;
+    for (const r of soft) c += shared(mast, r) * 0.05;
+    for (const r of clear) c += shared(mast, r) * 0.12;
     return c;
   };
+  const armCovers = (arm: readonly Box[]): number => {
+    let c = 0;
+    for (const p of arm) {
+      for (const r of never) c += shared(p, r) * 12;
+      c += Math.max(0, -p[0] - 8, p[0] + p[2] - w - 8) * 30;
+    }
+    return c;
+  };
+  const covers = (b: Taken): number => headCovers(b.head) + mastCovers(b.mast) + armCovers(b.arm);
   /** the ways the arm can hold the head there, best first */
   const holds = (head: Omit<Pose, "x" | "sy" | "bend">, many: number, reach: number): Held[] => {
-    const all: Held[] = [];
+    const best: Held[] = [];
     const [wx, wy] = wristOf(head);
+    const box = headOf(head.hx, head.hy, head.z);
+    const cost = headCovers(box);
     for (const ox of FEET_X)
       for (const oy of FEET_Y) {
         const [x, sy] = [clamp(wx + ox, 4, w - 4), Math.max(SHOULDER, wy - oy)];
         const far = Math.hypot(wx - x, wy - sy);
         if (far < 20 || far > BONE * 2 - 3) continue;
+        // (thousands of these are tried: the arm, which takes longest, only where it can still win)
+        const worst = () => (best.length < many ? Infinity : (best.at(-1)?.cost ?? Infinity));
+        let least = cost + sy * 0.03 + Math.abs(far - reach) * 0.4;
+        if (least >= worst()) continue;
+        const mast = mastOf(x, sy);
+        least += mastCovers(mast);
         for (const bend of [1, -1]) {
+          if (least >= worst()) break;
           const pose = { ...head, x, sy, bend };
-          const body = taken(pose);
-          all.push({ pose, taken: body, cost: covers(body) + sy * 0.03 + Math.abs(far - reach) * 0.4 });
+          const arm = armOf(pose);
+          const held = { pose, taken: { head: box, arm, mast }, cost: least + armCovers(arm) };
+          if (held.cost >= worst()) continue;
+          const at = best.findIndex((other) => other.cost > held.cost);
+          best.splice(at < 0 ? best.length : at, 0, held);
+          best.length = Math.min(best.length, many);
         }
       }
-    return all.sort((a, b) => a.cost - b.cost).slice(0, many);
+    return best;
   };
   /** beside the thing, turned to it */
   const beside = (t: Box): Beside[] => {

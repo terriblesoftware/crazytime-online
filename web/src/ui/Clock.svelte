@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { session } from "$app/session.svelte";
   import { t } from "$i18n/en";
   import { readTypedDigits } from "$protocol/counts";
   import type { ClockState } from "$input/clock";
@@ -85,6 +86,7 @@
   onBump(
     () => shake,
     () =>
+      session.settings.animations &&
       lcd?.animate(
         [
           { transform: "translateX(-0.6cqmin)" },
@@ -167,7 +169,8 @@
 
 <style>
   /* inert: dimmer, nothing reacts */
-  .clock.disabled {
+  .clock.disabled,
+  .clock:has(:global(.barred)) {
     filter: saturate(0.55) brightness(0.8);
   }
   .clock.behind {

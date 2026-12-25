@@ -145,7 +145,6 @@ export function handPixels(kind: HandKind, skin: HandSkin = DEFAULT_SKIN): Pixel
   return kind === "left" ? out.map(([x, y, c]) => [HAND_W - 1 - x, y, c]) : out;
 }
 
-/** crisp SVG markup for DOM use */
 /**
  * Where the arm runs across the sprite, as a fraction of its width (the middle of the forearm's
  * bottom rows): anchoring there makes a hand point straight at its tip, with no sideways offset.
@@ -158,11 +157,20 @@ export function handAxisX(kind: HandKind): number {
   return (Math.min(...xs) + Math.max(...xs) + 1) / 2 / HAND_W;
 }
 
+const svgs = new Map<string, string>();
+/** crisp SVG markup for DOM use: one shape for all pixels of a colour (thousands of elements otherwise) */
 export function handSvg(kind: HandKind, skin: HandSkin = DEFAULT_SKIN): string {
-  const rects = handPixels(kind, skin)
-    .map(([x, y, c]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${c}"/>`)
-    .join("");
-  return `<svg viewBox="0 0 ${HAND_W} ${HAND_H}" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
+  const key = `${kind} ${skinKey(skin)}`;
+  let svg = svgs.get(key);
+  if (svg === undefined) {
+    const shapes = new Map<string, string>();
+    for (const [x, y, colour] of handPixels(kind, skin))
+      shapes.set(colour, `${shapes.get(colour) ?? ""}M${x} ${y}h1v1h-1z`);
+    const paths = [...shapes].map(([colour, d]) => `<path fill="${colour}" d="${d}"/>`).join("");
+    svg = `<svg viewBox="0 0 ${HAND_W} ${HAND_H}" shape-rendering="crispEdges" aria-hidden="true">${paths}</svg>`;
+    svgs.set(key, svg);
+  }
+  return svg;
 }
 
 /** 1px-per-pixel canvas for textures (scale with nearest-neighbour filtering) */

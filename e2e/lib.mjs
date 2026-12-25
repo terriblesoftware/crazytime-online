@@ -81,6 +81,8 @@ export async function hostWithBots(page, url, bots) {
   await page.getByRole("button", { name: "HOST GAME" }).click();
   // hosting seats you straight at the table; bots join from the Lobby tab (here: by message)
   await page.locator(".square").waitFor();
+  // (the arrival lies over it and takes the pointer until its doors are open)
+  await page.locator(".arrival").waitFor({ state: "detached", timeout: 30000 });
   for (const level of bots) {
     await page.evaluate((l) => globalThis.__session.addBot(l), level);
     await page.waitForTimeout(120);

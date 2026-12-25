@@ -82,11 +82,16 @@
     // somebody else is the host now
     if (!host) hatch.open = false;
   });
+  $effect(() => () => {
+    hatch.reset();
+  });
   const won = $derived(play.canWin ? () => play.declareWin() : undefined);
 
   function keydown(event: KeyboardEvent) {
     if (play.key(event) || event.repeat) return;
-    if (event.key === "Escape" && menu) menu = false;
+    if (event.key !== "Escape") return;
+    if (menu) menu = false;
+    else inviting = false;
   }
 
   /** you chose to watch: no error button, no keypad, and the table has all the room */
@@ -435,7 +440,7 @@
   .error-btn:disabled {
     cursor: default;
   }
-  .error-btn:disabled .cap {
+  .error-btn:is(:disabled, :global(.barred)) .cap {
     background: none;
     box-shadow: inset 0 0 0 1.5px var(--m-line);
     color: var(--m-muted);
@@ -454,7 +459,7 @@
     color: inherit;
     font: 700 calc(13px * var(--k)) / 1.5 var(--m-font);
   }
-  .error-btn:disabled kbd {
+  .error-btn:is(:disabled, :global(.barred)) kbd {
     background: var(--m-raised);
   }
   /* short landscape phones: table on the left, error and keypad stacked on the right */
@@ -590,6 +595,7 @@
     left: 50%;
     top: 50%;
     z-index: 9;
+    transform: translate(-50%, -50%);
     padding: 10px 22px;
     border-radius: 24px;
     background: var(--m-accent);

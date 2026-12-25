@@ -93,7 +93,7 @@ html.min .m-btn {
 html.min .m-btn:active:not(:disabled) {
   translate: 0 2px;
 }
-html.min .m-btn:disabled {
+html.min .m-btn:is(:disabled, .barred) {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -211,7 +211,7 @@ html.min .m-switch:checked::after {
   translate: 22px 0;
   background: var(--m-on-accent);
 }
-html.min .m-switch:disabled {
+html.min .m-switch:is(:disabled, .barred) {
   cursor: default;
   opacity: 0.55;
 }

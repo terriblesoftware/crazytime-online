@@ -633,7 +633,7 @@ export const en = {
     button: "Tutorial",
     /** the robot's name */
     robot: "??:??",
-    skip: "Skip",
+    skip: "Skip tutorial",
     next: "Next",
     ok: "OK",
     done: "Start playing",

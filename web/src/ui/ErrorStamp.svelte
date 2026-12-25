@@ -71,6 +71,11 @@
       stamp 140ms ease-in backwards,
       away var(--hold) linear forwards;
   }
+  /* animations off: up for as long as the splash is, instead of faded away at once */
+  :global(:root.still) .dim,
+  :global(:root.still) .ink {
+    animation: none;
+  }
   b {
     display: block;
     font: 700 8cqmin/0.95 var(--font-pix);

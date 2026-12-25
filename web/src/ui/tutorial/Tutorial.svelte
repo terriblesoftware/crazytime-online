@@ -12,7 +12,7 @@
   import { getSpace } from "$space/engine";
   import { ON_TABLE } from "$ui/tutorial/guides";
   import { Rig } from "$ui/tutorial/rig";
-  import { marks, tutorial } from "$ui/tutorial/tutorial.svelte";
+  import { find, tutorial } from "$ui/tutorial/tutorial.svelte";
   import { zoom } from "$ui/zoom.svelte";
 
   /**
@@ -85,16 +85,6 @@
   const AIR = 12;
   const SPACE = " ";
 
-  function find(names: readonly string[]): Element | null {
-    for (const name of names)
-      for (const element of document.querySelectorAll(marks([name])))
-        if (
-          element.getClientRects().length > 0 &&
-          element.checkVisibility({ visibilityProperty: true, opacityProperty: true })
-        )
-          return element;
-    return null;
-  }
   /** the part of it that is on the screen */
   function boxOf(element: Element): Box | null {
     const r = element.getBoundingClientRect();
@@ -114,13 +104,21 @@
     readonly turn: number;
     readonly round: number;
   }
+  /** the light goes round its corners as it does itself: all the way round a round key */
+  function roundOf(element: Element, [, , w, h]: Box): number {
+    const corner = getComputedStyle(element).borderTopLeftRadius;
+    const size = parseFloat(corner) || 0;
+    if (size === 0) return minimal ? 14 : 4;
+    const own = element instanceof HTMLElement && element.offsetWidth > 0 ? w / element.offsetWidth : 1;
+    return Math.min(corner.endsWith("%") ? (size / 100) * Math.min(w, h) : size * own, w / 2, h / 2) + 6;
+  }
   /** what is drawn on the table says how it lies there (Square.svelte): that, and nothing next to it */
   function holeOf(element: Element): Hole[] {
     const box = boxOf(element);
     if (!box) return [];
     if (!(element instanceof HTMLElement) || element.dataset["turn"] === undefined) {
       const [x, y, w, h] = box;
-      return [{ box: [x - 6, y - 6, w + 12, h + 12], turn: 0, round: minimal ? 14 : 4 }];
+      return [{ box: [x - 6, y - 6, w + 12, h + 12], turn: 0, round: roundOf(element, box) }];
     }
     const { turn, round } = element.dataset;
     const r = element.getBoundingClientRect();
@@ -173,8 +171,16 @@
   let telling: Act | null = $state.raw(null);
   let out = $state(0);
   let untilNext = 0;
+  /** they can be read now */
+  const readable = $derived(telling !== null && telling === now && !tutorial.passing);
   /** what stays bright, and the dark patch behind the words: as far as they are out */
   let holes: readonly Hole[] = $state.raw([]);
+  /** the act that light is for */
+  let litFor: Act | null = $state.raw(null);
+  /** it is dark around them */
+  let dims = $state(false);
+  // (what the light of the theme popup was on is gone with it)
+  const lightOn = $derived(litFor === "theme" && now !== "theme" ? [] : holes);
   let patch: { x: number; y: number; w: number; foot: number } | null = $state.raw(null);
   let spread = $state.raw({ w: 0, h: 0 });
 
@@ -190,6 +196,12 @@
   /** what is pointed at, brought into sight once */
   let shown: Element | null = null;
   let shownAt = 0;
+  /** where it was on the last frame; null: it has only just come up */
+  let shownIn: Box | null = null;
+  /** it has come to rest: what moves it now is a press */
+  let arrived = false;
+  /** what the light is on: it goes out with it */
+  let litOn: Element | null = null;
   /** since when everything has stood still, and since when it has been waited for */
   let last: { step: Act | null; target: Box | null } = { step: null, target: null };
   let stillAt = 0;
@@ -202,6 +214,13 @@
   const GIVES_UP = 4000;
   /** ms in which what it is in may still be unfolding */
   const UNFOLDS = 500;
+  /** ms the light, and the dark, stay as they were while what comes next is still coming up (the hatch
+      opens for a while): or they would flash */
+  const LINGERS = 120;
+  const STAYS_DARK = 1500;
+  /** ms in which something new may come sliding in: it is lit once it is there, a light runs after it */
+  const SLIDES = 1500;
+  let litAt = 0;
 
   /** the words are over it */
   const under = (box: Box) =>
@@ -212,6 +231,21 @@
         Math.hypot(a[0] - b[0], a[1] - b[1]) > 6 || Math.abs(a[2] - b[2]) > 12 || Math.abs(a[3] - b[3]) > 12
       : a !== b;
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+  /** it, or what it is in, is on its way somewhere: a sheet that slides in, the hatch that opens */
+  function moves(element: Element): boolean {
+    if (element.closest("[data-moving]")) return true;
+    for (let e: Element | null = element; e; e = e.parentElement)
+      for (const { effect, playState } of e.getAnimations())
+        if (
+          playState === "running" &&
+          effect instanceof KeyframeEffect &&
+          Number.isFinite(effect.getComputedTiming().endTime) &&
+          effect.getKeyframes().some((frame) => "transform" in frame || "translate" in frame)
+        )
+          return true;
+    return false;
+  }
 
   /** looks at what is on the screen, and goes on to whatever is next */
   function follow(at: number): void {
@@ -225,12 +259,27 @@
       return;
     }
     const element = find(guide.at);
-    if (element !== shown) shownAt = at;
+    if (element !== shown) {
+      shownAt = at;
+      shownIn = null;
+      arrived = false;
+    }
     if (element && at - shownAt < UNFOLDS) bringUp(element);
     shown = element;
     const target = element && boxOf(element);
+    const slides =
+      target !== null &&
+      !arrived &&
+      at - shownAt < SLIDES &&
+      ((element !== null && moves(element)) ||
+        (shownIn !== null && Math.hypot(target[0] - shownIn[0], target[1] - shownIn[1]) > 1.5));
+    if (target !== null && shownIn !== null && !slides) arrived = true;
+    shownIn = target;
     if (step !== last.step) movingAt = at;
-    const ready = (guide.at.length === 0 || target !== null) && (!guide.with || find([guide.with]) !== null);
+    const ready =
+      !tutorial.passing &&
+      (guide.at.length === 0 || target !== null) &&
+      (!guide.with || find([guide.with]) !== null);
     if (step !== last.step || far(target, last.target) || !ready) {
       if (stillAt !== 0) movingAt = Math.max(movingAt, stillAt);
       last = { step, target };
@@ -239,17 +288,27 @@
     }
     // the light goes over at once, and follows
     const alone = guide.close !== undefined && rig.aim !== null;
-    const lit = ready
-      ? [
-          ...(element ? holeOf(element) : []),
-          ...(alone ? [] : holesOf([...(guide.show ?? []), ...(guide.bright ?? [])])),
-        ]
-      : [];
-    if (!same(lit, holes)) holes = lit;
+    const lit =
+      ready && !slides
+        ? [
+            ...(element ? holeOf(element) : []),
+            ...(alone ? [] : holesOf([...(guide.show ?? []), ...(guide.bright ?? [])])),
+          ]
+        : [];
+    const passing = tutorial.passing;
+    if (ready) litAt = at;
+    dims = ready || at - litAt < STAYS_DARK;
+    // (while the next thing is still coming up, the light stays where it was, if that is still there)
+    const lingers = !ready && !passing && at - litAt < LINGERS && litOn?.isConnected === true;
+    if (!lingers) {
+      if (!same(lit, holes)) holes = lit;
+      litFor = step;
+      litOn = element;
+    }
 
-    if (guide.with && !ready) {
-      // (they come and go with it)
-      if (telling === step) {
+    if (guide.with && (!ready || passing)) {
+      // (they come and go with it; but a turned phone only draws it anew)
+      if (telling === step && (passing || at - litAt >= LINGERS)) {
         hush();
         laid = null;
       }
@@ -428,7 +487,9 @@
   function interlude(): void {
     hush();
     laid = acted = null;
-    holes = [];
+    // (the light stays where it is while the dark around it goes: or it would get dark there first)
+    litOn = null;
+    dims = false;
     if (!rig.here) return;
     if (!tutorial.telling) {
       rig.leave();
@@ -459,7 +520,8 @@
       leaves = "watches";
       hush();
       laid = acted = null;
-      holes = [];
+      litOn = null;
+      dims = false;
       if (rig.here) {
         rig.stop();
         rig.aim = rig.gaze = null;
@@ -550,7 +612,7 @@
     };
   });
   $effect(() => {
-    tutorial.shown = telling !== null && telling === now;
+    tutorial.shown = readable;
   });
   onBump(
     () => tutorial.shake,
@@ -630,15 +692,16 @@
   class:whisper={telling === "hit"}
   data-tutorial-busy={busy}
 >
-  <svg class="dark" class:on={holes.length > 0 || tutorial.guide?.at.length === 0} aria-hidden="true">
+  <!-- (after the theme popup, which was dark around it too, it is dark at once) -->
+  <svg class="dark" class:on={dims} class:stays={now === "host" && !greets} aria-hidden="true">
     <mask id="tutorial-holes" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
       <rect width="100%" height="100%" fill="#fff" />
-      {#each holes as hole, i (i)}{@render lit(hole)}{/each}
+      {#each lightOn as hole, i (i)}{@render lit(hole)}{/each}
     </mask>
     <!-- (the words' patch is over what is bright, where they have to be) -->
     <mask id="tutorial-seen" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
       <rect width="100%" height="100%" fill="#fff" />
-      {#each holes.filter(({ box }) => !under(box)) as hole, i (i)}{@render lit(hole)}{/each}
+      {#each lightOn.filter(({ box }) => !under(box)) as hole, i (i)}{@render lit(hole)}{/each}
     </mask>
     <rect
       class="dim"
@@ -648,7 +711,7 @@
       mask="url(#tutorial-holes)"
     />
     <g mask="url(#tutorial-seen)">
-      {#if patch && telling !== null}
+      {#if patch && readable}
         <g class="patch">
           <rect x={patch.x - 14} y={patch.y - 10} width={spread.w + 28} height={spread.h + 20} rx="20" />
           <rect
@@ -683,7 +746,7 @@
       data-tutorial-box
       role="status"
       bind:this={bubble}
-      style:visibility={telling === now ? "visible" : "hidden"}
+      style:visibility={readable ? "visible" : "hidden"}
     >
       <span class="name" aria-hidden="true">{t.tutorial.robot}</span>
       {#each words as line, i (i)}
@@ -762,6 +825,9 @@
   .dark.on .dim {
     opacity: 1;
   }
+  .dark.stays .dim {
+    transition: none;
+  }
   .patch {
     fill: var(--behind);
     filter: blur(8px);
@@ -828,6 +894,7 @@
     font: 16px/1.35 var(--font-body);
     text-decoration: underline;
     text-underline-offset: 3px;
+    white-space: nowrap;
   }
   .skip:hover {
     color: var(--said);

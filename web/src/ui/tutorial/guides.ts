@@ -141,8 +141,8 @@ export function guideFor(id: StepId, now: Now): Guide {
       return { at: ["shred-no", CARD, "rules"], show: ["reader"], then: "reader", dim: DARK };
     case "shred":
       return {
-        at: ["shred-yes", ...(now.rule === ABSURD.id ? ["shredder"] : [CARD]), "rules"],
-        also: [CARD, "shredder"],
+        // (once it is open it stays open: a double click would close it again)
+        at: ["shred-yes", now.rule === ABSURD.id ? "shredder" : CARD, "rules"],
         show: ["rule-text"],
         keep: [CARD],
         bright: [`opened-${String(ABSURD.id)}`, "reader"],
@@ -157,13 +157,15 @@ export function guideFor(id: StepId, now: Now): Guide {
     case "own": {
       // (minimal: the button of that name adds a random one)
       const add = classic ? "add-rule" : "add-own";
+      const cards =
+        now.green && now.red
+          ? [add]
+          : now.green
+            ? ["pile-effect", "pick-effect"]
+            : ["pile-criteria", "pick-criteria"];
       return {
-        at:
-          now.green && now.red
-            ? [add]
-            : now.green
-              ? ["pile-effect", "pick-effect"]
-              : ["pile-criteria", "pick-criteria"],
+        // (and the way back to them, should they ever be put away)
+        at: [...cards, "own-rule", "rules"],
         also: ["cards", add],
         not: ["cards-close"],
         keys: (event) => event.key !== "Escape",

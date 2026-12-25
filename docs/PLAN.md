@@ -516,9 +516,11 @@ which exists only here, teaches reading and shredding, then a random rule, your 
 the settings are. At the end the lobby is hosted for real with the bots and the rules you made, and shown
 only once it is all there; whoever came by an invite link joins that lobby instead. A first visit asks "Have you
 played before?", it can be skipped at every step and started from the start screen, and a reload goes on from the start
-of the part you were in. The words are said by a robot, "??:??" (user, 2026-12-25): a clock with a red eye for a screen, on an arm that
+of the part you were in. What is pressed twice in a row counts once, also when the second press would land on what
+the next step asks for, and neither a sound that cannot be made nor a drawing that fails stops it. The words are said by a robot, "??:??" (user, 2026-12-25): a clock with a red eye for a screen, on an arm that
 rides along the ceiling. It peeks in and comes straight down, says its words beside its head, one by one and without a box, and
-stretches over to point with its face and both hands, while everything else gets dark; at the end it goes up again. It
+stretches over to point with its face and both hands, while everything else gets dark (the light has the shape of what it
+is on, waits until that has come to rest, and it stays dark from one step to the next); at the end it goes up again. It
 follows the pointer now and then, flinches when the pointer comes near and does something at random when clicked; what works in the
 game always comes before it. Its lines stay plain. The big smile (one ^ for an eye) is kept for three moments: the mistake reported, the match
 won, and the end. When you host, it leaves before the arrival takes you: up into the saucer, or into its ceiling before the doors open. Where it goes is planned from
@@ -527,11 +529,20 @@ ui/tutorial/acts, its drawings in theme/art/robot*. Without animations it is sim
 is kept in docs/character, which the game does not use (e2e/tutorial.mjs). The server's own
 logic plays the scripted match too and has to send the very same messages (server/tests/tutorial.rs), so the tutorial
 cannot teach what the game would not do. Within a step the words keep their place, and only the robot
-moves, and they show only once what they are about stands still (user, 2026-12-24). A won match, in both looks (user, 2026-12-24: the
+moves, and they show only once what they are about stands still (user, 2026-12-24). With animations off
+nothing waits for a move that is not made, and what only flashes otherwise stays: the red frame round the table while
+the time runs out, the error stamp (e2e/stillui.mjs; the tutorial with STILL=1). What a step does not ask for
+is dead: no hover, no press, and the look a dead key has (class `barred`; user, 2026-12-25). A won match, in both looks (user, 2026-12-24: the
 wait was too long and the win looked broken): classic keeps the cards on the table while the winner says "I won!" (0.6 s),
 then the plate is put down with one burst of gears out of its cup; the new rule comes after 1.8 s (director/presentation), and
 the minimal look's final count only after that rule In the tutorial a new rule stays in front until the tutorial's own button (or Enter) goes on: no click beside
-it and no other key closes it, and Enter does nothing before the words can be read (user, 2026-12-24). · D81 performance switches
+it and no other key closes it, and Enter does nothing before the words can be read (user, 2026-12-24). · D117 (user, 2026-12-25: a flat
+flip looked like turning a sheet of stiff paper) at the bottom edge the hand turns over as a solid thing: its parts get
+their shape and pixels from the two sprites and a thickness, and roll about the arm while the fingers curl
+(theme/art/handTurn, 240 ms; at rest the sprites themselves show) · D118
+(2026-12-25) less work in one frame: a hand is one shape per colour, not one element per pixel (theme/art/hands; that
+was nine tenths of the page); rule cards find their text size in step, with one layout for all (ui/together); the
+cards behind the shut hatch get their print a few at a time once you are in (hatch/Piles) · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

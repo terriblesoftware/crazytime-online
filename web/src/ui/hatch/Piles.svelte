@@ -5,6 +5,8 @@
   import { hatch } from "$ui/hatch/hatch.svelte";
   import Sheet from "$ui/hatch/Sheet.svelte";
   import type { RuleSide } from "$ui/ruleWording";
+  import { tutorial } from "$ui/tutorial/tutorial.svelte";
+  import { whenIdle } from "$lib/idle";
 
   /**
    * The cabinet behind the hatch, seen from the front. On its shelf lie two piles, one card
@@ -23,6 +25,16 @@
   /** above the shelf; below it there is always the same room for the slots */
   const above = $derived(height - SHELF - SLOT - 82);
   const card = $derived(Math.floor(Math.min(330, above - 26 - most * EDGE)));
+
+  /**
+   * How many cards of each pile have their print already. Behind the shut hatch nobody sees them, and
+   * setting the text of them all at once holds up whatever is moving: a few at a time, once you are in
+   */
+  let printed = $state(0);
+  $effect(() => {
+    if (printed < most && !tutorial.covered) return whenIdle(() => (printed += 2), 100);
+    return undefined;
+  });
 
   let at: Record<RuleSide, number> = $state({ criteria: 0, effect: 0 });
   let hot: RuleSide | null = $state(null);
@@ -112,7 +124,9 @@
             (n < now ? card : 0)}px)"
         >
           <span class="edge"></span>
-          <span class="face"><Sheet {text} {side} size={card} /></span>
+          <span class="face">
+            {#if n < printed || hatch.open}<Sheet {text} {side} size={card} />{/if}
+          </span>
         </span>
       {/each}
     </button>

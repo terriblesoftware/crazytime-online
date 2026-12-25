@@ -44,8 +44,10 @@ class Play {
   showVerdict = $state(false);
   /** somebody just won the match (minimal look: the gold table and the final count) */
   showWinner = $state(false);
-  /** server time they won */
-  #wonAt = $state(0);
+  /** the winner has only just been shown: nothing else comes over them yet */
+  winnerFirst = $state(false);
+  /** the winner is just saying so: the classic table is still as it was */
+  winnerSays = $state(false);
   /** rules waiting for their reveal, first one showing */
   reveals: RuleInfo[] = $state([]);
   /** server time, updated every frame while a table is mounted */
@@ -77,6 +79,8 @@ class Play {
           const splash = { reporter: cue.player, key: ++this.#keys };
           this.splash = splash;
           this.showVerdict = false;
+          // (a report right at the start of a round: no NEW ROUND over it)
+          this.roundBanner = 0;
           setTimeout(() => {
             // by its key: the state holds a proxy, never the object itself
             if (this.splash?.key === splash.key) this.splash = null;
@@ -129,8 +133,7 @@ class Play {
           break;
         case "match-end":
           this.hits = [];
-          this.showWinner = typeof cue.end === "object";
-          this.#wonAt = this.now = session.serverNow();
+          this.#showWinner(typeof cue.end === "object");
           break;
         case "declare-win":
         case "pickup":
@@ -146,9 +149,21 @@ class Play {
     this.#rounds++;
     this.hits = [];
     this.showVerdict = false;
-    this.showWinner = false;
+    this.#showWinner(false);
     this.splash = null;
     this.lastCall = null;
+  }
+  #showWinner(on: boolean): void {
+    this.showWinner = this.winnerFirst = this.winnerSays = on;
+    if (!on) return;
+    // (their own timers: what comes next must not hang on the server's clock, or on a frame)
+    const round = this.#rounds;
+    const later = (ms: number, then: () => void) =>
+      setTimeout(() => {
+        if (this.#rounds === round) then();
+      }, ms);
+    later(WINNER_SAYS_MS, () => (this.winnerSays = false));
+    later(WINNER_FIRST_MS, () => (this.winnerFirst = false));
   }
 
   /** a player who hits again (another way) moves their hand, in its place in the stack */
@@ -161,16 +176,6 @@ class Play {
   /** the NEW ROUND banner is up (only just after the start, also when a look is switched to) */
   get bannerUp(): boolean {
     return this.roundBanner > 0 && this.now - this.roundBanner < BANNER_MS;
-  }
-
-  /** the winner has only just been shown: nothing else comes over them yet */
-  get winnerFirst(): boolean {
-    return this.showWinner && this.now - this.#wonAt < WINNER_FIRST_MS;
-  }
-
-  /** the winner is just saying so: the classic table is still as it was */
-  get winnerSays(): boolean {
-    return this.showWinner && this.now - this.#wonAt < WINNER_SAYS_MS;
   }
 
   get lobby(): LobbyModel | null {
@@ -194,8 +199,9 @@ class Play {
   attach(): () => void {
     if (this.#mounted++ === 0) {
       const loop = () => {
-        this.#tickFrame();
+        // (asked for first: one frame that fails must not be the last)
         this.#frame = requestAnimationFrame(loop);
+        this.#tickFrame();
       };
       this.#frame = requestAnimationFrame(loop);
     }

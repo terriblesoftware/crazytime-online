@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+  import { session } from "$app/session.svelte";
   import { HAZE_MS, bayDoor } from "$theme/art/bayDoor";
   import { patientStep } from "$lib/patience";
   import { getSpace } from "$space/engine";
@@ -138,6 +140,19 @@
       cancelAnimationFrame(frame);
       door.canvas.remove();
     };
+  });
+
+  // the settings may change under it: without animations there is no arrival, and without the 3D space
+  // nobody comes to take you
+  $effect(() => {
+    const { animations, backdrop } = session.settings;
+    untrack(() => {
+      if (!animations) {
+        build();
+        open();
+        done();
+      } else if (phase === "abduct" && backdrop !== "space") skip();
+    });
   });
 
   /** skip: straight to the doors opening, and then past them */

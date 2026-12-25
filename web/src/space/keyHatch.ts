@@ -216,12 +216,12 @@ function clearOut(): void {
 
 /**
  * Does the slow part of the first hatch ahead (its graphics context, the room it mirrors, its
- * shaders: nearly half a second) by drawing one that nobody sees.
+ * shaders, a picture as large as the screen: over half a second) by drawing one that nobody sees.
  */
 export function warmHatch(): void {
   if (studio) return;
   const hatch = new KeyHatch(90, 120, new Image());
-  const view = { width: 200, height: 200, x: 0, y: 0, scale: 1 };
+  const view = { width: innerWidth, height: innerHeight, x: 0, y: 0, scale: 1 };
   hatch.draw(view, { insert: 1, turn: 0, open: 0 });
   hatch.dispose();
 }
@@ -421,8 +421,15 @@ export class KeyHatch {
   draw(view: HatchView, pose: HatchPose): void {
     const { width, height, scale } = view;
     const r = this.#renderer;
-    r.setPixelRatio(devicePixelRatio);
-    r.setSize(width, height);
+    // (a new size makes a new picture to draw on, which holds everything up: only when it is one)
+    const sharp = devicePixelRatio;
+    const { canvas } = this;
+    if (canvas.width !== Math.floor(width * sharp) || canvas.height !== Math.floor(height * sharp)) {
+      r.setPixelRatio(sharp);
+      r.setSize(width, height, false);
+    }
+    canvas.style.width = `${String(width)}px`;
+    canvas.style.height = `${String(height)}px`;
 
     // the eye is right before the keyhole, wherever that is on the screen
     const c = this.#camera;

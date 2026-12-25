@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { ON_PHONE, session } from "$app/session.svelte";
   import Game from "$ui/Game.svelte";
   import NetBanner from "$ui/NetBanner.svelte";
@@ -41,7 +42,11 @@
     tutorial.covered = hidden;
   });
   // before the DOM updates, so the lobby is never drawn without the cutscene over it
+  // in the tutorial, whatever the step does not ask for is dead
+  $effect(() => (tutorial.guards ? untrack(() => tutorial.bar()) : undefined));
   $effect.pre(() => {
+    // the lobby is gone before you were in it: the next one starts anew
+    if (!lobby) arrival = hidden = held = false;
     if (lobby && session.arriving) {
       session.arriving = false;
       // the minimal look has a flat background and no cutscene

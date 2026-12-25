@@ -95,8 +95,8 @@
       transform 220ms steps(5),
       opacity 180ms steps(4);
   }
-  .unit:hover:not(.disabled) .glass,
-  .unit:focus-within:not(.disabled) .glass,
+  .unit:hover:not(.disabled, :has(:global(.barred))) .glass,
+  .unit:focus-within:not(.disabled, :has(:global(.barred))) .glass,
   .slamming .glass {
     transform: rotateX(70deg) translateY(-6%);
     opacity: 0;
@@ -104,7 +104,8 @@
   .disabled .hit {
     cursor: default;
   }
-  .disabled canvas:not(.glass) {
+  .disabled canvas:not(.glass),
+  .hit:global(.barred) canvas {
     filter: saturate(0.35) brightness(0.7);
   }
 </style>

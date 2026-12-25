@@ -227,7 +227,7 @@
   .plus::after {
     rotate: 90deg;
   }
-  .step:disabled {
+  .step:is(:disabled, :global(.barred)) {
     opacity: 0.35;
     cursor: default;
   }

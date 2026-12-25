@@ -142,6 +142,9 @@ export interface Spot {
   readonly round: number;
 }
 
+/** where the portal clock's hands rest with animations off: ten past ten */
+const STILL_AT = 10 * 360 + 60;
+
 export class TableScene {
   readonly #app: Application;
   readonly #hooks: TableHooks;
@@ -200,6 +203,8 @@ export class TableScene {
   #portalAngle = 0;
   #portalSwirl = 0;
   #portalTime = 0;
+  /** the urgency it was last painted for with animations off */
+  #portalStill: number | null = null;
   /** ms since the clock was last painted */
   #portalWait = 0;
   /** dev only: a fixed urgency to preview the melt */
@@ -1434,7 +1439,19 @@ export class TableScene {
     this.#portalWait = 0;
     const ctx = this.#portalCanvas.getContext("2d", TEXTURE_CANVAS);
     if (!ctx) return;
-    const u = this.#urgencyPreview ?? this.#urgency;
+    let u = this.#urgencyPreview ?? this.#urgency;
+    if (this.#still) {
+      // animations off: no ticking and no turning, but it still melts as the time runs out, in steps
+      u = Math.round(u * 8) / 8;
+      if (u === this.#portalStill) return;
+      this.#portalStill = u;
+      this.#portalAngle = STILL_AT;
+      this.#portalSwirl = this.#portalTime = 0;
+      paintPortal(ctx, { angle: STILL_AT, swirl: 0, urgency: u, time: 0 });
+      this.#portal.texture.source.update();
+      return;
+    }
+    this.#portalStill = null;
     // the hands tick backwards: about one tick a second when calm, faster and faster as time runs out, then spinning freely
     this.#portalAngle -= dt * (6 + u * u * 1400);
     // the whole clock only starts turning in the last stretch; calm again, it rests upright

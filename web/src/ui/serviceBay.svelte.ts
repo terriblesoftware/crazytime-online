@@ -15,6 +15,9 @@ export const LEAVE_MS = 1250;
 export const RETURN_MS = 900;
 export const SCREW_IN_MS = 800;
 
+/** how long a move takes: with animations off, nothing is waited for */
+const ms = (time: number): number => (session.settings.animations ? time : 0);
+
 class ServiceBay {
   screws: Screw[] = $state(["in", "in", "in", "in"]);
   panel: Panel = $state("held");
@@ -27,7 +30,7 @@ class ServiceBay {
       this.screws[i] = "out";
       session.sfx("clink");
       if (this.screws.every((s) => s === "out")) this.panel = "loose";
-    }, SCREW_MS);
+    }, ms(SCREW_MS));
   }
 
   takeOff(): void {
@@ -37,7 +40,7 @@ class ServiceBay {
     setTimeout(() => {
       this.panel = "off";
       session.sfx("clunk");
-    }, LEAVE_MS);
+    }, ms(LEAVE_MS));
   }
 
   putBack(): void {
@@ -47,11 +50,14 @@ class ServiceBay {
       session.sfx("clunk");
       session.sfx("ratchet");
       this.screws = this.screws.map(() => "returning" as const);
-    }, RETURN_MS);
-    setTimeout(() => {
-      this.screws = this.screws.map(() => "in" as const);
-      this.panel = "held";
-    }, RETURN_MS + SCREW_IN_MS);
+    }, ms(RETURN_MS));
+    setTimeout(
+      () => {
+        this.screws = this.screws.map(() => "in" as const);
+        this.panel = "held";
+      },
+      ms(RETURN_MS + SCREW_IN_MS),
+    );
   }
 }
 

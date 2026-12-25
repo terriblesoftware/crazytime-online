@@ -8,7 +8,8 @@ const check = (label, ok) => {
   if (!ok) process.exitCode = 1;
 };
 await hostWithBots(page, "http://localhost:5173/", ["Level1", "Level1"]);
-await page.waitForTimeout(800);
+// (nothing reaches the table before you have arrived)
+await page.waitForFunction(() => document.querySelector(".arrival") === null, null, { timeout: 40000 });
 // a long turn timeout: on a software GPU the checks below take a while, and the round must not
 // time out (closing the hands) before they are done
 await page.evaluate(() => {

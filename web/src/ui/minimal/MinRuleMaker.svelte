@@ -38,8 +38,9 @@
   let root: HTMLElement | undefined = $state();
   $effect(() => {
     root?.focus();
+    // (still open: a turned phone only draws it anew, with what is picked)
     return () => {
-      hatch.reset();
+      if (!hatch.open) hatch.reset();
     };
   });
 </script>

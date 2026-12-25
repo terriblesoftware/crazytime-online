@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import { look, together, type Trial } from "$ui/together";
+
   // The text is sized relative to the card (cqw), so how much a wording must shrink hardly
   // depends on how big the card is drawn: remembered per wording and size class for every card
   // on the page, so the same rule elsewhere (rack, reader, reveal) does not measure again.
@@ -15,6 +17,26 @@
   const FINE_PANEL = 0.84;
   /** how high a clock card's panel may reach (above it, only the card's border art) */
   const CLOCK_PANEL_TOP = 0.2;
+
+  /** what fits a card's text to its width; null: it fits already */
+  type Fit = (width: number) => Trial | null;
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const cards = new Map<Element, Fit>();
+  // sizes come from the ResizeObserver (reported after layout, for all cards at once), so no card
+  // forces a layout of the whole page just to learn its own size; and all are fitted in step
+  let observer: ResizeObserver | null = null;
+  function watch(panel: Element, fit: Fit): () => void {
+    observer ??= new ResizeObserver((entries) => {
+      together(entries.flatMap(({ target, contentRect }) => cards.get(target)?.(contentRect.width) ?? []));
+    });
+    cards.set(panel, fit);
+    observer.unobserve(panel);
+    observer.observe(panel);
+    return () => {
+      cards.delete(panel);
+      observer?.unobserve(panel);
+    };
+  }
 </script>
 
 <script lang="ts">
@@ -54,10 +76,8 @@
       b.style.height = `${String(h * 100)}%`;
       b.classList.toggle("grown", g > 1);
     };
-    // sizes come from the ResizeObserver (reported after layout, for all cards at once), so no
-    // card forces a layout of the whole page just to learn its own size
-    const fit = (width: number) => {
-      if (width === 0 || Math.abs(width - measuredAt) < 2) return;
+    const fit = (width: number): Trial | null => {
+      if (width === 0 || Math.abs(width - measuredAt) < 2) return null;
       measuredAt = width;
       // size classes: tiny (rack), small, large
       const key = `${side}|${text}|${String(width < 60 ? 0 : width < 140 ? 1 : 2)}`;
@@ -65,31 +85,35 @@
       if (known !== undefined) {
         grow(known.grow);
         content.style.setProperty("--fit", String(known.scale));
-        return;
+        return null;
       }
+      return search(key);
+    };
+    const search = function* (key: string): Trial {
       // too tall, or too wide (the one-line "advanced" banner)
-      const over = (scale: number) => {
+      const over = function* (scale: number) {
         content.style.setProperty("--fit", String(scale));
         // a little air above and below, so the words don't touch the panel's edge
-        return (
-          content.scrollHeight > b.clientHeight * 0.95 + 1 || content.scrollWidth > content.clientWidth + 1
+        return yield* look(
+          () =>
+            content.scrollHeight > b.clientHeight * 0.95 + 1 || content.scrollWidth > content.clientWidth + 1,
         );
       };
       // the largest step of 0.05 between 0.55 and MAX_FIT that fits, by halving
       // (a wall of text: finer steps, and as small as it takes)
       const step = wording.fine ? 0.01 : 0.05;
-      const largest = () => {
+      const largest = function* () {
         let lo = Math.round((wording.fine ? 0.2 : 0.55) / step);
         let hi = Math.round(MAX_FIT / step);
         while (lo < hi) {
           const mid = Math.ceil((lo + hi) / 2);
-          if (over(mid * step)) hi = mid - 1;
+          if (yield* over(mid * step)) hi = mid - 1;
           else lo = mid;
         }
         return lo * step;
       };
       grow(1);
-      let scale = largest();
+      let scale = yield* largest();
       let g = 1;
       // a long text on a short panel: the panel grows instead, so the words stay readable (MIN_FIT)
       if (scale < MIN_FIT && !wording.digits) {
@@ -101,9 +125,10 @@
               wording.fine ? FINE_PANEL : MAX_PANEL,
               1 - 2 * Math.max(0, 0.5 - Math.min(top, 1 - bottom)),
             );
-        g = Math.min(most / (bottom - top), content.scrollHeight / (b.clientHeight * 0.95) + 0.02);
+        const wanted = yield* look(() => content.scrollHeight / (b.clientHeight * 0.95) + 0.02);
+        g = Math.min(most / (bottom - top), wanted);
         grow(g);
-        scale = largest();
+        scale = yield* largest();
       }
       content.style.setProperty("--fit", String(scale));
       // (a size measured with a stand-in for the font is not remembered, and measured again)
@@ -111,16 +136,11 @@
       else
         void document.fonts.ready.then(() => {
           measuredAt = 0;
-          fit(b.clientWidth);
+          // (observed anew, it reports its size again: with all the others)
+          if (cards.get(b) === fit) watch(b, fit);
         });
     };
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) fit(entry.contentRect.width);
-    });
-    observer.observe(b);
-    return () => {
-      observer.disconnect();
-    };
+    return watch(b, fit);
   });
 </script>
 

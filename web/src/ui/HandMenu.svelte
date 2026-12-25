@@ -1,8 +1,11 @@
 <script lang="ts">
   import type { HandMenu } from "$input/hands";
   import type { HandSkin } from "$protocol/generated/HandSkin";
-  import { DEFAULT_SKIN, handSvg } from "$theme/art/hands";
+  import { DEFAULT_SKIN, HAND_H, HAND_W, handSvg } from "$theme/art/hands";
+  import { TURN_FRAMES, easeTurn, frameScale, stepTurn } from "$theme/art/handTurn";
+  import { turnFrames } from "$theme/art/handTurnFrames";
   import { t } from "$i18n/en";
+  import { session } from "$app/session.svelte";
 
   let { menu, skin = DEFAULT_SKIN }: { menu: HandMenu; skin?: HandSkin } = $props();
   const left = $derived(handSvg("left", skin));
@@ -11,6 +14,38 @@
 
   const open = $derived(menu.kind === "open");
   const hit = $derived(menu.kind === "closed" ? "Single" : menu.hit);
+
+  /** the right hand turned over: 0 its back, 1 its palm. The hit counts at once; the picture follows,
+      and turns back from wherever it is */
+  let time = $state(0);
+  const over = $derived(open && hit === "UpsideDown" ? 1 : 0);
+  $effect(() => {
+    const to = over;
+    if (!session.settings.animations) {
+      time = to;
+      return;
+    }
+    let last = performance.now();
+    let frame = requestAnimationFrame(function turn(now) {
+      time = stepTurn(time, to, Math.max(0, now - last));
+      last = Math.max(last, now);
+      if (time !== to) frame = requestAnimationFrame(turn);
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
+  const turn = $derived(easeTurn(time));
+  /** the arm swings to the right about its elbow (below the picture). The frames' pixels grow from the
+      back sprite's to the palm's, so the picture grows with them and the hand stays as large as it is */
+  const place = (turn: number) =>
+    `translate(${turn * 93}%, ${turn * 2.3}%) rotate(${turn * 6}deg) scale(${frameScale(turn)})`;
+  const frames = $derived(turnFrames(skin));
+  let canvas: HTMLCanvasElement | undefined = $state();
+  /** which of the drawn frames shows; at rest it is the sprite itself */
+  const shown = $derived(time === 0 || time === 1 ? null : Math.round(turn * TURN_FRAMES));
+  $effect(() => {
+    if (shown !== null) canvas?.getContext("2d")?.putImageData(frames.at(shown), 0, 0);
+  });
 </script>
 
 <!-- eslint-disable svelte/no-at-html-tags -- generated pixel art, no user input -->
@@ -21,11 +56,12 @@
   class:palm={open && hit === "UpsideDown"}
   aria-hidden="true"
 >
-  <div class="slot left"><div class="flip">{@html left}</div></div>
+  <div class="slot left">{@html left}</div>
   <div class="slot right">
-    <div class="flip" class:spun={hit === "UpsideDown" && open}>
-      <div class="face">{@html right}</div>
-      <div class="back">{@html palm}</div>
+    <div class="turn" style:transform={place(turn)}>
+      <div class:away={time !== 0}>{@html right}</div>
+      <div class:away={time !== 1}>{@html palm}</div>
+      <canvas bind:this={canvas} width={HAND_W} height={HAND_H} class:away={shown === null}></canvas>
     </div>
   </div>
   <div class="label">{t.hands[hit]}</div>
@@ -55,7 +91,7 @@
     left: 50%;
     transition:
       transform 200ms cubic-bezier(0.2, 1.35, 0.4, 1),
-      left 160ms steps(4);
+      left 200ms;
   }
   .double .slot.right {
     left: 61%;
@@ -64,33 +100,21 @@
   .double .slot.left {
     transform: translate(-50%, 0);
   }
-  .flip {
-    position: relative;
-    transform-style: preserve-3d;
-    /* flipping over the right edge swings the palm over to the right */
-    transform-origin: 100% 60%;
-    transition: transform 340ms cubic-bezier(0.35, 1.25, 0.5, 1);
+  .turn {
+    display: grid;
+    /* the wrist, where both sprites line up (PIVOT_Y) */
+    transform-origin: 50% 90.5%;
   }
-  .flip.spun {
-    transform: rotateY(180deg) rotateZ(-6deg);
+  .turn > * {
+    grid-area: 1 / 1;
   }
-  /* exactly one side is visible: it swaps halfway through the flip, so the back of the hand
-     never shows through the palm (CSS back-face hiding is unreliable once filters flatten 3D) */
-  .face,
-  .back {
-    transition: visibility 0s 170ms;
+  .turn > .away {
+    opacity: 0;
   }
-  .back {
-    position: absolute;
-    inset: 0;
-    transform: rotateY(180deg);
-    visibility: hidden;
-  }
-  .spun .face {
-    visibility: hidden;
-  }
-  .spun .back {
-    visibility: visible;
+  canvas {
+    display: block;
+    width: 100%;
+    image-rendering: pixelated;
   }
   .slot {
     filter: drop-shadow(0.5cqmin 0.8cqmin 0 rgb(0 0 0 / 45%));

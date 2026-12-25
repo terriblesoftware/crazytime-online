@@ -297,7 +297,7 @@
       inset 0 -2px 0 #6e140d,
       0 3px 0 #2a0806;
   }
-  .key:disabled {
+  .key:is(:disabled, :global(.barred)) {
     filter: brightness(0.55) saturate(0.6);
     cursor: not-allowed;
   }

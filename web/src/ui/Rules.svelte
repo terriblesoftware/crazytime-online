@@ -764,7 +764,7 @@
       inset 0 -1px 0 #c9c3d4,
       0 1px 0 #1a1626;
   }
-  .bar.locked {
+  .bar:is(.locked, :global(.barred)) {
     filter: brightness(0.7);
     cursor: not-allowed;
   }

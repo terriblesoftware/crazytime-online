@@ -77,8 +77,8 @@
   );
 </script>
 
-<div class="controls {layout}" class:idle={disabled}>
-  <div class="display" bind:this={display}>
+<div class="controls {layout}" data-tutorial="controls" class:idle={disabled}>
+  <div class="display" data-tutorial="screen" bind:this={display}>
     {#if disabled}
       {@render waiting()}
     {:else}
@@ -95,7 +95,9 @@
             </span>{/if}
         </output>
       </div>
-      <button class="del" aria-label={M.backspace} onclick={backspace}><Icon name="backspace" /></button>
+      <button class="del" data-tutorial="delete" aria-label={M.backspace} onclick={backspace}>
+        <Icon name="backspace" />
+      </button>
       <button class="phrase" class:on={spoken} aria-pressed={spoken} title={M.ruleNameHint} onclick={phrase}>
         {M.ruleName}
       </button>
@@ -104,14 +106,20 @@
 
   <div class="hits">
     {#each HITS as { type, key } (type)}
-      <button class="hit" {disabled} aria-label={M.hitNames[type]} onclick={() => hit(type)}>
+      <button
+        class="hit"
+        data-tutorial="hit-{type}"
+        {disabled}
+        aria-label={M.hitNames[type]}
+        onclick={() => hit(type)}
+      >
         <span class="sign"><HandSign hit={type} /></span>
         <span class="name">{M.hits[type]}</span>
         {#if layout === "panel" && keyHints}<kbd>{key}</kbd>{/if}
       </button>
     {/each}
     {#if layout === "phone"}
-      <button class="hit err" {disabled} aria-label={t.game.error} onclick={report}>
+      <button class="hit err" data-tutorial="error" {disabled} aria-label={t.game.error} onclick={report}>
         <span class="sign"><Icon name="alert" size={30} stroke={3.4} /></span><span class="name">
           {M.error}
         </span>
@@ -121,11 +129,13 @@
 
   {#if won}
     <!-- out of cards: one long key in place of the digits, as in the classic look -->
-    <button class="key wonkey" onclick={won}><Icon name="trophy" size={26} />{M.iWon}</button>
+    <button class="key wonkey" data-tutorial="win" onclick={won}>
+      <Icon name="trophy" size={26} />{M.iWon}
+    </button>
   {:else}
     <div class="digits">
       {#each ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"] as d (d)}
-        <button class="key" {disabled} onclick={() => digit(d)}>{d}</button>
+        <button class="key" data-tutorial="digit-{d}" {disabled} onclick={() => digit(d)}>{d}</button>
       {/each}
     </div>
   {/if}
@@ -136,7 +146,14 @@
     <button class="key" {disabled} aria-label={M.lay} title={M.lay} onclick={lay}>
       <img src={cardBack} alt="" />
     </button>
-    <button class="key primary" {disabled} aria-label={M.sayLay} title={M.sayLay} onclick={sayLay}>
+    <button
+      class="key primary"
+      data-tutorial="say-lay"
+      {disabled}
+      aria-label={M.sayLay}
+      title={M.sayLay}
+      onclick={sayLay}
+    >
       <Icon name="megaphone" size={25} stroke={2.2} /><Icon name="plus" size={13} stroke={3.4} /><img
         src={cardBack}
         alt=""

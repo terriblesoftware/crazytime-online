@@ -1,0 +1,359 @@
+[
+  {
+    "MatchStarted": {
+      "players": [
+        {
+          "id": 0,
+          "n_cards": 3
+        },
+        {
+          "id": 1,
+          "n_cards": 3
+        },
+        {
+          "id": 2,
+          "n_cards": 3
+        }
+      ],
+      "n_cards_in_pool": 54,
+      "current_round": null,
+      "next_round_at": null
+    }
+  },
+  {
+    "RoundStarted": {
+      "starting_player": 0,
+      "started_at": "2026-12-24T12:00:00Z",
+      "player_actions": [],
+      "revealed_card_stacks": {}
+    }
+  },
+  {
+    "ActionPerformed": {
+      "player_id": 0,
+      "time": "2026-12-24T12:00:00Z",
+      "type": {
+        "Move": {
+          "CountAndLayCard": {
+            "card": {
+              "clock": "Sun",
+              "time": "Five"
+            },
+            "count": "One"
+          }
+        }
+      }
+    }
+  },
+  {
+    "ActionPerformed": {
+      "player_id": 1,
+      "time": "2026-12-24T12:00:00Z",
+      "type": {
+        "Move": {
+          "CountAndLayCard": {
+            "card": {
+              "clock": "Watch",
+              "time": "Ten"
+            },
+            "count": "Two"
+          }
+        }
+      }
+    }
+  },
+  {
+    "ActionPerformed": {
+      "player_id": 2,
+      "time": "2026-12-24T12:00:00Z",
+      "type": {
+        "Move": {
+          "CountAndLayCard": {
+            "card": {
+              "clock": "Purple",
+              "time": "Three"
+            },
+            "count": "Three"
+          }
+        }
+      }
+    }
+  },
+  {
+    "ActionPerformed": {
+      "player_id": 0,
+      "time": "2026-12-24T12:00:00Z",
+      "type": {
+        "Hit": "Single"
+      }
+    }
+  },
+  {
+    "ActionPerformed": {
+      "player_id": 1,
+      "time": "2026-12-24T12:00:00Z",
+      "type": {
+        "Hit": "Single"
+      }
+    }
+  },
+  {
+    "ActionPerformed": {
+      "player_id": 2,
+      "time": "2026-12-24T12:00:00Z",
+      "type": {
+        "Hit": "Single"
+      }
+    }
+  },
+  {
+    "RoundEnded": {
+      "HitPileLast": 2
+    }
+  },
+  {
+    "PlayerPickedUpRevealedCards": {
+      "player_id": 2,
+      "n_cards": 3
+    }
+  },
+  {
+    "RoundStarted": {
+      "starting_player": 2,
+      "started_at": "2026-12-24T12:00:00Z",
+      "player_actions": [],
+      "revealed_card_stacks": {}
+    }
+  },
+  {
+    "ActionPerformed": {
+      "player_id": 2,
+      "time": "2026-12-24T12:00:00Z",
+      "type": {
+        "Move": {
+          "CountAndLayCard": {
+            "card": {
+              "clock": "TimeMachine",
+              "time": "Seven"
+            },
+            "count": "One"
+          }
+        }
+      }
+    }
+  },
+  {
+    "ActionPerformed": {
+      "player_id": 0,
+      "time": "2026-12-24T12:00:00Z",
+      "type": {
+        "Move": {
+          "CountAndLayCard": {
+            "card": {
+              "clock": "Hourglass",
+              "time": "Four"
+            },
+            "count": "Twelve"
+          }
+        }
+      }
+    }
+  },
+  {
+    "ActionPerformed": {
+      "player_id": 1,
+      "time": "2026-12-24T12:00:00Z",
+      "type": {
+        "Move": {
+          "CountAndLayCard": {
+            "card": {
+              "clock": "Atomic",
+              "time": "Nine"
+            },
+            "count": "Eleven"
+          }
+        }
+      }
+    }
+  },
+  {
+    "ActionPerformed": {
+      "player_id": 2,
+      "time": "2026-12-24T12:00:00Z",
+      "type": {
+        "Move": {
+          "CountAndLayCard": {
+            "card": {
+              "clock": "Yellow",
+              "time": "Two"
+            },
+            "count": "Twelve"
+          }
+        }
+      }
+    }
+  },
+  {
+    "ActionPerformed": {
+      "player_id": 0,
+      "time": "2026-12-24T12:00:00Z",
+      "type": "ReportError"
+    }
+  },
+  {
+    "RoundEnded": {
+      "ErrorReported": {
+        "reporter": 0,
+        "errors": [
+          {
+            "player": 2,
+            "reason": "InvalidMove",
+            "occured": "2026-12-24T12:00:00Z",
+            "context": {
+              "action": {
+                "Move": {
+                  "CountAndLayCard": {
+                    "card": {
+                      "clock": "Yellow",
+                      "time": "Two"
+                    },
+                    "count": "Twelve"
+                  }
+                }
+              },
+              "action_number": 4,
+              "expected": {
+                "Move": {
+                  "players": [
+                    2
+                  ],
+                  "moves": [
+                    {
+                      "CountAndLayCard": "Ten"
+                    }
+                  ]
+                }
+              },
+              "causes": [
+                {
+                  "rule_id": 1,
+                  "criteria": "When the revealed card is of type TimeMachine",
+                  "effect": "from now on the count direction should reverse",
+                  "activated_by": {
+                    "player": 2,
+                    "action_number": 1,
+                    "card": {
+                      "clock": "TimeMachine",
+                      "time": "Seven"
+                    },
+                    "said": "One"
+                  },
+                  "cancelled": false
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "PlayerPickedUpRevealedCards": {
+      "player_id": 2,
+      "n_cards": 4
+    }
+  },
+  {
+    "RoundStarted": {
+      "starting_player": 2,
+      "started_at": "2026-12-24T12:00:00Z",
+      "player_actions": [],
+      "revealed_card_stacks": {}
+    }
+  },
+  {
+    "ActionPerformed": {
+      "player_id": 2,
+      "time": "2026-12-24T12:00:00Z",
+      "type": {
+        "Move": {
+          "CountAndLayCard": {
+            "card": {
+              "clock": "Watch",
+              "time": "Ten"
+            },
+            "count": "One"
+          }
+        }
+      }
+    }
+  },
+  {
+    "ActionPerformed": {
+      "player_id": 0,
+      "time": "2026-12-24T12:00:00Z",
+      "type": {
+        "Move": {
+          "CountAndLayCard": {
+            "card": {
+              "clock": "Sun",
+              "time": "Eleven"
+            },
+            "count": "Two"
+          }
+        }
+      }
+    }
+  },
+  {
+    "ActionPerformed": {
+      "player_id": 1,
+      "time": "2026-12-24T12:00:00Z",
+      "type": {
+        "Move": {
+          "CountAndLayCard": {
+            "card": {
+              "clock": "Purple",
+              "time": "Eight"
+            },
+            "count": "Three"
+          }
+        }
+      }
+    }
+  },
+  {
+    "ActionPerformed": {
+      "player_id": 2,
+      "time": "2026-12-24T12:00:00Z",
+      "type": {
+        "Move": {
+          "CountAndLayCard": {
+            "card": {
+              "clock": "Sun",
+              "time": "Five"
+            },
+            "count": "Four"
+          }
+        }
+      }
+    }
+  },
+  {
+    "ActionPerformed": {
+      "player_id": 0,
+      "time": "2026-12-24T12:00:00Z",
+      "type": "DeclareWin"
+    }
+  },
+  {
+    "RoundEnded": {
+      "PlayerWonMatch": 0
+    }
+  },
+  {
+    "MatchEnded": {
+      "PlayerWonMatch": 0
+    }
+  }
+]

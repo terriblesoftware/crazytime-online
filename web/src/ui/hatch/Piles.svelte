@@ -78,6 +78,7 @@
     <button
       class="pile {side}"
       aria-label={left[now] ? `${t.rules.hatch[side]}: ${left[now]}` : t.rules.hatch[side]}
+      data-tutorial="pile-{side}"
       onpointermove={(e) => {
         through(e, side, left.length);
       }}
@@ -124,7 +125,13 @@
       {@const chosen = hatch.picked(side)}
       <div class="tray {side}">
         <div class="mount">
-          <div class="slot" bind:this={slots[side]} style:width="{SLOT}px" style:height="{SLOT}px">
+          <div
+            class="slot"
+            data-tutorial="slots"
+            bind:this={slots[side]}
+            style:width="{SLOT}px"
+            style:height="{SLOT}px"
+          >
             {#if chosen !== null}
               {#key chosen}
                 <button

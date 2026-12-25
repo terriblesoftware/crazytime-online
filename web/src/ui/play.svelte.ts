@@ -1,5 +1,6 @@
 import { session } from "$app/session.svelte";
 import { activityAt, fallbackName, isHost, mySeat, playerName, playing, type LobbyModel } from "$model/model";
+import { WINNER_FIRST_MS, WINNER_SAYS_MS } from "$director/presentation";
 import { CLOCK_OFF, clockStep, type ClockEvent, type ClockState } from "$input/clock";
 import { clockEventForKey, commandForKey } from "$input/keymap";
 import { MIN_SEATS } from "$model/seats";
@@ -19,8 +20,6 @@ export const SPLASH_MS = 1100;
 
 /** how long the winner is up (minimal look), once nothing covers them */
 export const WINNER_MS = 15_000;
-/** a new rule's reveal waits this long after a match is won, so the winner is seen first */
-const WINNER_FIRST_MS = 3200;
 
 /** where keys belong to what has the focus, not to the game */
 const TYPING =
@@ -131,7 +130,7 @@ class Play {
         case "match-end":
           this.hits = [];
           this.showWinner = typeof cue.end === "object";
-          this.#wonAt = session.serverNow();
+          this.#wonAt = this.now = session.serverNow();
           break;
         case "declare-win":
         case "pickup":
@@ -167,6 +166,11 @@ class Play {
   /** the winner has only just been shown: nothing else comes over them yet */
   get winnerFirst(): boolean {
     return this.showWinner && this.now - this.#wonAt < WINNER_FIRST_MS;
+  }
+
+  /** the winner is just saying so: the classic table is still as it was */
+  get winnerSays(): boolean {
+    return this.showWinner && this.now - this.#wonAt < WINNER_SAYS_MS;
   }
 
   get lobby(): LobbyModel | null {
@@ -270,6 +274,9 @@ class Play {
     const paused = game.autoStartPaused;
     const auto = game.settings.auto_start_round !== null;
     const next = this.secondsUntil(game.match?.nextRoundAt ?? null);
+    // the tutorial says itself how it goes on
+    if (session.scripted)
+      return { text: null, next: null, host: false, start: false, pause: false, paused: false };
     return {
       text: paused
         ? t.game.paused

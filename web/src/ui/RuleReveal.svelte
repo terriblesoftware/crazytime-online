@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { session } from "$app/session.svelte";
   import { runRuleReveal } from "$ui/ruleReveal";
   import type { RuleInfo } from "$protocol/generated/RuleInfo";
   import { t } from "$i18n/en";
+  import { ruleWording } from "$ui/ruleWording";
   import RuleFace from "$ui/RuleFace.svelte";
   import { arriving } from "$ui/arrivals.svelte";
 
@@ -73,13 +75,15 @@
 
 <div
   class="reveal"
+  class:scripted={session.scripted}
+  data-tutorial="reveal"
   role="dialog"
   aria-label={t.game.newRule}
   tabindex="-1"
-  onclick={finish}
-  onkeydown={finish}
+  onclick={session.scripted ? undefined : finish}
+  onkeydown={session.scripted ? undefined : finish}
 >
-  <div class="pair">
+  <div class="pair" data-tutorial="new-cards" class:fine={ruleWording(rule.rule.english).fine}>
     <div class="rc" class:flip={flipped >= 1} bind:this={first}>
       <div class="in">
         <div class="bk crit"></div>
@@ -97,7 +101,7 @@
       </div>
     </div>
   </div>
-  <div class="cap">{t.game.newRule} · {t.game.continue}</div>
+  <div class="cap">{t.game.newRule}{session.scripted ? "" : ` · ${t.game.continue}`}</div>
 </div>
 
 <style>
@@ -134,6 +138,10 @@
     aspect-ratio: 1;
     perspective: 900px;
     animation: fly 420ms cubic-bezier(0.2, 1.2, 0.4, 1);
+  }
+  /* a wall of text: as big as the table allows */
+  .fine .rc {
+    width: min(390px, 38vw);
   }
   @keyframes fly {
     from {
@@ -179,6 +187,10 @@
   }
   .fc.eff {
     background: var(--art-effect-front) center / cover no-repeat;
+  }
+  /* (the tutorial's own button goes on) */
+  .reveal.scripted {
+    cursor: default;
   }
   .cap {
     position: absolute;

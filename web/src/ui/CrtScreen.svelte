@@ -56,7 +56,7 @@
     ]).then(([art]) => {
       if (cancelled) return;
       const banner = wording.advanced ? t.ruleCards.advanced : null;
-      source = readSource(paintRuleCard(art, wording.box, wording.words, banner));
+      source = readSource(paintRuleCard(art, wording.box, wording.words, banner, wording.fine));
     });
     return () => {
       cancelled = true;

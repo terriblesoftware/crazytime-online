@@ -40,6 +40,7 @@
   const canAct = $derived(play.canAct);
   const name = (id: number) => playerName(lobby, id);
   const splash = $derived(play.splash);
+  const winnerSays = $derived(play.winnerSays);
 
   // ---- table
   $effect(() => {
@@ -90,11 +91,27 @@
   // read `lobby` unconditionally so the effect always tracks it (even before the table exists)
   $effect(() => {
     const current = lobby;
-    table?.setModel(current);
+    // (when a match is won, the cards lie there until the winner has said so)
+    if (!winnerSays) table?.setModel(current);
   });
   $effect(() => {
     const urgency = play.urgency;
     table?.setUrgency(urgency);
+  });
+
+  /** where the things on the table are, for the tutorial (the table itself is a canvas) */
+  let spots: ReturnType<TableHandle["spots"]> = $state.raw([]);
+  $effect(() => {
+    if (!session.scripted) return;
+    let frame = requestAnimationFrame(function look() {
+      frame = requestAnimationFrame(look);
+      const now = table?.spots() ?? [];
+      if (JSON.stringify(now) !== JSON.stringify(spots)) spots = now;
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      spots = [];
+    };
   });
 
   // the hand menu closes when a round ends
@@ -194,6 +211,7 @@
 
 <div
   class="square"
+  data-tutorial="table"
   class:pulse={play.pulse % 2 === 1}
   class:pulse2={play.pulse > 0 && play.pulse % 2 === 0}
   bind:this={square}
@@ -205,6 +223,20 @@
 >
   <SpaceBackdrop vignette={false} />
   <div class="stage" bind:this={stage}></div>
+  {#each spots as { name, x, y, w, h, turn, round } (name)}
+    <span
+      class="spot"
+      data-tutorial={name}
+      data-turn={turn}
+      data-round={round}
+      style:left="{x - w / 2}px"
+      style:top="{y - h / 2}px"
+      style:width="{w}px"
+      style:height="{h}px"
+      style:rotate="{turn}rad"
+      aria-hidden="true"
+    ></span>
+  {/each}
 
   {#if seat}
     <ErrorButton bind:root={errorButton} disabled={!canAct} press={report} {slams} />
@@ -244,16 +276,23 @@
     </Verdict>
   {/if}
 
-  {#if !match}
+  {#if winnerSays}
+    <!-- nothing yet: "I won!" over the cards as they lie -->
+  {:else if !match}
     {@const m = play.matchState(lobby)}
     {#if m.won}<WinShower />{/if}
     <div class="overlay">
-      <div class="box pix" class:won={m.won}>
+      <div class="box pix" class:won={m.won} class:fresh={play.winnerFirst}>
         {#if m.won}<WinCup />{/if}
         <h2 class:winner={m.won}>{m.title}</h2>
         <p class:count={m.counting}>{m.text}</p>
         <div class="row">
-          <button class="pbtn primary" disabled={!m.canStart} onclick={() => session.send("StartMatch")}>
+          <button
+            class="pbtn primary"
+            data-tutorial="start"
+            disabled={!m.canStart}
+            onclick={() => session.send("StartMatch")}
+          >
             {t.game.startMatch}
           </button>
           {#if m.pause}
@@ -275,13 +314,17 @@
   {/if}
 </div>
 
-{#if play.reveals[0]}
+{#if play.reveals[0] && !play.winnerFirst}
   {#key play.reveals[0].id}
     <RuleReveal rule={play.reveals[0]} done={() => play.revealed()} />
   {/key}
 {/if}
 
 <style>
+  .spot {
+    position: absolute;
+    pointer-events: none;
+  }
   .invite-here {
     display: grid;
     gap: 6px;
@@ -377,6 +420,16 @@
       inset 6px 6px 0 #2a2240,
       0 0 5cqmin rgb(230 197 110 / 32%),
       0 1cqmin 0 #07050c;
+  }
+  /* put down on the table */
+  .fresh {
+    animation: put 220ms steps(5);
+  }
+  @keyframes put {
+    from {
+      opacity: 0;
+      transform: translateY(-7cqmin);
+    }
   }
   .winner {
     padding-bottom: 0.7cqmin;

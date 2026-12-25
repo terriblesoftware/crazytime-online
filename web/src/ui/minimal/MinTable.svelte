@@ -212,7 +212,7 @@
       </p>
     {/key}
   {:else if match}
-    <img class="stop m-card" src={stop} alt="" draggable="false" />
+    <img class="stop m-card" data-tutorial="stop" src={stop} alt="" draggable="false" />
     {#if match.pool > 0}<span class="pool" title={t.min.pool(match.pool)} aria-label={t.min.pool(match.pool)}>
         {match.pool}
       </span>{/if}
@@ -238,6 +238,7 @@
     {@const top = topOf(seat)}
     <div
       class="seat"
+      data-tutorial={seat.isYou ? "pile" : `card-${String(seat.id)}`}
       class:you={seat.isYou}
       class:off={seat.offline}
       class:ghost={seat.ghost}
@@ -335,6 +336,7 @@
       {#key b?.key}
         <span
           class="bubble timed"
+          data-tutorial="said-{seat.id}"
           class:phrase={b?.phrase}
           style:--hold="{BUBBLE_MS + FADE_MS}ms"
           style:left="calc(50% + {q.x}cqmin)"

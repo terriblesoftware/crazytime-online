@@ -16,7 +16,7 @@ use crate::{
     lobby::PlayerId,
 };
 use rand::{Rng, SeedableRng, seq::SliceRandom};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub type CriteriaFn = Box<dyn Fn(&GameContext) -> bool + Send>;
 
@@ -201,6 +201,14 @@ impl Description {
 pub struct RuleCards {
     criteria: Vec<Description>,
     rules: Vec<Description>,
+}
+
+/// a rule by its cards: a criteria and an effect (their English texts, from `RuleCards`)
+#[derive(Debug, Clone, Deserialize, TS)]
+#[ts(export)]
+pub struct ChosenRule {
+    pub criteria: String,
+    pub rule: String,
 }
 
 /// what a move activated: nothing, one rule, or a double rule (several match, none applies)
@@ -650,6 +658,29 @@ impl RuleManager {
         let criteria = self.criteria_pool.remove(criteria);
         let rule = self.rule_pool.remove(rule);
         Ok(self.activate(criteria, rule))
+    }
+
+    /// replaces the added rules with these, in this order (the two default rules stay); returns Err
+    /// if one of the cards does not exist or is asked for twice (nothing changes in that case)
+    pub fn set_added_rules(&mut self, wanted: &[ChosenRule]) -> Result<(), RuleCardUnavailable> {
+        let each_once = |cards: &[Description], texts: Vec<&str>| {
+            texts.iter().enumerate().all(|(i, text)| {
+                cards.iter().any(|card| card.english == *text) && !texts[..i].contains(text)
+            })
+        };
+        let criteria = wanted.iter().map(|w| w.criteria.as_str()).collect();
+        let effects = wanted.iter().map(|w| w.rule.as_str()).collect();
+        if !each_once(&self.cards.criteria, criteria) || !each_once(&self.cards.rules, effects) {
+            return Err(RuleCardUnavailable);
+        }
+        let old: Vec<usize> = self.game_rules.keys().copied().collect();
+        for id in old {
+            self.remove_rule(&id);
+        }
+        for ChosenRule { criteria, rule } in wanted {
+            self.add_chosen_rule(criteria, rule)?;
+        }
+        Ok(())
     }
 
     fn activate(&mut self, criteria: Criteria, rule: Rule) -> RuleInfo {

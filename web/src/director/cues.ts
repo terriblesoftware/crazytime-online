@@ -109,6 +109,7 @@ export function cuesFor(prev: Model, message: ServerMessage, next: Model): Cue[]
     case "BotSkillChanged":
     case "ActiveGameSettingsUpdated":
     case "RuleRemoved":
+    case "RulesReplaced":
     case "AutoStartPausedChanged":
     case "MatchScheduled":
     case "MatchNotStarted":

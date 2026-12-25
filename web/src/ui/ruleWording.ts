@@ -20,6 +20,8 @@ export interface RuleWording {
   readonly clock: ClockType | null;
   /** four digits, e.g. "0500" */
   readonly digits: string | null;
+  /** a wall of text: the tutorial's absurd rule may be printed smaller than any other */
+  readonly fine?: boolean;
 }
 
 const CLOCKS: readonly ClockType[] = [
@@ -66,10 +68,13 @@ function wordsFor(english: string): Omit<RuleWording, "art" | "box"> {
     return { words: emphasis(known.text), advanced: known.advanced ?? false, clock: null, digits: null };
   // not in the catalogue: the server's words, as a sentence
   const sentence = english.charAt(0).toUpperCase() + english.slice(1);
+  const { when, then } = t.tutorial.absurd;
+  const absurd = english === when || english === then;
   return {
     words: [{ text: /[.!?]$/.test(sentence) ? sentence : `${sentence}.`, hot: false }],
-    advanced: false,
+    advanced: absurd,
     clock: null,
     digits: null,
+    fine: absurd,
   };
 }

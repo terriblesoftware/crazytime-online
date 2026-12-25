@@ -268,7 +268,8 @@
     style:grid-template-columns="repeat({layout.columns}, {layout.size}px)"
   >
     {#each racked as rule (rule.id)}
-      <div class="cell" data-slot={rule.id}>
+      <!-- (the tutorial means the place: it is still there while the card is dragged) -->
+      <div class="cell" data-slot={rule.id} data-tutorial="rule-{rule.id}">
         {#if rule.id !== selectedId && !away(rule.id, "rack") && !arriving.has(rule.id)}
           <div
             class="card rule-card"
@@ -317,6 +318,7 @@
         {#if plate}<Hatch {plate} {host} />{/if}
         <button
           class="bar"
+          data-tutorial="add-rule"
           class:locked={!host}
           title={host ? t.rules.dispenseHint : t.rules.hostOnly}
           onclick={dispense}
@@ -333,6 +335,7 @@
       <div class="holder">
         <div
           class="reader"
+          data-tutorial="reader"
           class:over={drag.kind === "dragging" && drag.over === "reader"}
           role="region"
           aria-label={t.rules.reader}
@@ -369,7 +372,9 @@
           {t.rules.sticker.before} <u>{t.rules.sticker.stress}</u>
           {t.rules.sticker.after}
         </span>
-        <div class="funnel"><CrtScreen thenText={selected?.rule.english ?? null} {waiting} /></div>
+        <div class="funnel" data-tutorial="rule-text">
+          <CrtScreen thenText={selected?.rule.english ?? null} {waiting} />
+        </div>
         <div class="controls" aria-hidden="true">
           <span class="led"></span>
           <span class="knob"></span>
@@ -381,6 +386,7 @@
 
     <div
       class="shredder"
+      data-tutorial="shredder"
       class:over={drag.kind === "dragging" && drag.over === "shredder"}
       role="button"
       tabindex="0"
@@ -396,9 +402,10 @@
     >
       {#if asking}
         <div class="yn">
-          <span class="ask" role="alert">{t.rules.shredAsk}</span>
+          <span class="ask" data-tutorial="shred-ask" role="alert">{t.rules.shredAsk}</span>
           <button
             class="key yes"
+            data-tutorial="shred-yes"
             aria-label={t.rules.shredYes}
             title={t.rules.shredYes}
             onclick={(e) => {
@@ -413,6 +420,7 @@
           <!-- svelte-ignore a11y_autofocus -->
           <button
             class="key no"
+            data-tutorial="shred-no"
             aria-label={t.rules.shredNo}
             title={t.rules.shredNo}
             autofocus
@@ -793,7 +801,9 @@
     outline-offset: -3px;
   }
   .reader .card {
-    inset: 10px 9px 5px;
+    /* square, like the card: its art and its words would not fit together otherwise */
+    inset: auto 9px 5px;
+    aspect-ratio: 1;
     z-index: 3;
     font-size: clamp(10px, 3.8cqi, 15px);
   }

@@ -51,6 +51,9 @@
   --font-card: "Source Sans 3", "Myriad Pro", "Segoe UI", sans-serif;
   --font-card-banner: "Source Serif 4", Georgia, serif;
 
+  /* milled into metal: a plain machinist's sans */
+  --font-engraved: "Inter Variable", "Inter", "Helvetica Neue", Arial, sans-serif;
+
   --step: 3px;
 
   /* fine grain for physical surfaces (blend with overlay/soft-light) */

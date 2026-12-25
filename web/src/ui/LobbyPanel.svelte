@@ -2,7 +2,8 @@
   import { session } from "$app/session.svelte";
   import { isHost, type LobbyModel } from "$model/model";
   import type { BotSkill } from "$protocol/generated/BotSkill";
-  import { DEFAULT_SKIN, NATURAL_TONES, SKIN_TONES, SLEEVES, handSvg } from "$theme/art/hands";
+  import { DEFAULT_SKIN, NATURAL_TONES, SKIN_TONES, handSvg } from "$theme/art/hands";
+  import { ACCESSORIES } from "$theme/art/accessories";
   import { t } from "$i18n/en";
   import Invite from "$ui/Invite.svelte";
   import BotSkillMark from "$ui/BotSkillMark.svelte";
@@ -20,6 +21,13 @@
   const me = $derived(lobby.players.find((p) => p.id === lobby.you));
   const mySkin = $derived(me?.skin ?? DEFAULT_SKIN);
   const human = $derived(skinParts(mySkin));
+
+  /** the next accessory, or the one before; round and round */
+  function wear(step: 1 | -1): void {
+    const now = ACCESSORIES.indexOf(human.accessory);
+    setSkin({ accessory: ACCESSORIES.at((now + step) % ACCESSORIES.length) ?? null });
+    session.sfx("click");
+  }
 
   /** the player picked in the list, for the host's keys beside it (shared with the minimal look) */
   const picked = $derived(panel.picked);
@@ -106,7 +114,9 @@
         name={t.lobby.newBotName}
       />
     </span>
-    <button class="key" onclick={() => session.addBot(panel.newBot)}>{t.lobby.addBot}</button>
+    <button class="key" data-tutorial="add-bot" onclick={() => session.addBot(panel.newBot)}>
+      {t.lobby.addBot}
+    </button>
     <button
       class="apart"
       role="switch"
@@ -145,21 +155,15 @@
           class:on={human.tone === i}
           style:background={tone.base}
           aria-label={t.sidebar.skinToneN(i + 1)}
-          onclick={() => setSkin(i, human.sleeve)}
+          onclick={() => setSkin({ tone: i })}
         ></button>
       {/each}
     </div>
-    <span class="tiny">{t.sidebar.sleeve}</span>
-    <div class="swatches">
-      {#each SLEEVES as sleeve, i (i)}
-        <button
-          class="swatch"
-          class:on={human.sleeve === i}
-          style:background={sleeve.cuff}
-          aria-label={t.sidebar.sleeveN(i + 1)}
-          onclick={() => setSkin(human.tone, i)}
-        ></button>
-      {/each}
+    <span class="tiny">{t.sidebar.accessory}</span>
+    <div class="stepper" role="group" aria-label={t.sidebar.accessory}>
+      <button class="back" aria-label={t.sidebar.accessoryBack} onclick={() => wear(-1)}></button>
+      <output>{t.accessories[human.accessory ?? "none"]}</output>
+      <button aria-label={t.sidebar.accessoryNext} onclick={() => wear(1)}></button>
     </div>
   </div>
 </div>
@@ -382,7 +386,7 @@
   }
   .you {
     display: grid;
-    grid-template-columns: 52px 1fr;
+    grid-template-columns: 58px 1fr;
     gap: 12px;
     align-items: start;
   }
@@ -395,7 +399,7 @@
   }
   .pickers {
     display: grid;
-    gap: 6px;
+    gap: 4px;
     justify-items: start;
   }
   .tiny {
@@ -414,6 +418,47 @@
     border: 3px solid #07050c;
     box-shadow: inset 3px 3px 0 rgb(255 255 255 / 30%);
     cursor: pointer;
+  }
+  /* one row for however many there are; the hand beside it shows what it is */
+  .stepper {
+    display: grid;
+    grid-template-columns: 20px 112px 20px;
+    gap: 2px;
+    height: 20px;
+    padding: 1px;
+    background: #07050c;
+  }
+  .stepper output {
+    line-height: 20px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .stepper button {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: #3f3464;
+    box-shadow:
+      inset 1px 1px 0 #6d5fa0,
+      inset -1px -1px 0 #2a2147;
+    cursor: pointer;
+  }
+  .stepper button::before {
+    content: "";
+    width: 6px;
+    height: 8px;
+    background: #e4def4;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+  }
+  .stepper .back::before {
+    rotate: 180deg;
+  }
+  .stepper button:hover {
+    background: #54468a;
+  }
+  .stepper button:active {
+    box-shadow: inset 2px 2px 0 #2a2147;
   }
   /* a little gap between the natural tones and the fantasy ones */
   .swatch.fantasy {

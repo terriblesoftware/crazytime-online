@@ -124,7 +124,7 @@ Digit-anywhere auto-open: not now (D29).
 
 ### Audio (D21, D63)
 Music loops in game (none for now: the placeholder was removed 2026-12-23, the user replaces it;
-`AUDIO_MANIFEST.music`); separate music/SFX volume, both 0 by default until the final audio is there. SFX set: button thocks, LCD beeps, tick/tack (last 4 s),
+`AUDIO_MANIFEST.music`); separate music/SFX volume, by default music 0 (there is none) and effects 50% (user, 2026-12-24). SFX set: button thocks, LCD beeps, tick/tack (last 4 s),
 error buzzer, card flip, hit thump, rule-reveal sting. Placeholders: `knas-time-web/assets/*.opus`
 (user's) + synthesized; final audio from the user. Asset manifest makes swaps trivial.
 
@@ -294,10 +294,11 @@ which always exists (settings, rules and matches live as long as the lobby); bet
 whole lobby sits at the table (ghost seats up to three, reshaping as people come and go); leaving
 mid-round voids the round while ≥3 remain (else the match); rules persist with a host RESET RULES;
 the Lobby tab holds players (with their hands), bots and their difficulty, your name and hand skin
-(6 skin tones × 6 sleeves; bots always have robot hands), and the invite (code, link, QR);
+(8 skin tones and an accessory, D114; bots always have robot hands), and the invite (code, link, QR);
 D79: every judged mistake carries a traceback from the server (the action and its move number,
 what was expected, and the rules behind that expectation with the card that triggered each, plus
-double rules that cancelled out); the verdict shows it straight away and the Log tab keeps it; typing `d3` means d:30 (13 = 01:30, 130 = 13:00) · D75 bot moves come from beliefs: an overlooked new rule, an unnoticed double rule,
+double rules that cancelled out; a rule that changed the counting or the turn direction "from now on" stays
+among them for as long as that lasts, and two time machines that cancel out leave none, user, 2026-12-24); the verdict shows it straight away and the Log tab keeps it; typing `d3` means d:30 (13 = 01:30, 130 = 13:00) · D75 bot moves come from beliefs: an overlooked new rule, an unnoticed double rule,
 a misread card (6/9, 3/8, 1/7, look-alike clocks), rarely a mixed-up rule; the only free slip is
 counting past the wrap (13:00, 00:30); no random wrong times; slower reports, never of one's own
 mistake · D80 (user idea, 2026-12-05) the rules column is a machine wall with a card reader + CRT,
@@ -351,8 +352,8 @@ it is), and always-visible controls under the thumbs: BOTH HANDS · HIT · UPSID
 typed time (+ RULE NAME), digits 1–5 / 6–0, ⌫ / SAY (megaphone) / LAY (card back) / SAY & LAY; the
 menu is a full sheet with the classic sidebar's five tabs. Wide = rules column left, tabs right
 (when roomy), the error button under the table's left and the keypad under its right; short
-landscape phones stack them beside the table. Hits are flat hand silhouettes (skin tone, rectangular
-sleeve) reaching in from the hitter's seat, tips on the stop card, the latest on top; bots' difficulty
+landscape phones stack them beside the table. Hits are flat hand silhouettes (skin tone, plain
+forearm) reaching in from the hitter's seat, tips on the stop card, the latest on top; bots' difficulty
 is levels 1–4. Mistakes pop up as in classic; tracebacks stay in Menu › Log. One implementation underneath, two
 drawings (user, 2026-12-11): the table's state and input (typed time, verdict, splash, banner, rule
 reveals, hits, timers, game keys) live in ui/play.svelte.ts, and the sidebar's (tab, picked player,
@@ -495,7 +496,42 @@ start in the minimal look without being asked; there the theme chooser recommend
 look has a SWITCH THEME key that keeps its size; the app is as tall as what is visible (never `100vh`,
 which reaches under a phone's address bar) · D112 (user, 2026-12-23) a bot has two levels, accuracy (slips,
 overlooked rules, noticing hits and errors) and speed (every reaction time; on 2026-12-24 levels 2-4 became the former 1-3, under a slower new level 1); one level sets both unless the
-host turns on "advanced" (kept per device), and a bot whose two differ is always shown with both · D81 performance switches
+host turns on "advanced" (kept per device), and a bot whose two differ is always shown with both · D113 (user, 2026-12-24)
+everyone can export the added rules to a file and the host can import one (setup tab, both looks): the
+set replaces the added rules in one go (`SetRules`, all or nothing), without the reveal of a new rule.
+The gears' window is in the match tab, at a size only the screen decides, and the panel in the wall in
+the lobby tab, always with room, with the version and a link to the
+source code milled into the copper pipe behind it, smooth among the pixels. The arrival starts once the game screen under it is made and frames come smoothly, and its
+time waits out a stall instead of skipping (lib/patience, ui/warmUp) · D114 (user, 2026-12-24) something to wear on both hands, picked in the lobby
+tab beside the skin tone; sleeves and their colours are gone, hands have bare forearms (`HandAccessory` in the skin, drawn from theme/art/accessoryArt over the
+hand sprites and the minimal look's flat hand): the user picked them from fifteen concepts · D115 (user, 2026-12-24) the classic saucer's underside, which
+is what abducts you, is again as it was before 22 December: one big soft light, a ring of twenty lamps, a
+brighter hull with bold seams; kept from the newer one: its stepped plating. The beam is drawn in front · D116 (user, 2026-12-24) an
+interactive tutorial, entirely in the page: a fixed script of the messages a server would send
+(director/tutorial/script, a match of three rounds with only the two default rules) takes the path of real ones
+through the session (`startScript`), and a step machine (director/tutorial/steps) waits for each step's one
+thing. It judges nothing: a step only knows its own answer, and nothing else works meanwhile (ui/tutorial;
+things are pointed at by their `data-tutorial` marks, the same in both looks). After the match an absurd rule,
+which exists only here, teaches reading and shredding, then a random rule, your own rule and where
+the settings are. At the end the lobby is hosted for real with the bots and the rules you made, and shown
+only once it is all there; whoever came by an invite link joins that lobby instead. A first visit asks "Have you
+played before?", it can be skipped at every step and started from the start screen, and a reload goes on from the start
+of the part you were in. The words are said by a robot, "??:??" (user, 2026-12-25): a clock with a red eye for a screen, on an arm that
+rides along the ceiling. It peeks in and comes straight down, says its words beside its head, one by one and without a box, and
+stretches over to point with its face and both hands, while everything else gets dark; at the end it goes up again. It
+follows the pointer now and then, flinches when the pointer comes near and does something at random when clicked; what works in the
+game always comes before it. Its lines stay plain. The big smile (one ^ for an eye) is kept for three moments: the mistake reported, the match
+won, and the end. When you host, it leaves before the arrival takes you: up into the saucer, or into its ceiling before the doors open. Where it goes is planned from
+what is on the screen (director/tutorial/plan, pure), its moves are in ui/tutorial/rig, what it does at each step in
+ui/tutorial/acts, its drawings in theme/art/robot*. Without animations it is simply there or not. Its character sheet
+is kept in docs/character, which the game does not use (e2e/tutorial.mjs). The server's own
+logic plays the scripted match too and has to send the very same messages (server/tests/tutorial.rs), so the tutorial
+cannot teach what the game would not do. Within a step the words keep their place, and only the robot
+moves, and they show only once what they are about stands still (user, 2026-12-24). A won match, in both looks (user, 2026-12-24: the
+wait was too long and the win looked broken): classic keeps the cards on the table while the winner says "I won!" (0.6 s),
+then the plate is put down with one burst of gears out of its cup; the new rule comes after 1.8 s (director/presentation), and
+the minimal look's final count only after that rule In the tutorial a new rule stays in front until the tutorial's own button (or Enter) goes on: no click beside
+it and no other key closes it, and Enter does nothing before the words can be read (user, 2026-12-24). · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

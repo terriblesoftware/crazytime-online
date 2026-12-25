@@ -96,6 +96,8 @@ export function reduce(model: Model, message: ServerMessage): Model {
       }));
     case "RuleRemoved":
       return game(model, (g) => ({ ...g, rules: g.rules.filter((r) => r.id !== msg.value) }));
+    case "RulesReplaced":
+      return game(model, (g) => ({ ...g, rules: msg.value }));
     case "AutoStartPausedChanged": {
       const paused = msg.value;
       return game(model, (g) => ({

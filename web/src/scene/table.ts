@@ -131,6 +131,17 @@ function cardOutline(size: number, corner: number, steps = 240): Point[] {
  * The game table: space backdrop, N-gon table, piles, centre target, card pool, portal clock and
  * every table animation. Reads the model for steady state and plays director cues on top.
  */
+/** a thing on the table: its middle, its size, how far it is turned (rad) and its corners */
+export interface Spot {
+  readonly name: string;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly turn: number;
+  readonly round: number;
+}
+
 export class TableScene {
   readonly #app: Application;
   readonly #hooks: TableHooks;
@@ -181,6 +192,8 @@ export class TableScene {
   #gathering = 0;
   /** the last round's cards still lie on the table (not yet handed out) */
   #uncollected = false;
+  /** the match is won, and its last cards are still there while the winner says so */
+  #won = false;
   /** resolves once the round's cards have gathered in the middle */
   #gatherReady: Promise<void> = Promise.resolve();
   #still = false;
@@ -453,8 +466,52 @@ export class TableScene {
     return b && this.#size > 0 ? b.y / this.#size : null;
   }
 
+  /**
+   * where the things on the table lie, in the canvas's own pixels, for the tutorial: the stop card,
+   * and of each seat its pile (yours: "pile"), the cards it has laid and the time it is saying
+   */
+  spots(): Spot[] {
+    const k = this.#size / 100;
+    const c = this.#geometry.card;
+    const round = c * CARD_CORNER * k;
+    const spots: Spot[] = [{ name: "stop", x: 50 * k, y: 50 * k, w: c * k, h: c * k, turn: 0, round }];
+    this.#seats.forEach((seat, index) => {
+      if (seat.waiting || seat.ghost) return;
+      const turn = seatRotation(index, this.#geometry.seats);
+      const stack = (name: string, base: Point, count: number, revealed: boolean) => {
+        const limit = this.#depthLimit(revealed);
+        const depth = pileDepth(count, limit);
+        // the middle of all its cards, along the seat's axis
+        const along = (limit - depth) / 2;
+        // (with the glow around the one who starts, #starterGlow)
+        const pad = !revealed && seat.starts ? 3.2 : 0;
+        spots.push({
+          name,
+          x: (base.x - Math.sin(turn) * along) * k,
+          y: (base.y + Math.cos(turn) * along) * k,
+          w: (c + pad * 2) * k,
+          h: (c + depth + pad * 2) * k,
+          turn,
+          round: round + pad * 0.5 * k,
+        });
+      };
+      stack(seat.isYou ? "pile" : `deck-${seat.id}`, this.#pileBase(index), seat.hidden, false);
+      stack(`card-${seat.id}`, this.#revealedBase(index), Math.max(1, seat.revealed.length), true);
+      const bubble = this.#bubbles.children.find((child) => child.label === `bubble:${seat.id}`);
+      if (!bubble) return;
+      const b = bubble.getLocalBounds();
+      const [x, y] = [
+        bubble.x - bubble.pivot.x + b.x + b.width / 2,
+        bubble.y - bubble.pivot.y + b.y + b.height / 2,
+      ];
+      spots.push({ name: `said-${seat.id}`, x, y, w: b.width, h: b.height, turn: 0, round: 0 });
+    });
+    return spots;
+  }
+
   /** steady state from the model */
   setModel(lobby: LobbyModel | null): void {
+    if (this.#won) this.#reset();
     this.#lobby = lobby;
     this.#seats = tableSeats(lobby);
     const nextGeometry = geometry(Math.max(3, this.#seats.length));
@@ -497,8 +554,12 @@ export class TableScene {
         this.#callOffGather();
         this.#clearHits();
         return;
-      case "match-start":
       case "match-end":
+        // (won: everything lies where it is until the match is taken off the table, ui/Square)
+        if (typeof cue.end === "object") this.#won = true;
+        else this.#reset();
+        return;
+      case "match-start":
         this.#reset();
         return;
       case "report":
@@ -997,6 +1058,7 @@ export class TableScene {
   // ---------------------------------------------------------------- animations
 
   #reset(): void {
+    this.#won = false;
     this.#dropPeek();
     this.#tweens.finishAll();
     for (const land of this.#inFlight.values()) land();

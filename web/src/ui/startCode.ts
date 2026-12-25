@@ -20,6 +20,7 @@ export function joinWithCode(code: string): string | null {
 export function startNotice(hint: string): string {
   const { model, status, settings } = session;
   if (hint) return hint;
+  if (session.scripted) return "";
   if (model.leftReason) return t.start.left[model.leftReason];
   if (status.kind === "reconnecting" || status.kind === "lost") return t.start.unreachable(settings.endpoint);
   return "";

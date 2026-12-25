@@ -1,5 +1,5 @@
 import type { LobbyModel } from "$model/model";
-import { TableScene } from "$scene/table";
+import { TableScene, type Spot } from "$scene/table";
 import { session } from "$app/session.svelte";
 
 export interface TableHandle {
@@ -8,6 +8,7 @@ export interface TableHandle {
   isOverOwnPile(clientX: number, clientY: number): boolean;
   isOverTarget(clientX: number, clientY: number): boolean;
   ownPileTop(): number | null;
+  spots(): readonly Spot[];
   destroy(): void;
 }
 
@@ -45,6 +46,7 @@ export async function mountTable(
     isOverOwnPile: (x, y) => scene.isOverOwnPile(x, y),
     isOverTarget: (x, y) => scene.isOverTarget(x, y),
     ownPileTop: () => scene.ownPileTop(),
+    spots: () => scene.spots(),
     destroy: () => {
       stop();
       stopMotion();

@@ -87,9 +87,9 @@ function loadSettings(): ClientSettings {
   const defaults: ClientSettings = {
     endpoint: defaultEndpoint(),
     masterVolume: 1,
-    // silent until the player turns them up: the sounds are placeholders, and there is no music yet
+    // (there is no music yet)
     musicVolume: 0,
-    sfxVolume: 0,
+    sfxVolume: 0.5,
     name: null,
     backdrop: "space",
     animations: !matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -125,6 +125,9 @@ function loadSettings(): ClientSettings {
   }
 }
 
+/** how long the server may take to set up the lobby the tutorial ends in */
+const HANDOVER_MS = 6000;
+
 /** sounds of the interface itself, not of the game (silent in the minimal look) */
 const INTERFACE_SOUNDS: ReadonlySet<Sfx> = new Set(["click", "beep", "deny"]);
 
@@ -152,7 +155,13 @@ export class Session {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   #cueListeners = new Set<(cue: Cue) => void>();
   #logId = 0;
-  #pendingInvite: string | null = null;
+  /** the lobby an invite link asked for, until it is joined */
+  #pendingInvite: string | null = $state.raw(null);
+  #holdInvite = false;
+  /** the tutorial (ui/tutorial) stands in for the server: it is told what is sent */
+  #script: ((message: ClientMessage) => void) | null = $state.raw(null);
+  /** what the server says while the tutorial's lobby is made a real one */
+  #handover: ((message: ServerMessage) => void) | null = null;
 
   constructor() {
     this.#applyVolumes();
@@ -163,7 +172,9 @@ export class Session {
     // an invite link pasted into a tab that is already open only changes the hash
     addEventListener("hashchange", () => {
       const next = checkLobbyCode(location.hash.replace(/^#/, ""));
-      if (next.ok && !this.model.lobby && this.status.kind === "open") this.join(next.code);
+      if (!next.ok) return;
+      if (this.scripted || this.#holdInvite) this.#pendingInvite = next.code;
+      else if (!this.model.lobby && this.status.kind === "open") this.join(next.code);
     });
     // the network is back, or the page is looked at again (perhaps after a sleep): is the line alive?
     addEventListener("online", () => this.#connection?.wake());
@@ -176,7 +187,9 @@ export class Session {
     this.#connection?.stop();
     const connection = new Connection(this.settings.endpoint, {
       message: (message) => {
-        this.#receive(message);
+        // (the script goes on whatever the server says)
+        if (this.#script) this.#handover?.(message);
+        else this.#receive(message);
       },
       status: (status) => {
         this.status = status;
@@ -185,6 +198,77 @@ export class Session {
     });
     this.#connection = connection;
     connection.start();
+  }
+
+  /** hosting and joining work: connected, or the tutorial plays the server */
+  get ready(): boolean {
+    return this.scripted || this.status.kind === "open";
+  }
+  /** you came by an invite link and are not in that lobby yet */
+  get invited(): boolean {
+    return this.#pendingInvite !== null;
+  }
+  /** an invite waits (for the first visit's questions and the tutorial) until it is let go */
+  holdInvite(on: boolean): void {
+    this.#holdInvite = on;
+    if (!on && this.status.kind === "open") this.#followInvite();
+  }
+
+  // ---- the tutorial: prepared messages take the path of real ones, and nothing is sent
+
+  get scripted(): boolean {
+    return this.#script !== null;
+  }
+  startScript(sent: (message: ClientMessage) => void): void {
+    this.#script = sent;
+  }
+  playScript(message: ServerMessage): void {
+    if (this.#script) this.#receive(message);
+  }
+  /** back on the start screen: the server knows of none of it */
+  endScript(): void {
+    this.#script = null;
+    this.#handover = null;
+    this.arriving = false;
+    this.audio.stopMusic();
+    this.log = [];
+    this.model = { ...initialModel, lastError: this.model.lastError };
+  }
+  /**
+   * The script's lobby becomes a real one: hosts it, sends what sets it up, and only then shows
+   * it, all at once. False if the server cannot be reached (the script goes on).
+   */
+  handOver(setup: readonly ClientMessage[]): Promise<boolean> {
+    const connection = this.#connection;
+    if (!connection || this.status.kind !== "open") return Promise.resolve(false);
+    return new Promise((resolve) => {
+      let hosted = false;
+      const finish = (real: boolean) => {
+        clearTimeout(timer);
+        this.#handover = null;
+        if (!real && hosted) connection.send("LeaveLobby");
+        resolve(real);
+      };
+      const timer = setTimeout(() => {
+        finish(false);
+      }, HANDOVER_MS);
+      this.#handover = (message) => {
+        const { type } = tag(message);
+        if (type === "Error" && !hosted) finish(false);
+        if (type !== "ConnectedToLobby") return;
+        if (!hosted) {
+          hosted = true;
+          for (const each of setup) connection.send(each);
+          // answered after all of that, with the whole lobby
+          connection.send("FetchLobbyInfo");
+          return;
+        }
+        this.#script = null;
+        this.#receive(message);
+        finish(true);
+      };
+      connection.send("HostLobby");
+    });
   }
 
   serverNow(): number {
@@ -243,7 +327,8 @@ export class Session {
 
   send(message: ClientMessage): void {
     this.audio.unlock();
-    this.#connection?.send(message);
+    if (this.#script) this.#script(message);
+    else this.#connection?.send(message);
   }
 
   act(action: InputPlayerAction): void {
@@ -286,12 +371,16 @@ export class Session {
   #afterOpen(): void {
     // reconnected: the server sends a session it still knows its lobby; one it has forgotten (it
     // restarted, or we were away too long) hears nothing, so ask, and be told we are not in one
-    if (this.model.lobby) this.send("FetchLobbyInfo");
-    // a session that is still seated gets its snapshot right away; otherwise follow an invite link
+    if (this.model.lobby && !this.#script) this.send("FetchLobbyInfo");
+    this.#followInvite();
+  }
+
+  /** a session that is still seated gets its snapshot right away; otherwise follow an invite link */
+  #followInvite(): void {
     const invite = this.#pendingInvite;
-    if (!invite) return;
+    if (!invite || this.#holdInvite) return;
     setTimeout(() => {
-      if (!this.model.lobby && this.#pendingInvite === invite) {
+      if (!this.model.lobby && this.#pendingInvite === invite && !this.#holdInvite && !this.scripted) {
         this.#pendingInvite = null;
         this.join(invite);
       }
@@ -322,6 +411,10 @@ export class Session {
     const name = (id: number) => (lobby ? playerName(lobby, id) : fallbackName(id));
     switch (msg.type) {
       case "ConnectedToLobby": {
+        // the table is there from the start: music plays as soon as you sit down
+        this.audio.startMusic();
+        // the tutorial's lobby has no code, and an invite link stays for after it
+        if (this.scripted) break;
         this.#pendingInvite = null;
         if (location.hash !== `#${msg.value.lobby_code}`)
           history.replaceState(null, "", `#${msg.value.lobby_code}`);
@@ -330,8 +423,6 @@ export class Session {
         const wanted = this.settings.name;
         if (me && wanted && me.name !== wanted && /^Player #\d+$/.test(me.name))
           this.send({ SetName: wanted });
-        // the table is there from the start: music plays as soon as you sit down
-        this.audio.startMusic();
         break;
       }
       case "RoundStarted":
@@ -409,6 +500,7 @@ export class Session {
       case "ActiveGameSettingsUpdated":
       case "RuleAdded":
       case "RuleRemoved":
+      case "RulesReplaced":
       case "AutoStartPausedChanged":
       case "MatchScheduled":
       case "MatchNotStarted":

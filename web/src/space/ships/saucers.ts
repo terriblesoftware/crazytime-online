@@ -2,8 +2,8 @@ import { Piece, assemble, turn, type Rgb, type Ship } from "$space/ships/kit";
 import { AMBER, CYAN, INK, RED, around, glass, lamp, skin } from "$space/ships/paint";
 
 /**
- * The saucers: the classic disc, one curve down to a knife edge (the blue one is the one that
- * abducts you), and the bell, three shells floating apart over a column of light. Both come in a
+ * The saucers: the classic disc, one curve down to a thin edge, a ring of lamps and one big light
+ * underneath (the blue one is the one that abducts you), and the bell, three shells floating apart over a column of light. Both come in a
  * few paints. In units of SAUCER_RADIUS; +y is up.
  */
 export interface SaucerPaint {
@@ -13,6 +13,8 @@ export interface SaucerPaint {
   readonly light: Rgb;
   /** the drive underneath */
   readonly drive: Rgb;
+  /** the line of light round its edge */
+  readonly edge: Rgb;
   /** some of its small lights */
   readonly accent: Rgb;
 }
@@ -20,9 +22,10 @@ export interface SaucerPaint {
 export const SAUCER_PAINTS = {
   classic: {
     hull: [0.27, 0.3, 0.46],
-    belly: [0.15, 0.16, 0.26],
+    belly: [0.15, 0.16, 0.3],
     light: CYAN,
     drive: [0.3, 0.55, 1.0],
+    edge: [0.4, 0.4, 1.0],
     accent: AMBER,
   },
   gunmetal: {
@@ -30,6 +33,7 @@ export const SAUCER_PAINTS = {
     belly: [0.15, 0.15, 0.19],
     light: [1.0, 0.64, 0.28],
     drive: [0.95, 0.45, 0.16],
+    edge: [0.9, 0.5, 0.22],
     accent: RED,
   },
   emerald: {
@@ -37,6 +41,7 @@ export const SAUCER_PAINTS = {
     belly: [0.08, 0.17, 0.17],
     light: [0.55, 1.0, 0.72],
     drive: [0.2, 0.75, 0.45],
+    edge: [0.3, 0.8, 0.55],
     accent: AMBER,
   },
   copper: {
@@ -44,6 +49,7 @@ export const SAUCER_PAINTS = {
     belly: [0.18, 0.12, 0.145],
     light: [1.0, 0.55, 0.22],
     drive: [1.0, 0.55, 0.22],
+    edge: [0.95, 0.5, 0.25],
     accent: RED,
   },
   silver: {
@@ -51,6 +57,7 @@ export const SAUCER_PAINTS = {
     belly: [0.2, 0.21, 0.29],
     light: [0.62, 0.92, 1.0],
     drive: [0.3, 0.5, 0.95],
+    edge: [0.5, 0.7, 1.0],
     accent: AMBER,
   },
 } as const satisfies Record<string, SaucerPaint>;
@@ -82,77 +89,121 @@ export function makeClassic(paint: SaucerPaint = SAUCER_PAINTS.classic): Ship {
   p.lathe(
     [
       [0.75, 0.085],
-      [0.9, 0.05],
-      [1.06, 0.008],
+      [0.88, 0.05],
+      [1.0, 0.012],
     ],
     skin(hull, light, 12, 1),
   );
+  // the edge: a line of light all the way round, wide enough to be one from below too
   p.lathe(
     [
-      [1.06, 0.008],
-      [1.068, 0],
-      [1.06, -0.008],
+      [1.0, 0.012],
+      [1.012, 0],
+      [0.984, -0.014],
     ],
-    lamp(light, 0.9),
-  );
-  // underneath: plating in terraces, each a step lower, with a ring of light cells let into it
-  p.lathe(
-    [
-      [1.06, -0.008],
-      [0.91, -0.04],
-      [0.905, -0.056],
-      [0.76, -0.08],
-    ],
-    { tint: belly, detail: "panels", across: 24, along: 3, metal: 0 },
+    lamp(paint.edge, 0.45),
     {},
-    72,
+    96,
   );
+  // underneath: plating in terraces, each a step lower, light and dark in turn
+  const terrace = (from: number, to: number, y: number, tint: Rgb, hatches: boolean) => {
+    p.lathe(
+      [
+        [from + 0.011, y + 0.016],
+        [from - 0.012, y],
+      ],
+      { tint: INK, metal: 0 },
+      {},
+      72,
+    );
+    p.lathe(
+      [
+        [from - 0.012, y],
+        [to, y - 0.025],
+      ],
+      { tint, detail: "belly", across: 16, along: hatches ? 1 : 0, metal: 0 },
+      {},
+      96,
+    );
+  };
+  const pale = dim(belly, 1.45);
+  terrace(0.975, 0.86, -0.03, belly, false);
+  terrace(0.85, 0.72, -0.07, pale, true);
+  terrace(0.71, 0.58, -0.11, belly, false);
+  terrace(0.57, 0.46, -0.15, pale, true);
+  terrace(0.45, 0.35, -0.178, belly, false);
+  // twenty lamps let into the third one
   p.lathe(
     [
-      [0.76, -0.08],
-      [0.75, -0.062],
-      [0.705, -0.066],
-      [0.695, -0.092],
+      [0.672, -0.119],
+      [0.612, -0.13],
     ],
-    { tint: INK, light: drive, detail: "cells", across: 60 },
+    {
+      tint: dim(belly, 0.8),
+      light: [0.45 + light[0] * 0.4, 0.45 + light[1] * 0.5, 1 * light[2]],
+      detail: "lamps",
+      across: 20,
+      metal: 0,
+    },
     {},
-    60,
+    100,
   );
+  // (the halo of each: half a lamp's turn on, where the ring's own begin)
+  for (let i = 0; i < 20; i++) {
+    const a = ((i + 0.5) / 20) * turn;
+    p.disc(
+      0.075,
+      { tint: dim(drive, 0.45), detail: "lamp" },
+      { at: [Math.sin(a) * 0.642, -0.14, Math.cos(a) * 0.642], turn: [Math.PI, 0, 0] },
+      12,
+    );
+  }
+  // the drive: a collar round a shallow well full of light, and one big soft lens in the middle
   p.lathe(
     [
-      [0.695, -0.092],
-      [0.58, -0.118],
-      [0.575, -0.136],
-      [0.46, -0.154],
-    ],
-    skin(belly, light, 24, 3),
-    {},
-    72,
-  );
-  // the drive: a deep well with a collar, light burning at the bottom of it
-  p.lathe(
-    [
-      [0.46, -0.154],
-      [0.45, -0.18],
-      [0.415, -0.188],
-      [0.4, -0.17],
+      [0.351, -0.202],
+      [0.345, -0.214],
+      [0.325, -0.214],
+      [0.318, -0.2],
     ],
     { tint: hull, metal: 0 },
     {},
-    60,
+    72,
   );
   p.lathe(
     [
-      [0.4, -0.17],
-      [0.4, -0.03],
+      [0.318, -0.2],
+      [0.225, -0.14],
     ],
-    { tint: INK, metal: 0 },
+    { tint: INK, light: drive, detail: "well", across: 18, metal: 0 },
     {},
-    60,
+    72,
   );
-  p.disc(0.4, { tint: INK, light: drive, detail: "throat" }, { at: [0, -0.035, 0], turn: [Math.PI, 0, 0] });
+  p.lathe(
+    [
+      [0.225, -0.14],
+      [0.218, -0.17],
+      [0.208, -0.17],
+    ],
+    { tint: dim(hull, 0.6), metal: 0 },
+    {},
+    64,
+  );
+  p.lathe(
+    [
+      [0.208, -0.17],
+      [0.166, -0.19],
+      [0.125, -0.203],
+      [0.083, -0.211],
+      [0.042, -0.216],
+      [0, -0.218],
+    ],
+    { tint: INK, light: [drive[0] * 1.35, 0.3 + drive[1] * 0.85, drive[2]], detail: "lens", metal: 0 },
+    {},
+    64,
+  );
   // its light spilling over the plating around it
-  p.disc(1.0, { tint: dim(drive, 0.34), detail: "lamp" }, { at: [0, -0.2, 0], turn: [Math.PI, 0, 0] });
+  p.disc(0.85, { tint: dim(drive, 0.36), detail: "lamp" }, { at: [0, -0.225, 0], turn: [Math.PI, 0, 0] });
   // a dark, low canopy with a lit bridge behind it
   p.lathe(
     [
@@ -185,47 +236,14 @@ export function makeClassic(paint: SaucerPaint = SAUCER_PAINTS.classic): Ship {
     {},
     32,
   );
-  // small lights: a slow chase round the rim, markers under it, and one on top
-  around(12, 0.965, (at, _, i) => {
-    p.beacon(at(0.036), i % 3 ? light : paint.accent, i * (turn / 12), 0.017);
-  });
-  around(6, 0.86, (at, _, i) => {
-    p.beacon(at(-0.056), i % 2 ? paint.accent : light, i * 1.9, 0.016);
+  // small lights: a slow chase round the rim, and one on top
+  around(12, 0.92, (at, _, i) => {
+    p.beacon(at(0.04), i % 3 ? light : paint.accent, i * (turn / 12), 0.017);
   });
   p.beacon([0, 0.42, 0], paint.accent, 1, 0.02);
-  // two sets of blades turning against each other in front of it, both ends out of sight: under
-  // the collar, the hub's rim and the light in the middle
-  const steel = { tint: [0.13, 0.15, 0.29], light, metal: 0, detail: "blade" } as const;
-  const fan = new Piece();
-  fan.blades(15, [0.2, 0.41], { sweep: 0.85, rise: 0.05, gap: 0.34 }, steel, { at: [0, -0.135, 0] });
-  fan.lathe(
-    [
-      [0.225, -0.1],
-      [0.222, -0.155],
-      [0.205, -0.166],
-      [0.188, -0.155],
-      [0.186, -0.1],
-    ],
-    { tint: hull, metal: 0 },
-  );
-  const core = new Piece();
-  core.blades(9, [0.06, 0.2], { sweep: -1.0, rise: 0.035, gap: 0.42 }, steel, { at: [0, -0.125, 0] });
-  core.lathe(
-    [
-      [0.088, -0.1],
-      [0.085, -0.14],
-      [0.072, -0.15],
-    ],
-    { tint: hull, metal: 0 },
-    {},
-    32,
-  );
-  core.disc(0.076, { tint: light, light, detail: "nozzle" }, { at: [0, -0.147, 0], turn: [Math.PI, 0, 0] });
-  const [body, outer, inner] = [p.build(), fan.build(), core.build()];
-  return assemble([body, outer, inner], (t) => {
+  const body = p.build();
+  return assemble([body], (t) => {
     body.rotation.y = t * 0.4;
-    outer.rotation.y = -t * 0.9;
-    inner.rotation.y = t * 1.5;
   });
 }
 

@@ -1,5 +1,6 @@
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vitest/config";
+import web from "./package.json" with { type: "json" };
 
 const LAYERS = [
   "app",
@@ -19,6 +20,7 @@ const LAYERS = [
 
 export default defineConfig({
   plugins: [svelte()],
+  define: { "import.meta.env.VITE_VERSION": JSON.stringify(web.version) },
   resolve: {
     alias: Object.fromEntries(
       LAYERS.map((layer) => [

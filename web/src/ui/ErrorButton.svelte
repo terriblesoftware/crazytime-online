@@ -41,7 +41,7 @@
   });
 </script>
 
-<div class="unit" class:disabled class:slamming bind:this={root}>
+<div class="unit" data-tutorial="error" class:disabled class:slamming bind:this={root}>
   <button
     class="hit"
     {disabled}

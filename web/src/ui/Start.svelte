@@ -6,13 +6,14 @@
   import PerfToggles from "$ui/PerfToggles.svelte";
   import CodeTiles from "$ui/CodeTiles.svelte";
   import Logo from "$ui/Logo.svelte";
+  import { tutorial } from "$ui/tutorial/tutorial.svelte";
 
   let code = $state("");
   let hint = $state("");
   let editingServer = $state(false);
   let server = $state(session.settings.endpoint);
 
-  const connecting = $derived(session.status.kind !== "open");
+  const connecting = $derived(!session.ready);
 
   function join(event: SubmitEvent) {
     event.preventDefault();
@@ -28,6 +29,9 @@
 <section class="start">
   <SpaceBackdrop logoClock />
   <div class="perf pix" aria-label={t.sidebar.performance}><PerfToggles /></div>
+  <button class="pbtn small lesson" data-tutorial="tutorial" onclick={() => tutorial.start()}>
+    {t.tutorial.button}
+  </button>
   <div class="column">
     <Logo />
     <form class="box pix" onsubmit={join} novalidate>
@@ -42,7 +46,13 @@
         />
         <button class="pbtn primary" type="submit" disabled={connecting}>{t.start.join}</button>
       </div>
-      <button class="pbtn host" type="button" disabled={connecting} onclick={() => session.host()}>
+      <button
+        class="pbtn host"
+        data-tutorial="host"
+        type="button"
+        disabled={connecting}
+        onclick={() => session.host()}
+      >
         <svg viewBox="0 0 14 9" shape-rendering="crispEdges" aria-hidden="true">
           <path fill="#c7afff" d="M5 0h4v1h1v2H4V1h1z" />
           <path fill="#e4def4" d="M2 3h10v1h2v2h-2v1H2V6H0V4h2z" />
@@ -96,6 +106,13 @@
     z-index: 2;
     width: 280px;
     padding: 10px 12px;
+  }
+  /* the tutorial, in the other corner */
+  .lesson {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    z-index: 2;
   }
   .box {
     position: relative;

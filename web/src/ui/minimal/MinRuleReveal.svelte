@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { session } from "$app/session.svelte";
   import { runRuleReveal } from "$ui/ruleReveal";
+  import { ruleWording } from "$ui/ruleWording";
   import type { RuleInfo } from "$protocol/generated/RuleInfo";
   import { t } from "$i18n/en";
   import RuleFace from "$ui/RuleFace.svelte";
@@ -25,10 +27,17 @@
   }
 </script>
 
-<button class="reveal" aria-label={t.game.continue} onclick={finish}>
+<button
+  class="reveal"
+  class:fine={ruleWording(rule.rule.english).fine}
+  class:scripted={session.scripted}
+  data-tutorial="reveal"
+  aria-label={t.game.continue}
+  onclick={session.scripted ? undefined : finish}
+>
   <span class="all">
     <span class="title">{t.min.newRule}</span>
-    <span class="halves">
+    <span class="halves" data-tutorial="new-cards">
       {#each [["criteria", rule.criteria.english, t.min.when], ["effect", rule.rule.english, t.min.then]] as const as [side, text, label], i (side)}
         <span class="half {side}" class:up={flipped > i}>
           <span class="card">
@@ -139,6 +148,28 @@
   .effect .back {
     background-image: var(--art-effect-back);
   }
+  /* a wall of text: the cards alone, as big as they can be */
+  .fine .title,
+  .fine .words {
+    display: none;
+  }
+  .fine .halves {
+    justify-items: center;
+  }
+  .fine .card {
+    width: min(92cqw, 100cqh / 2 - 100px);
+  }
+  /* the tutorial goes on from its own box, at the bottom */
+  /* (the tutorial's own button goes on) */
+  .reveal.scripted {
+    cursor: default;
+  }
+  .scripted .all {
+    padding-bottom: 150px;
+  }
+  .scripted .m-btn {
+    display: none;
+  }
   /* a wide view: the two side by side, the words under their card */
   @container (min-aspect-ratio: 1) {
     .all {
@@ -157,6 +188,12 @@
     }
     .card {
       width: min(100%, 42cqh);
+    }
+    .fine .all {
+      width: min(100%, 840px);
+    }
+    .fine .card {
+      width: min(100%, 62cqh);
     }
   }
   /* phones on their side: room for the cards beside their words only */

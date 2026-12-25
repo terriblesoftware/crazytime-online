@@ -98,6 +98,7 @@
 
 <div
   class="clock"
+  data-tutorial="clock"
   class:on={clock.on}
   class:disabled
   class:behind
@@ -135,7 +136,9 @@
   </button>
   <div class="buttons">
     {#if won}
-      <button class="key won" onclick={won} {disabled} title={t.game.iWon}>{t.game.iWon}</button>
+      <button class="key won" data-tutorial="win" onclick={won} {disabled} title={t.game.iWon}>
+        {t.game.iWon}
+      </button>
     {:else}
       <button
         class="key say"

@@ -61,11 +61,19 @@ export const DETAIL = {
   blade: 11,
   /** the drive behind the blades (on a disc): light turning inwards, white-hot in the middle */
   throat: 12,
+  /** a saucer's underside: one ring of plates with bold seams, every other one with a hatch; across = plates */
+  belly: 13,
+  /** a ring of separate bright lamps, breathing gently; across = lamps */
+  lamps: 14,
+  /** the glow in the well round a lens: brighter inwards (v = 1), faint vanes turning in it; across = vanes */
+  well: 15,
+  /** one big soft light, from its edge (v = 0) to its middle */
+  lens: 16,
   /** see-through things (the glow mesh): exhaust, glass, a soft lamp, a crackling arc */
-  flame: 13,
-  glass: 14,
-  lamp: 15,
-  arc: 16,
+  flame: 20,
+  glass: 21,
+  lamp: 22,
+  arc: 23,
 } as const;
 
 export interface Paint {
@@ -218,6 +226,23 @@ const HULL = /* glsl */ `
       float r = max(length(p), 0.02);
       float swirl = 0.5 + 0.5 * sin(atan(p.y, p.x) * 3.0 + log(r) * 5.0 + uTime * 2.6);
       glow += mix(vec3(1.0), vLight, smoothstep(0.1, 0.55, r)) * (1.15 - 0.85 * r) * (0.7 + 0.3 * swirl);
+    } else if (is(13.0)) {
+      float seam = abs(fract(cells.x + 0.5) - 0.5);
+      float hatch = abs(fract(cells.x * 0.5 + 0.25) - 0.5) * 2.0;
+      if (vDetail.z > 0.5 && hatch < 0.2 && abs(vUv.y - 0.5) < 0.4) col *= hatch > 0.17 ? 0.7 : 1.4;
+      if (seam < 0.018) col *= 0.4;
+    } else if (is(14.0)) {
+      float x = fract(cells.x);
+      // (a soft pulse: up close they are big, and blinking would flicker the whole screen)
+      float pulse = 0.5 + 0.5 * sin(uTime * 2.2 - floor(cells.x) * 0.9);
+      if (abs(x - 0.5) < 0.21) glow += vLight * (0.8 + 0.2 * pulse);
+    } else if (is(15.0)) {
+      float vane = 0.5 + 0.5 * sin((cells.x + vUv.y * 0.9 - uTime * 0.35) * 6.2831853);
+      glow += vLight * (0.16 + 0.84 * vUv.y * vUv.y) * (0.72 + 0.28 * smoothstep(0.25, 0.6, vane));
+    } else if (is(16.0)) {
+      float r = 1.0 - vUv.y;
+      vec3 light = mix(vec3(0.86, 1.0, 1.0), vLight, smoothstep(0.1, 0.7, r));
+      glow += light * (1.0 - 0.2 * smoothstep(0.75, 1.0, r)) * (0.97 + 0.03 * sin(uTime * 2.0));
     }
     // the light comes from high up on the left, in a few hard steps; violet space fills the shade
     float key = max(0.0, dot(n, SUN));
@@ -239,15 +264,15 @@ const GLOW = /* glsl */ `
     vec3 v = normalize(vView);
     float edge = 1.0 - abs(dot(n, v));
     vec3 col = vec3(0.0);
-    if (vDetail.x < 13.5) {
+    if (vDetail.x < 20.5) {
       // exhaust: hot at the nozzle, streaking and flickering towards its tip (v = 1)
       float a = 1.0 - vUv.y;
       float streak = 0.8 + 0.2 * sin(vUv.x * 44.0 + uTime * 3.0) * sin(vUv.y * 24.0 - uTime * 30.0);
       col = mix(vTint, vLight, a * a) * a * a * (1.0 - edge * 0.65) * streak * 1.3;
-    } else if (vDetail.x < 14.5) {
+    } else if (vDetail.x < 21.5) {
       float spec = pow(max(0.0, dot(reflect(-v, n), vec3(-0.358, 0.894, 0.268))), 40.0);
       col = vTint * (0.09 + 0.75 * edge * edge) + vLight * step(0.5, spec) * 0.8;
-    } else if (vDetail.x < 15.5) {
+    } else if (vDetail.x < 22.5) {
       float r = length(vUv - 0.5) * 2.0;
       col = vTint * pow(max(0.0, 1.0 - r), 2.0) * (0.85 + 0.15 * sin(uTime * 2.0 + vDetail.y));
     } else {

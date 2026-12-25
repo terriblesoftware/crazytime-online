@@ -11,6 +11,8 @@
   const MIN_FIT = 1.2;
   /** how tall (of the card) a panel may grow for a long text */
   const MAX_PANEL = 0.6;
+  /** and for a wall of text */
+  const FINE_PANEL = 0.84;
   /** how high a clock card's panel may reach (above it, only the card's border art) */
   const CLOCK_PANEL_TOP = 0.2;
 </script>
@@ -74,15 +76,17 @@
         );
       };
       // the largest step of 0.05 between 0.55 and MAX_FIT that fits, by halving
+      // (a wall of text: finer steps, and as small as it takes)
+      const step = wording.fine ? 0.01 : 0.05;
       const largest = () => {
-        let lo = 11; // 0.55
-        let hi = Math.round(MAX_FIT / 0.05);
+        let lo = Math.round((wording.fine ? 0.2 : 0.55) / step);
+        let hi = Math.round(MAX_FIT / step);
         while (lo < hi) {
           const mid = Math.ceil((lo + hi) / 2);
-          if (over(mid * 0.05)) hi = mid - 1;
+          if (over(mid * step)) hi = mid - 1;
           else lo = mid;
         }
-        return lo * 0.05;
+        return lo * step;
       };
       grow(1);
       let scale = largest();
@@ -93,7 +97,10 @@
         const [, top, , bottom] = wording.box;
         const most = wording.clock
           ? bottom - CLOCK_PANEL_TOP
-          : Math.min(MAX_PANEL, 1 - 2 * Math.max(0, 0.5 - Math.min(top, 1 - bottom)));
+          : Math.min(
+              wording.fine ? FINE_PANEL : MAX_PANEL,
+              1 - 2 * Math.max(0, 0.5 - Math.min(top, 1 - bottom)),
+            );
         g = Math.min(most / (bottom - top), content.scrollHeight / (b.clientHeight * 0.95) + 0.02);
         grow(g);
         scale = largest();
@@ -137,8 +144,8 @@
     display: block;
     container-type: inline-size;
     border-radius: inherit;
-    background-size: cover;
-    background-position: center;
+    /* the panel's place is a part of the face's width and height: so is the art's, whatever its shape */
+    background-size: 100% 100%;
   }
   .box {
     position: absolute;
@@ -146,11 +153,11 @@
     place-items: center;
     isolation: isolate;
   }
-  /* grown past the printed panel: a panel of the same paper over it, a touch wider than the text */
+  /* grown past the printed panel: a panel of the same paper all over it, its soft edge too */
   .box:global(.grown)::before {
     content: "";
     position: absolute;
-    inset: 0 -2.2%;
+    inset: 0 -2.8%;
     z-index: -1;
     border-radius: 2.2cqw;
     background: #f3efe9;

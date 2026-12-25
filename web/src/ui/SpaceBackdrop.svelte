@@ -13,8 +13,12 @@
    * Animations off holds still: the 3D space shows a still frame, the painted art its picture.
    * Without WebGL it falls back to the picture.
    */
-  // `logoClock`: the melted clock hanging round the logo (the start screen's)
-  let { vignette = true, logoClock = false }: { vignette?: boolean; logoClock?: boolean } = $props();
+  // `logoClock`: the melted clock hanging round the logo (the start screen's); `front`: over all others
+  let {
+    vignette = true,
+    logoClock = false,
+    front = false,
+  }: { vignette?: boolean; logoClock?: boolean; front?: boolean } = $props();
   let host: HTMLDivElement | undefined = $state();
   let painted: HTMLCanvasElement | undefined = $state();
   let paintedLive = $state(false);
@@ -26,7 +30,7 @@
     const el = host;
     const s = space;
     if (!el || !s) return;
-    s.attach(el, { logoClock });
+    s.attach(el, { logoClock, front });
     if (import.meta.env.DEV) (window as unknown as { __space?: unknown }).__space = s;
     return () => {
       s.detach(el);

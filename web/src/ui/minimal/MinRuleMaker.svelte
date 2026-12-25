@@ -46,20 +46,32 @@
 
 <svelte:window onkeydown={keydown} />
 
-<div class="maker" role="dialog" aria-labelledby="maker-title" tabindex="-1" bind:this={root}>
+<div
+  class="maker"
+  data-tutorial="cards"
+  role="dialog"
+  aria-labelledby="maker-title"
+  tabindex="-1"
+  bind:this={root}
+>
   <header>
     <div>
       <h2 id="maker-title">{M.makeRule}</h2>
       <span>{M.rulesInPlay(rules)}</span>
     </div>
-    <button class="close" aria-label={M.close} onclick={() => (hatch.open = false)}>
+    <button
+      class="close"
+      data-tutorial="cards-close"
+      aria-label={M.close}
+      onclick={() => (hatch.open = false)}
+    >
       <Icon name="close" size={20} />
     </button>
   </header>
 
   <div class="sides">
     {#each SIDES as { side, label } (side)}
-      <section>
+      <section data-tutorial="pick-{side}">
         <h3>{label}</h3>
         <div class="cards {side}">
           {#each cards(side) as card (card)}
@@ -92,7 +104,9 @@
         </div>
       {/each}
     </dl>
-    <button class="m-btn primary" disabled={!ready} onclick={() => hatch.add()}>{M.addThisRule}</button>
+    <button class="m-btn primary" data-tutorial="add-own" disabled={!ready} onclick={() => hatch.add()}>
+      {M.addThisRule}
+    </button>
   </footer>
 </div>
 

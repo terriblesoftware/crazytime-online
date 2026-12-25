@@ -12,6 +12,7 @@
   import NameDialog from "$ui/NameDialog.svelte";
   import { TABS, lobbySettings, panel, seatRows, hasAddedRules, spectate } from "$ui/panel.svelte";
   import { scrollTabs } from "$ui/logScroll.svelte";
+  import { exportRules, importRules } from "$ui/ruleFiles";
   import { SETTINGS_FIELDS } from "$ui/settingsDraft";
 
   // which tab, what each tab lists and the settings form are shared with the minimal look (ui/panel.svelte.ts)
@@ -61,6 +62,7 @@
     {#each TABS as id (id)}
       <button
         class="tab"
+        data-tutorial="tab-{id}"
         role="tab"
         aria-selected={tab === id}
         title={t.sidebar[id]}
@@ -96,6 +98,7 @@
 
   <div
     class="body"
+    data-tutorial="panel"
     class:walled={tab === "match" || tab === "lobby"}
     class:match={tab === "match"}
     class:client={tab === "client"}
@@ -113,7 +116,7 @@
         </ol>
         <p class="note">{t.sidebar.seatNote}</p>
       {/if}
-      <div class="rest panel"><ServicePanel /></div>
+      <div class="rest works"><WorksWindow /></div>
     {:else if tab === "log"}
       <h3 class="label">{t.sidebar.actions}</h3>
       {#if !lobby.settings.match_log}<p class="note">{t.sidebar.logOff}</p>{/if}
@@ -137,26 +140,44 @@
       </ol>
     {:else if tab === "lobby"}
       <LobbyPanel {lobby} />
-      <div class="rest works"><WorksWindow /></div>
+      <div class="rest panel"><ServicePanel /></div>
     {:else if tab === "settings"}
+      <h3 class="label">{t.rules.title}</h3>
+      <div class="ruleset">
+        <button
+          class="pbtn small"
+          title={t.sidebar.exportHint}
+          disabled={!hasAddedRules(lobby)}
+          onclick={() => exportRules(lobby)}
+        >
+          {t.sidebar.exportRules}
+        </button>
+        {#if host}
+          <button class="pbtn small" title={t.sidebar.importHint} onclick={importRules}>
+            {t.sidebar.importRules}
+          </button>
+          <div class="reset">
+            {#if panel.resetting}
+              <span class="ask">{t.sidebar.resetAsk}</span>
+              <button class="pbtn small danger" onclick={() => panel.resetRules()}>
+                {t.sidebar.resetYes}
+              </button>
+              <button class="pbtn small" onclick={() => (panel.resetting = false)}>
+                {t.sidebar.resetNo}
+              </button>
+            {:else}
+              <button
+                class="pbtn small danger"
+                disabled={!hasAddedRules(lobby)}
+                onclick={() => (panel.resetting = true)}
+              >
+                {t.sidebar.resetRules}
+              </button>
+            {/if}
+          </div>
+        {/if}
+      </div>
       <h3 class="label">{t.sidebar.lobbySettings}</h3>
-      {#if host}
-        <div class="reset">
-          {#if panel.resetting}
-            <span class="ask">{t.sidebar.resetAsk}</span>
-            <button class="pbtn small danger" onclick={() => panel.resetRules()}>{t.sidebar.resetYes}</button>
-            <button class="pbtn small" onclick={() => (panel.resetting = false)}>{t.sidebar.resetNo}</button>
-          {:else}
-            <button
-              class="pbtn small danger"
-              disabled={!hasAddedRules(lobby)}
-              onclick={() => (panel.resetting = true)}
-            >
-              {t.sidebar.resetRules}
-            </button>
-          {/if}
-        </div>
-      {/if}
       {#if !host}<p class="note">{t.sidebar.hostOnlySettings}</p>{/if}
       <form
         class="settings"
@@ -301,7 +322,12 @@
         </svg>
         <span>{watching ? t.sidebar.play : t.sidebar.spectate}</span>
       </button>
-      <button class="pbtn small exit" title={t.sidebar.leave} onclick={() => (panel.leaving = true)}>
+      <button
+        class="pbtn small exit"
+        data-tutorial="leave"
+        title={t.sidebar.leave}
+        onclick={() => (panel.leaving = true)}
+      >
         {@render exit()}<span>{t.sidebar.leave}</span>
       </button>
     {/if}
@@ -425,13 +451,19 @@
     width: 14px;
     height: 14px;
   }
+  .ruleset {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
   /* asking or not, one row */
   .reset {
+    grid-column: 1 / -1;
     display: flex;
     align-items: center;
     gap: 6px;
     height: 36px;
-    margin-bottom: 14px;
   }
   .reset .ask {
     flex: 1;
@@ -479,7 +511,7 @@
   }
   .match > .players {
     /* three players at the least (a match has no fewer) */
-    flex: 0 10000 auto;
+    flex: 0 1 auto;
     min-height: 155px;
     margin-bottom: 8px;
     /* its scrollbar goes where the other tabs have theirs */
@@ -491,13 +523,15 @@
     scrollbar-gutter: stable;
     align-content: start;
   }
-  .match > .panel {
-    /* (what ServicePanel needs to show, and a little) */
-    flex: 1 1 306px;
-  }
-  /* the window's full size first; what is left over goes to the list of players (LobbyPanel) */
+  /* the window's size is the screen's doing, never the number of players' */
   .walled > .works {
-    flex: 0.001 1 306px;
+    flex: 0 0 clamp(224px, var(--app-h) * 0.25, 306px);
+    margin-top: auto;
+  }
+  /* the panel and a little wall over it: its room is always there */
+  .walled > .panel {
+    flex: 1 0 198px;
+    min-height: 198px;
   }
   h3 {
     margin: 0 0 10px;

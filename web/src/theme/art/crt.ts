@@ -57,6 +57,11 @@ function layout(
   return lines;
 }
 
+/** the sheet for a wall of text: its distance to the tube's edges */
+const FINE_X = 20;
+const FINE_Y = 12;
+const PAPER = "#f3efe9";
+
 /**
  * The effect card as printed: the real card's art (its German text taken out) with the English set
  * in its panel (`box`: [left, top, right, bottom] fractions of the card), the key phrase bold red
@@ -68,6 +73,8 @@ export function paintRuleCard(
   box: readonly [number, number, number, number],
   words: readonly Segment[],
   banner: string | null,
+  /** a wall of text gets a sheet of paper as big as the tube instead of a card */
+  fine = false,
 ): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = CRT_W;
@@ -79,11 +86,14 @@ export function paintRuleCard(
   const size = 272;
   const x0 = (CRT_W - size) / 2;
   const y0 = (CRT_H - size) / 2;
-  if (art) ctx.drawImage(art, x0, y0, size, size);
-  const left = x0 + size * box[0];
-  const width = size * (box[2] - box[0]);
-  const top = y0 + size * box[1];
-  const height = size * (box[3] - box[1]);
+  if (fine) {
+    ctx.fillStyle = PAPER;
+    ctx.fillRect(FINE_X, FINE_Y, CRT_W - FINE_X * 2, CRT_H - FINE_Y * 2);
+  } else if (art) ctx.drawImage(art, x0, y0, size, size);
+  const left = fine ? FINE_X + 5 : x0 + size * box[0];
+  const width = fine ? CRT_W - left * 2 : size * (box[2] - box[0]);
+  const top = fine ? FINE_Y : y0 + size * box[1];
+  const height = fine ? CRT_H - top * 2 : size * (box[3] - box[1]);
   const contentHeight = (n: number, px: number) => n * px * 1.18 + (banner ? px * 1.5 : 0);
   let fontSize = 24;
   let lines: Token[][] = [];

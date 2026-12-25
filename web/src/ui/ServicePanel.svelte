@@ -1,14 +1,17 @@
 <script lang="ts">
   import { session } from "$app/session.svelte";
   import { t } from "$i18n/en";
-  import { BAY_H, BAY_W, paintBay } from "$theme/art/wall";
+  import { VERSION } from "$lib/version";
+  import { BAY_H, BAY_W, PIPE, paintBay } from "$theme/art/wall";
+  import Engraved from "$ui/Engraved.svelte";
   import { LEAVE_MS, RETURN_MS, SCREW_IN_MS, SCREW_MS, serviceBay } from "$ui/serviceBay.svelte";
 
   /**
    * A panel in the sidebar's wall that nothing says can be opened: a seam and four small screws. They
-   * do come out, though, and there is a service bay behind it. It shows when the wall has room (the list of
-   * players over it gives way: ui/Sidebar.svelte).
+   * do come out, though, and there is a service bay behind it, with the version and a link to the source
+   * code milled into its biggest pipe. Its room in the lobby tab is always there (ui/Sidebar.svelte).
    */
+  const SOURCE = "https://github.com/terriblesoftware/crazytime-online";
   const CORNERS = ["tl", "tr", "bl", "br"] as const;
   /** each screw stopped turning somewhere else */
   const SLOTS = [12, 71, 48, 105];
@@ -37,10 +40,18 @@
   style:--turn-in="{SCREW_IN_MS}ms"
   style:--leave="{LEAVE_MS}ms"
   style:--return="{RETURN_MS}ms"
+  style:--pipe-y={PIPE.y}
+  style:--pipe-h={PIPE.h}
+  style:--collar={PIPE.collar}
 >
   <div class="opening">
-    <canvas bind:this={bay} width={BAY_W} height={BAY_H}></canvas>
-    <span class="tag">{t.sidebar.bay.note}</span>
+    <div class="bay">
+      <canvas bind:this={bay} width={BAY_W} height={BAY_H}></canvas>
+      <span class="words"><Engraved text={t.sidebar.bay.version(VERSION)} /></span>
+      <a class="words" href={SOURCE} target="_blank" rel="noopener noreferrer">
+        <Engraved text={t.sidebar.bay.source} arrow />
+      </a>
+    </div>
   </div>
   {#each CORNERS as corner (corner)}<span class="hole {corner}"></span>{/each}
   <button
@@ -71,56 +82,59 @@
 
 <style>
   .place {
-    display: none;
     position: absolute;
     left: 10px;
     right: 10px;
-    bottom: 14px;
-    /* always the same size: on a very low screen there is only wall */
-    height: 100cqw;
-  }
-  /* as high as it is wide at the widest sidebar, and its margin */
-  @container (min-height: 303px) {
-    .place {
-      display: block;
-    }
+    bottom: 12px;
+    height: 180px;
   }
   /* cut out of the wall: you see its thickness below and to the right */
   .opening {
     position: absolute;
-    inset: 22px 21px;
+    inset: 12px;
     overflow: hidden;
     border: 2px solid #07050c;
     border-radius: 4px;
     box-shadow: 2px 2px 0 #2b2342;
   }
+  /* two of the panel's pixels to one of its own, whatever the sidebar's width */
+  .bay {
+    position: absolute;
+    right: -2px;
+    top: 0;
+    width: 240px;
+    height: 152px;
+  }
   canvas {
     display: block;
     width: 100%;
-    min-height: 100%;
-    object-fit: cover;
-    object-position: top;
+    height: 100%;
     image-rendering: pixelated;
+  }
+  .words {
+    position: absolute;
+    left: 51px;
+    top: calc(var(--pipe-y) * 2px);
+    display: grid;
+    align-items: center;
+    height: calc(var(--pipe-h) * 2px);
+  }
+  a.words {
+    left: calc(var(--collar) * 2px + 25px);
+    outline: none;
+  }
+  a.words:hover,
+  a.words:focus-visible {
+    --floor: #ffe7bd;
   }
   .opening::after {
     content: "";
     position: absolute;
     inset: 0;
+    pointer-events: none;
     box-shadow:
-      inset -5px -5px 0 #2d2546,
-      inset 14px 18px 16px rgb(0 0 0 / 60%);
-  }
-  .tag {
-    position: absolute;
-    left: 6px;
-    top: 66%;
-    padding: 5px 8px 6px;
-    rotate: -6deg;
-    background: #d9cda4;
-    box-shadow: 2px 3px 0 rgb(0 0 0 / 50%);
-    color: #2a2233;
-    font: 17px/0.9 var(--font-hand);
-    white-space: pre;
+      inset -3px -3px 0 #2d2546,
+      inset 8px 10px 10px rgb(0 0 0 / 50%);
   }
   .held .opening,
   .loose .opening {
@@ -147,7 +161,7 @@
   /* down there its top edge stays in sight */
   .leaving .plate,
   .off .plate {
-    transform: translateY(calc(100% - 14px));
+    transform: translateY(calc(100% - 4px));
     box-shadow: var(--loose);
   }
   .leaving .plate {
@@ -157,7 +171,7 @@
     cursor: pointer;
   }
   .off .plate:hover {
-    transform: translateY(calc(100% - 20px));
+    transform: translateY(calc(100% - 10px));
   }
   .plate:focus-visible {
     outline: 2px solid var(--accent);
@@ -181,7 +195,7 @@
   }
   @keyframes back {
     0% {
-      transform: translateY(calc(100% - 14px));
+      transform: translateY(calc(100% - 4px));
       box-shadow: var(--loose);
       animation-timing-function: cubic-bezier(0.4, 0, 0.3, 1);
     }

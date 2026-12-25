@@ -9,6 +9,7 @@ use crazytime_server::{
         round::{InputPlayerAction, RoundTerminationType},
     },
     lobby::{HostMessage, LeftLobbyReason, LobbyMessage, LobbyStatus, PlayerId},
+    rules::ChosenRule,
     timers::TimerKey,
 };
 use sim::Sim;
@@ -479,16 +480,17 @@ fn dumping_cards_out_of_turn_gets_them_all_back() {
 
 #[test]
 fn players_get_skins_and_bots_get_robot_hands() {
-    use crazytime_server::lobby::HandSkin;
+    use crazytime_server::lobby::{HandAccessory, HandSkin};
     let mut sim = three_players();
-    sim.send(
-        "bea",
-        LobbyMessage::SetSkin(HandSkin::Human { tone: 3, sleeve: 2 }),
-    );
+    let mitts = HandSkin::Human {
+        tone: 3,
+        accessory: Some(HandAccessory::OvenMitt),
+    };
+    sim.send("bea", LobbyMessage::SetSkin(mitts));
     let bea = sim.id("bea");
     assert!(has(sim.log("host"), |m| matches!(
         m,
-        ServerMessage::PlayerSkinChanged { player_id, skin: HandSkin::Human { tone: 3, sleeve: 2 } } if *player_id == bea
+        ServerMessage::PlayerSkinChanged { player_id, skin } if *player_id == bea && *skin == mitts
     )));
     // robot hands are reserved for bots; out-of-range palettes are refused
     sim.send("cid", LobbyMessage::SetSkin(HandSkin::Robot));
@@ -496,7 +498,7 @@ fn players_get_skins_and_bots_get_robot_hands() {
         "cid",
         LobbyMessage::SetSkin(HandSkin::Human {
             tone: 99,
-            sleeve: 0,
+            accessory: None,
         }),
     );
     let refused = sim
@@ -850,6 +852,76 @@ fn the_host_can_choose_the_cards_of_a_new_rule() {
     sim.host(choose("When the revealed card is of type Watch"));
     assert_eq!(rules(&sim).as_array().unwrap().len(), 3);
     assert_eq!(refused(&sim), 4);
+}
+
+#[test]
+fn the_host_can_bring_in_a_whole_set_of_rules() {
+    let mut sim = three_players();
+    let set = |rules: &[(&str, &str)]| {
+        HostMessage::SetRules(
+            rules
+                .iter()
+                .map(|(criteria, rule)| ChosenRule {
+                    criteria: (*criteria).into(),
+                    rule: (*rule).into(),
+                })
+                .collect(),
+        )
+    };
+    let rules = |sim: &Sim| -> Vec<(String, String)> {
+        let info = serde_json::to_value(sim.lobby.game().rule_manager.active_rules_info()).unwrap();
+        let text = |v: &serde_json::Value| v["english"].as_str().unwrap().to_owned();
+        info.as_array()
+            .unwrap()
+            .iter()
+            .map(|r| (text(&r["criteria"]), text(&r["rule"])))
+            .collect()
+    };
+    let refused = |sim: &Sim| {
+        sim.log("host")
+            .iter()
+            .filter(|m| matches!(m, ServerMessage::Error(ErrorMessage::RuleCardUnavailable)))
+            .count()
+    };
+    let (sun, watch) = (
+        "When the revealed card is of type Sun",
+        "When the revealed card is of type Watch",
+    );
+    let (skip, one) = (
+        "next player is skipped in turn",
+        "next player should count 01:00",
+    );
+    let owned = |(a, b): (&str, &str)| (a.to_owned(), b.to_owned());
+
+    sim.host(HostMessage::AddNewRule);
+    sim.host(HostMessage::AddNewRule);
+    let defaults = rules(&sim)[..2].to_vec();
+    let default_rule = (defaults[0].0.clone(), defaults[0].1.clone());
+    // the added rules go, these come, in this order; everyone hears all of it at once
+    sim.host(set(&[(watch, skip), (sun, one)]));
+    let mut expected = defaults.clone();
+    expected.extend([owned((watch, skip)), owned((sun, one))]);
+    assert_eq!(rules(&sim), expected);
+    assert!(has(
+        sim.log("bea"),
+        |m| matches!(m, ServerMessage::RulesReplaced(all) if all.len() == 4)
+    ));
+
+    // the same cards again, paired the other way: they were free, being replaced themselves
+    sim.host(set(&[(watch, one), (sun, skip)]));
+    assert_eq!(rules(&sim)[2], owned((watch, one)));
+    let before = rules(&sim);
+
+    // a card twice, one that does not exist, a default rule's: refused, and nothing changes
+    sim.host(set(&[(watch, one), (watch, skip)]));
+    sim.host(set(&[(sun, one), ("When it rains", skip)]));
+    sim.host(set(&[(&default_rule.0, &default_rule.1)]));
+    assert_eq!(refused(&sim), 3);
+    assert_eq!(rules(&sim), before);
+
+    // no rules is a set too
+    sim.host(set(&[]));
+    assert_eq!(rules(&sim), defaults);
 }
 
 #[test]

@@ -49,6 +49,7 @@
     {#if !drawer}<span class="grip"></span>{/if}
     <button
       class="close"
+      data-tutorial="menu-close"
       aria-label={t.min.close}
       onpointerdown={(event) => {
         event.stopPropagation();

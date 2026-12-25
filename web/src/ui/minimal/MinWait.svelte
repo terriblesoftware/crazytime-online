@@ -47,7 +47,15 @@
       const r = play.roundState(lobby);
       return {
         text: r.next === null || r.paused ? W.nextRound : W.roundIn(r.next),
-        note: r.paused ? W.paused : r.next !== null ? W.byItself : r.start ? W.hostRound : W.forHost,
+        note: session.scripted
+          ? ""
+          : r.paused
+            ? W.paused
+            : r.next !== null
+              ? W.byItself
+              : r.start
+                ? W.hostRound
+                : W.forHost,
         go: r.host ? W.startRound : null,
         can: r.start,
         start: () => session.send("StartRound"),
@@ -82,7 +90,13 @@
     </button>
   {/if}
   {#if keys && view.go}
-    <button class="m-btn primary" aria-label={view.go} disabled={!view.can} onclick={view.start}>
+    <button
+      class="m-btn primary"
+      data-tutorial="start"
+      aria-label={view.go}
+      disabled={!view.can}
+      onclick={view.start}
+    >
       {stacked ? view.go : W.start}
     </button>
   {/if}

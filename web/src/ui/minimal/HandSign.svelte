@@ -7,7 +7,7 @@
    * Solid is the back of the hand; palm up it is turned over (thumb on the other side) and open.
    */
   let { hit }: { hit: HitType } = $props();
-  /** the hand without its sleeve */
+  /** the hand without its forearm */
   const W = 60;
   const H = 81;
 </script>

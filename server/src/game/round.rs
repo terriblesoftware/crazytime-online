@@ -42,6 +42,8 @@ pub struct RoundState {
     /// the rules behind the current expectation (most recent first), with the moves that
     /// triggered them; attached to errors as their traceback
     pub expectation_causes: Vec<RuleCause>,
+    /// the rules behind the way it counts and goes round now, for as long as that lasts
+    pub lasting_causes: LastingCauses,
     /// one note per active effect (same order as `active_effects`): which rule, triggered how
     pub effect_notes: Vec<RuleCause>,
 
@@ -62,6 +64,7 @@ impl RoundState {
             misbeliefs: Vec::new(),
             out_of_turn_cards: HashMap::new(),
             expectation_causes: Vec::new(),
+            lasting_causes: LastingCauses::default(),
             effect_notes: Vec::new(),
             action_chain: ActionChain::Moves {
                 previous_moves: Vec::new(),
@@ -331,6 +334,95 @@ impl From<Expectation> for ExpectedAction {
             Expectation::Hit { players, hit_type } => ExpectedAction::Hit { players, hit_type },
             Expectation::Report => ExpectedAction::ReportError,
         }
+    }
+}
+
+/// How the round counts and goes round: what a rule can change "from now on".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Course {
+    counts_backwards: bool,
+    /// in half hours
+    step: usize,
+    turns_backwards: bool,
+}
+
+impl Course {
+    pub fn of(turn_manager: &TurnManager, move_manager: &MoveManager) -> Self {
+        let interval = move_manager.count_interval.0.get();
+        Self {
+            counts_backwards: interval < 0,
+            step: interval.unsigned_abs(),
+            turns_backwards: turn_manager.direction.0 < 0,
+        }
+    }
+    /// as every round starts
+    fn plain() -> Self {
+        Self {
+            counts_backwards: false,
+            step: TimeInterval::ONEHOUR.0.get().unsigned_abs(),
+            turns_backwards: false,
+        }
+    }
+}
+
+/// The rules behind a course that is not the plain one: each is kept while what it changed lasts
+/// (two reversals cancel out: then there is no rule behind it any more).
+#[derive(Debug, Clone, Default)]
+pub struct LastingCauses {
+    count_direction: Option<RuleCause>,
+    count_step: Option<RuleCause>,
+    turn_direction: Option<RuleCause>,
+}
+
+impl LastingCauses {
+    /// notes the rule that changed the course
+    pub fn changed(&mut self, before: Course, now: Course, note: &RuleCause) {
+        let plain = Course::plain();
+        let update = |cause: &mut Option<RuleCause>, changed: bool, is_plain: bool| {
+            if changed {
+                *cause = (!is_plain).then(|| note.clone());
+            }
+        };
+        update(
+            &mut self.count_direction,
+            before.counts_backwards != now.counts_backwards,
+            now.counts_backwards == plain.counts_backwards,
+        );
+        update(
+            &mut self.count_step,
+            before.step != now.step,
+            now.step == plain.step,
+        );
+        update(
+            &mut self.turn_direction,
+            before.turns_backwards != now.turns_backwards,
+            now.turns_backwards == plain.turns_backwards,
+        );
+    }
+
+    /// those the next move follows from, most recent first; not where another rule has fixed it
+    pub fn behind(&self, chain: &ActionChain) -> Vec<RuleCause> {
+        let ActionChain::Moves {
+            turn_manager,
+            move_manager,
+            ..
+        } = chain
+        else {
+            return Vec::new();
+        };
+        let counted = move_manager.next_move.is_none();
+        let in_turn = turn_manager.next_player.is_none();
+        let mut causes: Vec<RuleCause> = [
+            self.count_direction.as_ref().filter(|_| counted),
+            self.count_step.as_ref().filter(|_| counted),
+            self.turn_direction.as_ref().filter(|_| in_turn),
+        ]
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect();
+        causes.sort_by_key(|cause| std::cmp::Reverse(cause.activated_by.action_number));
+        causes
     }
 }
 

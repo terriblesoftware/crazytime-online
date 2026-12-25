@@ -3,6 +3,19 @@ export const en = {
   title: "Chaoz Time",
   /** a clock type (the server's name for it) as words */
   clockName: (clock: string) => (clock === "TimeMachine" ? "Time Machine" : clock),
+  /** what you wear on your hands */
+  accessories: {
+    none: "None",
+    OvenMitt: "Oven mitts",
+    BikerGlove: "Biker gloves",
+    SkeletonGlove: "Skeleton gloves",
+    MeltedWatch: "Melted watches",
+    Bandage: "Bandages",
+    MoonGlove: "Moon gloves",
+    HardShellGlove: "Hard shell gloves",
+    CatPaw: "Cat paws",
+    GlassGlove: "Glass gloves",
+  },
   start: {
     code: "Lobby code",
     codePlaceholder: "CODE",
@@ -136,12 +149,14 @@ export const en = {
     matchCancelled: "MATCH CANCELLED",
   },
   sidebar: {
-    /** behind the panel in the setup tab */
+    /** behind the panel in the lobby tab */
     bay: {
       screw: "Screw",
       takeOff: "Take the panel off",
       putBack: "Put the panel back",
-      note: "please\nput it back",
+      /** milled into the pipe in there */
+      version: (n: string) => `v${n}`,
+      source: "source code",
     },
     match: "MATCH",
     log: "LOG",
@@ -177,10 +192,15 @@ export const en = {
     you: "YOU",
     skinTone: "SKIN TONE",
     skinToneN: (n: number) => `Skin tone ${n}`,
-    sleeve: "SLEEVE",
-    sleeveN: (n: number) => `Sleeve colour ${n}`,
+    accessory: "ACCESSORY",
+    accessoryNext: "Next accessory",
+    accessoryBack: "Previous accessory",
     invite: "INVITE",
     resetRules: "RESET RULES",
+    exportRules: "EXPORT",
+    exportHint: "Save the added rules in a file",
+    importRules: "IMPORT",
+    importHint: "Take the rules from a file, in place of the ones added here",
     resetAsk: "REMOVE ADDED RULES?",
     resetYes: "REMOVE",
     resetNo: "KEEP",
@@ -483,6 +503,8 @@ export const en = {
     pickRed: "Pick a red card",
     removeRule: "Remove this rule",
     resetRules: "Remove all added rules",
+    exportRules: "Export rules",
+    importRules: "Import rules",
     resetAsk: "Remove added rules?",
     resetYes: "Remove",
     resetNo: "Keep them",
@@ -575,7 +597,7 @@ export const en = {
     makeHost: "Make host",
     kick: "Kick",
     skinTone: "Skin tone",
-    sleeve: "Sleeve",
+    accessory: "Accessory",
     rename: "Change name",
     save: "Save",
     cancel: "Cancel",
@@ -587,7 +609,7 @@ export const en = {
     leaveNo: "Stay",
     less: (what: string) => `${what}: less`,
     more: (what: string) => `${what}: more`,
-    settingGroups: { cards: "Cards", time: "Time", auto: "Start by itself", lobby: "Lobby" },
+    settingGroups: { cards: "Cards", time: "Time", auto: "Start by itself", lobby: "Lobby", rules: "Rules" },
     settings: {
       cards: "Cards to start with",
       pickup: "Most cards a loser takes",
@@ -603,6 +625,123 @@ export const en = {
     unlimited: "No limit",
     off: "Off",
     seconds: "s",
+  },
+  /**
+   * The tutorial (D116), said by a robot (ui/tutorial). Plain and short, no quips. Where the looks or a touchscreen differ, each has its own words. *…*: in red.
+   */
+  tutorial: {
+    button: "Tutorial",
+    /** the robot's name */
+    robot: "??:??",
+    skip: "Skip",
+    next: "Next",
+    ok: "OK",
+    done: "Start playing",
+    join: "Join your friends",
+    played: { title: "Have you played before?", yes: "Yes", no: "No" },
+    invited: {
+      title: "You're invited to a game!",
+      now: "Join now",
+      first: "Play tutorial first",
+    },
+    resume: { title: "Continue the tutorial?", go: "Continue", skip: "Skip" },
+    /** under the theme popup */
+    theme:
+      "Hi there! Before we get started, pick a theme. Classic is much prettier, but it needs a big screen and a keyboard. Minimal is made for phones and touchscreens.",
+    /** before the first line, if you have been here before */
+    helloAgain: "Hello again!",
+    again: "You can always play the tutorial again from the home screen.",
+    noServer: "You finished the tutorial, but the game server can't be reached right now.",
+    steps: {
+      phone:
+        "Hi there! On a computer there's a much cooler theme, but on a phone's touchscreen only the minimal one fits.",
+      host: "Host a game to get your own lobby.",
+      bots: "Let's start a new game. You need at least two opponents. Add two bots.",
+      match: "Now start the match.",
+      goal: "Everyone gets a pile of cards. Get rid of yours first to win.",
+      say: {
+        classic:
+          "Players take turns to count up the hours and lay a card. Type *1* and press *Enter* to say 01:00 and lay your card.",
+        minimal:
+          "Players take turns to count up the hours and lay a card. Type *1* and press *Enter* to say 01:00 and lay your card.",
+        touch:
+          "Players take turns to count up the hours and lay a card. Tap *1*, then the *purple key*, to say 01:00 and lay your card.",
+      },
+      hit: {
+        classic: "Bot #2 said *03:00*, and its card shows *03:00*: everyone hits the stop card! Press *S*.",
+        minimal: "Bot #2 said *03:00*, and its card shows *03:00*: everyone hits the stop card! Press *S*.",
+        touch: "Bot #2 said *03:00*, and its card shows *03:00*: everyone hits the stop card! Tap *Hit*.",
+      },
+      loser: "Bot #2 hit last, so it picks up the cards. The loser starts the next round.",
+      machine: "A time machine! From now on you count backwards.",
+      back: {
+        classic: "Before 01:00 comes 12:00. Type *12* and press *Enter*.",
+        minimal: "Before 01:00 comes 12:00. Type *12* and press *Enter*.",
+        touch: "Before 01:00 comes 12:00. Tap *1*, *2* and the *purple key*.",
+      },
+      report: {
+        classic: "Bot #2 said *12:00*, but it should have been *10:00*. Press *E* to report the mistake!",
+        minimal: "Bot #2 said *12:00*, but it should have been *10:00*. Press *E* to report the mistake!",
+        touch: "Bot #2 said *12:00*, but it should have been *10:00*. Tap *Error* to report the mistake!",
+      },
+      reported:
+        "Bot #2 picks up the cards. If you report a mistake that nobody made, you pick them up yourself.",
+      last: {
+        classic: "Every round counts from 01:00 again. Say *02:00* and lay your last card.",
+        minimal: "Every round counts from 01:00 again. Say *02:00* and lay your last card.",
+        touch: "Every round counts from 01:00 again. Say *02:00* and lay your last card.",
+      },
+      win: {
+        classic: "It's your turn again, and you have no cards left. Press *W* to say you won!",
+        minimal: "It's your turn again, and you have no cards left. Press *W* to say you won!",
+        touch: 'It\'s your turn again, and you have no cards left. Tap *"I won!"*',
+      },
+      "new-rule": "You won, well done! After every match, a new rule is added to the game.",
+      read: {
+        classic: "Put the new card in the reader, and the screen shows what the rule does.",
+        minimal: "Open the new rule to see what it does.",
+        touch: "Open the new rule to see what it does.",
+      },
+      // (no line break inside "To do so")
+      shred: {
+        classic:
+          "Huh, this rule looks pretty difficult. Let's get rid of it. To\u00a0do\u00a0so, click on the *rule shredder*.",
+        minimal:
+          'Huh, this rule looks pretty difficult. Let\'s get rid of it. To\u00a0do\u00a0so, click *"Remove this rule"*.',
+        touch:
+          'Huh, this rule looks pretty difficult. Let\'s get rid of it. To\u00a0do\u00a0so, tap *"Remove this rule"*.',
+      },
+      random: {
+        classic: "Much better. Press this button to add a random rule instead.",
+        minimal: "Much better. Press this button to add a random rule instead.",
+        touch: "Much better. Tap this button to add a random rule instead.",
+      },
+      "random-seen": "The green card says when it happens, the red one says what happens.",
+      keyhole: {
+        classic: "Behind this hatch you can make your own rules.",
+        minimal: "You can also make your own rules.",
+        touch: "You can also make your own rules.",
+      },
+      own: {
+        classic: "Pick a green card and a red card, then press ADD RULE.",
+        minimal: "Pick a green card and a red card, then add the rule.",
+        touch: "Pick a green card and a red card, then add the rule.",
+      },
+      "own-seen": "Your rule is in the game. You can go back now.",
+      settings: "Everything else can be changed in the lobby settings.",
+      "settings-seen": "Here you change things like the cards per player and the time limit.",
+      end: "You're ready to play on your own! Whenever you want to leave the lobby, use this button.",
+    },
+    /** the rule nobody can follow: both of its cards */
+    absurd: {
+      when: "the card shows a clock whose hands are not at a right angle, and the time said is a Fibonacci number, and the fourth quartile of the previous 10 times said, divided by the first quartile of the times on the previous 7 cards laid, leaves a remainder that is prime (or would be, if it were one higher), and the actual time right now is even, and the battery level of the device you are playing on is divisible by 7, and the player to your left has an odd number of vowels in their name, and nobody at the table has blinked since the last time machine, and the moon is at least 40% visible from the seat of whoever last lost a round, and this sentence has been read out loud without breathing in, and it is not a Tuesday (unless it is)",
+      then: "all players, except those whose birthday falls on one of the first 7 digits of pi, must lay two cards leaning against each other as a card house, then a third one flat on top, then a fourth one balancing on its side on top of that, while saying the median of all times nobody has said yet, backwards, in the time zone of the player with the fewest cards. The counting direction then turns 90 degrees. Players with an even number of siblings hit with one hand, players with an odd number hit with the other one, and only children hit with both, but not at the same time. If the card house falls, everyone takes back the cards they would have had if this rule had not been added, minus the square root of their age, rounded towards the nearest window. The latest player to finish reads this card again from the beginning",
+    },
+  },
+  /** importing rules (ui/ruleFiles.ts) */
+  ruleFile: {
+    notOne: "That is not a file with exported rules.",
+    unknownCard: "That file has a rule card this game does not have.",
   },
   errors: {
     InvalidClientMessage: "The server did not understand that.",

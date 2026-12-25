@@ -81,3 +81,8 @@ class HatchState {
 }
 
 export const hatch = new HatchState();
+
+if (import.meta.env.DEV) {
+  // dev-only handle for browser automation and debugging
+  (globalThis as unknown as { __hatch: HatchState }).__hatch = hatch;
+}

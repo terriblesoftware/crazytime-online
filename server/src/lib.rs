@@ -16,7 +16,7 @@ use crate::{
         round::{InputPlayerAction, PlayerAction, RoundInfo, RoundTerminationType},
     },
     lobby::{HandSkin, LeftLobbyReason, LobbyCode, LobbyInfo, LobbyPlayerInfo, PlayerId},
-    rules::RuleInfo,
+    rules::{ChosenRule, RuleInfo},
 };
 
 pub mod bots;
@@ -90,6 +90,8 @@ pub enum ServerMessage {
     ActiveGameSettingsUpdated(ActiveGameSettings),
     RuleAdded(RuleInfo),
     RuleRemoved(usize),
+    /// the host brought in a whole set of rules: these are all there are now, the defaults included
+    RulesReplaced(Vec<RuleInfo>),
     /// the host paused/resumed automatic starting of the next round/match
     AutoStartPausedChanged(bool),
     /// the next match starts automatically at this server time (cancelled by a pause)
@@ -160,7 +162,8 @@ pub enum ErrorMessage {
     RulePoolExhausted,
     UnknownPlayer,
     UnknownRule,
-    /// a card chosen for a new rule does not exist, or is in a rule in play
+    /// a card chosen for a new rule does not exist, or is in a rule in play (or in another one of
+    /// the same set)
     RuleCardUnavailable,
     /// the host cannot kick themselves
     CannotKickSelf,
@@ -191,7 +194,7 @@ pub enum ClientMessage {
     FetchLobbyInfo,
     /// 1-20 characters, unique in the lobby
     SetName(String),
-    /// pick your hand skin (skin tone and sleeve colour)
+    /// pick your hand skin (skin tone and accessory)
     SetSkin(HandSkin),
     /// watch instead of playing (`true`), or play again from the next match (`false`)
     SetSpectating(bool),
@@ -219,6 +222,8 @@ pub enum ClientMessage {
     RemoveRule(usize),
     /// host: remove every added rule
     ResetRules,
+    /// host: replace the added rules with these (kept in a file from an earlier game)
+    SetRules(Vec<ChosenRule>),
     /// host: change how well a bot plays
     SetBotSkill(PlayerId, BotSkill),
 

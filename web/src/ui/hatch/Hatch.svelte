@@ -208,11 +208,17 @@
 <div class="hatch" style:width="{w}px" style:height="{h}px">
   <!-- made ahead, so opening does not stall -->
   {#if host && w > 0}
-    <div class="cabinet-in" class:there style:visibility={T > 560 ? "visible" : "hidden"}>
+    <div
+      class="cabinet-in"
+      data-tutorial="cards"
+      class:there
+      style:visibility={T > 560 ? "visible" : "hidden"}
+    >
       <div class="scaled" style:width="1000px" style:height="{(h - 8) / k}px" style:transform="scale({k})">
         <Piles height={(h - 8) / k} />
         <button
           class="out"
+          data-tutorial="cards-close"
           aria-label={t.rules.hatch.leave}
           onclick={() => {
             go(-1);
@@ -228,6 +234,7 @@
   {#if T === 0}
     <button
       class="door"
+      data-tutorial="own-rule"
       aria-label={t.rules.hatch.open}
       title={host ? t.rules.hatch.open : t.rules.hostOnly}
       onclick={() => {

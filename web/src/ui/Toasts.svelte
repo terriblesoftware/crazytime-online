@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { session } from "$app/session.svelte";
   import type { ErrorMessage } from "$protocol/generated/ErrorMessage";
   import { tag } from "$protocol/tagged";
   import { t } from "$i18n/en";
+  import { notices } from "$ui/notices";
 
   interface Toast {
     readonly id: number;
@@ -10,6 +12,7 @@
   }
   let toasts: Toast[] = $state([]);
   let seen = 0;
+  let count = 0;
 
   function describe(error: ErrorMessage): string {
     const e = tag(error);
@@ -20,12 +23,17 @@
     const last = session.model.lastError;
     if (!last || last.seq === seen) return;
     seen = last.seq;
-    const toast = { id: last.seq, text: describe(last.error) };
-    toasts = [...toasts.slice(-2), toast];
+    show(describe(last.error));
+  });
+  $effect(() => notices.listen(show));
+
+  function show(text: string): void {
+    const toast = { id: ++count, text };
+    toasts = [...untrack(() => toasts).slice(-2), toast];
     setTimeout(() => {
       toasts = toasts.filter((x) => x.id !== toast.id);
     }, 3500);
-  });
+  }
 </script>
 
 <div class="toasts" aria-live="polite">

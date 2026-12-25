@@ -14,7 +14,7 @@ use crate::{
             MatchInfo, MatchPlayers, MatchState, MatchTerminationType, NotEnoughCards, RoundOutcome,
         },
         round::{
-            ActionChain, ActionChainMoves, Count, ErrorContext, ErrorReason, Expectation,
+            ActionChain, ActionChainMoves, Count, Course, ErrorContext, ErrorReason, Expectation,
             ExpectedAction, HitType, InputPlayerAction, InputPlayerMove, Misbelief, MisbeliefKind,
             PlayerAction, PlayerActionType, PlayerMove, RevealedStacks, RoundState,
             RoundTerminationType, RuleActivation, RuleCause,
@@ -680,6 +680,7 @@ fn apply_rules(
     let notes = std::mem::take(&mut round.effect_notes);
     let mut kept: Vec<(RuleEffect, RuleCause)> = Vec::with_capacity(effects.len());
     let mut ran_notes: Vec<RuleCause> = Vec::new();
+    let mut lasting = std::mem::take(&mut round.lasting_causes);
     replace_with_or_abort(&mut round.action_chain, |mut action_chain| {
         for (mut effect, note) in effects.into_iter().zip(notes).rev() {
             let ActionChain::Moves {
@@ -690,6 +691,7 @@ fn apply_rules(
             else {
                 break;
             };
+            let before = Course::of(&turn_manager, &move_manager);
             action_chain = (*effect.handler)(
                 ActionChainMoves {
                     previous_moves,
@@ -698,7 +700,17 @@ fn apply_rules(
                 },
                 &game_ctx,
             );
-            ran_notes.push(note.clone());
+            match &action_chain {
+                // it changed how the round goes on: noted for as long as that lasts
+                ActionChain::Moves {
+                    turn_manager,
+                    move_manager,
+                    ..
+                } if Course::of(turn_manager, move_manager) != before => {
+                    lasting.changed(before, Course::of(turn_manager, move_manager), &note);
+                }
+                _ => ran_notes.push(note.clone()),
+            }
             if !effect.duration.decrease() {
                 kept.push((effect, note));
             }
@@ -707,8 +719,14 @@ fn apply_rules(
     });
     // (effects are kept oldest first)
     (round.active_effects, round.effect_notes) = kept.into_iter().rev().unzip();
-    // why the table now expects what it expects: the rules that just ran (newest first), and
-    // any double rule that cancelled out on this card
+    // why the table now expects what it expects: the rules that just ran (newest first), those
+    // that changed how it goes on since, and any double rule that cancelled out on this card
+    for cause in lasting.behind(&round.action_chain) {
+        if !ran_notes.iter().any(|ran| ran.rule_id == cause.rule_id) {
+            ran_notes.push(cause);
+        }
+    }
+    round.lasting_causes = lasting;
     ran_notes.extend(cancelled_now);
     round.expectation_causes = ran_notes;
 

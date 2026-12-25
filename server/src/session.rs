@@ -196,6 +196,7 @@ fn route(message: ClientMessage) -> Route {
         ClientMessage::SetSkin(skin) => Route::Lobby(LobbyMessage::SetSkin(skin)),
         ClientMessage::SetSpectating(on) => Route::Lobby(LobbyMessage::SetSpectating(on)),
         ClientMessage::ResetRules => host(HostMessage::ResetRules),
+        ClientMessage::SetRules(rules) => host(HostMessage::SetRules(rules)),
         ClientMessage::SetBotSkill(bot, skill) => host(HostMessage::SetBotSkill(bot, skill)),
         ClientMessage::SetAutopilot(level) => Route::Lobby(LobbyMessage::SetAutopilot(level)),
         ClientMessage::PerformAction(action) => Route::Lobby(LobbyMessage::PerformAction(action)),

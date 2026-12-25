@@ -1,18 +1,18 @@
 <script lang="ts">
-  import { handSvg, playerColour } from "$theme/art/hands";
+  import { handSvg } from "$theme/art/hands";
   import { botWords, type SeatRow } from "$ui/panel.svelte";
   import { t } from "$i18n/en";
   import PixelText from "$ui/PixelText.svelte";
   import CardTube from "$ui/CardTube.svelte";
 
   /**
-   * one player in the match tab: their hand in their own colour, their name, and how many cards
+   * one player in the match tab: their hand, their name, and how many cards
    * they have left: the number, and a glass tube as full as that is of the biggest pile (`most`)
    */
   let { seat, most }: { seat: SeatRow; most: number } = $props();
 </script>
 
-<li class:me={seat.you} class:off={seat.offline} style:--c={playerColour(seat.skin)}>
+<li class:me={seat.you} class:off={seat.offline} class:robot={seat.skin === "Robot"}>
   <span class="face" aria-hidden="true">
     <!-- eslint-disable-next-line svelte/no-at-html-tags -- our own hand art -->
     <i>{@html handSvg("palm", seat.skin)}</i>
@@ -32,6 +32,7 @@
 
 <style>
   li {
+    --c: #7a66a8;
     display: grid;
     grid-template-columns: 42px 1fr auto;
     align-items: center;
@@ -41,6 +42,9 @@
     background: linear-gradient(90deg, color-mix(in srgb, var(--c) 30%, #1d1630), #1d1630 65%);
     border: 2px solid #07050c;
     box-shadow: inset 0 2px 0 #392f52;
+  }
+  .robot {
+    --c: #5b7478;
   }
   .me {
     border-color: var(--accent);

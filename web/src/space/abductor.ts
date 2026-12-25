@@ -18,7 +18,7 @@ import { makeClassic } from "$space/ships/saucers";
  * the drive full of rising motes.
  */
 /** where the beam comes out, in the saucer's own units (y down from the disc's middle) */
-export const EMITTER_Y = -0.215 * SAUCER_RADIUS;
+export const EMITTER_Y = -0.225 * SAUCER_RADIUS;
 const BEAM_LENGTH = 70;
 
 export interface Abductor {
@@ -120,7 +120,7 @@ export function makeAbductor(): Abductor {
   motes.frustumCulled = false;
   group.add(motes);
 
-  // the drive flares up while the beam is on, the blades still showing through it
+  // the lens flares up while the beam is on
   const flareMaterial = new ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -135,7 +135,7 @@ export function makeAbductor(): Abductor {
       varying vec2 vUv;
       void main() {
         float lens = max(0.0, 1.0 - length(vUv - 0.5) * 2.0);
-        gl_FragColor = vec4(vec3(0.6, 0.88, 1.0) * lens * lens * uBeam * 0.55, 1.0);
+        gl_FragColor = vec4(vec3(0.6, 0.88, 1.0) * lens * lens * uBeam * 0.22, 1.0);
       }
     `,
   });
@@ -145,6 +145,8 @@ export function makeAbductor(): Abductor {
   group.add(flare);
 
   const parts = [beam, motes, flare];
+  // light in front of the hull and its own glow, which are 1 and 2 (space/ships/kit)
+  for (const part of parts) part.renderOrder = 3;
   const materials = [beamMaterial, motesMaterial, flareMaterial];
   return {
     group,

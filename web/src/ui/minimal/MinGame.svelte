@@ -201,7 +201,12 @@
     <aside class="rules-col"><MinRules rules={game.rules} {host} mode="column" /></aside>
     <main class="stage" class:fits bind:clientWidth={stageW} bind:clientHeight={stageH}>
       {#if !roomy}
-        <button class="menu-btn floating" aria-label={t.min.menu} onclick={() => (menu = true)}>
+        <button
+          data-tutorial="menu"
+          class="menu-btn floating"
+          aria-label={t.min.menu}
+          onclick={() => (menu = true)}
+        >
           <Icon name="menu" size={22} />
         </button>
       {/if}
@@ -213,6 +218,7 @@
       {:else}<div class="under">
           <button
             class="error-btn"
+            data-tutorial="error"
             disabled={!canAct}
             aria-label={t.game.error}
             onclick={() => play.report()}
@@ -233,7 +239,7 @@
   {:else}
     <header class="top">
       <MinRules rules={game.rules} {host} mode="bar" />
-      <button class="menu-btn" aria-label={t.min.menu} onclick={() => (menu = true)}>
+      <button data-tutorial="menu" class="menu-btn" aria-label={t.min.menu} onclick={() => (menu = true)}>
         <Icon name="menu" size={22} />
       </button>
     </header>

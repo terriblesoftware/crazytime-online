@@ -16,7 +16,7 @@
   const view = $derived(verdictView(end, name));
 </script>
 
-<div class="verdict pix" role="status">
+<div class="verdict pix" data-tutorial="verdict" role="status">
   <div class="title">{view.title}</div>
   <div class="text">{view.text}</div>
   {#if view.errors.length > 0}

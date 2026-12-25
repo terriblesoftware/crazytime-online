@@ -3,7 +3,8 @@
   import { isHost, isSpectating, playerName, type LobbyModel } from "$model/model";
   import type { BotLevel } from "$protocol/generated/BotLevel";
   import type { BotSkill } from "$protocol/generated/BotSkill";
-  import { SKIN_TONES, SLEEVES } from "$theme/art/hands";
+  import { ACCESSORIES } from "$theme/art/accessories";
+  import { SKIN_TONES } from "$theme/art/hands";
   import { t } from "$i18n/en";
   import ErrorTrace from "$ui/ErrorTrace.svelte";
   import {
@@ -22,6 +23,7 @@
     showApart,
   } from "$ui/panel.svelte";
   import { scrollTabs } from "$ui/logScroll.svelte";
+  import FlatHand from "$ui/minimal/FlatHand.svelte";
   import HandDisc from "$ui/minimal/HandDisc.svelte";
   import Icon, { type IconName } from "$ui/minimal/Icon.svelte";
   import MinInvite from "$ui/minimal/MinInvite.svelte";
@@ -92,6 +94,7 @@
     {#each TABS as id (id)}
       <button
         class="tab"
+        data-tutorial="tab-{id}"
         role="tab"
         aria-selected={tab === id}
         onclick={() => {
@@ -105,24 +108,36 @@
   </div>
 {/snippet}
 
-{#snippet swatches(what: "tone" | "sleeve")}
-  <div
-    class="swatches"
-    role="group"
-    aria-label={what === "tone" ? M.skinTone : M.sleeve}
-    style:--n={SKIN_TONES.length}
-  >
-    {#each what === "tone" ? SKIN_TONES.map((c) => c.base) : SLEEVES.map((c) => c.light) as colour, i (i)}
+{#snippet swatches()}
+  <div class="swatches" role="group" aria-label={M.skinTone} style:--n={SKIN_TONES.length}>
+    {#each SKIN_TONES as tone, i (i)}
       <button
         class="swatch"
-        aria-pressed={human[what] === i}
-        style:background={colour}
-        aria-label={what === "tone" ? t.sidebar.skinToneN(i + 1) : t.sidebar.sleeveN(i + 1)}
+        aria-pressed={human.tone === i}
+        style:background={tone.base}
+        aria-label={t.sidebar.skinToneN(i + 1)}
         onclick={() => {
-          if (what === "tone") setSkin(i, human.sleeve);
-          else setSkin(human.tone, i);
+          setSkin({ tone: i });
         }}
       ></button>
+    {/each}
+  </div>
+{/snippet}
+
+<!-- your own hand in everything there is to wear -->
+{#snippet wardrobe()}
+  <div class="wardrobe" role="group" aria-label={M.accessory}>
+    {#each ACCESSORIES as accessory (accessory)}
+      <button
+        aria-pressed={human.accessory === accessory}
+        aria-label={t.accessories[accessory ?? "none"]}
+        title={t.accessories[accessory ?? "none"]}
+        onclick={() => {
+          setSkin({ accessory });
+        }}
+      >
+        <span><FlatHand skin={{ Human: { ...human, accessory } }} /></span>
+      </button>
     {/each}
   </div>
 {/snippet}
@@ -147,7 +162,7 @@
   {#if !tabsBelow}{@render tabs()}{/if}
 
   <h2>{tab === "lobby" ? M.playersN(lobby.players.length) : M.titles[tab]}</h2>
-  <div class="body" bind:this={body}>
+  <div class="body" data-tutorial="panel" bind:this={body}>
     {#if tab === "match"}
       {#if seats.length === 0}
         <p class="m-note">{t.game.waitingText}</p>
@@ -217,8 +232,8 @@
             </button>
             {#if on && mine}
               <div class="more">
-                {@render swatches("tone")}
-                {@render swatches("sleeve")}
+                {@render swatches()}
+                {@render wardrobe()}
                 {#if panel.renaming}<MinRename current={player.name} />{:else}
                   <button class="m-btn" onclick={() => (panel.renaming = true)}>{M.rename}</button>
                 {/if}
@@ -266,6 +281,7 @@
           <li class="player">
             <button
               class="line add"
+              data-tutorial="add-bot"
               onclick={() => {
                 session.addBot(panel.newBot);
               }}
@@ -295,7 +311,7 @@
           <Icon name={watching ? "play" : "eye"} size={18} />
           {watching ? M.playAgain : M.spectate}
         </button>
-        <button class="m-btn danger wide" onclick={() => (panel.leaving = true)}>
+        <button class="m-btn danger wide" data-tutorial="leave" onclick={() => (panel.leaving = true)}>
           <Icon name="exit" size={18} />{M.leave}
         </button>
       {/if}
@@ -495,6 +511,30 @@
     grid-template-columns: repeat(var(--n), minmax(0, 32px));
     gap: 7px;
     width: 100%;
+  }
+  .wardrobe {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 7px;
+    width: 100%;
+  }
+  .wardrobe button {
+    display: grid;
+    justify-items: center;
+    height: 56px;
+    padding: 6px 0 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-raised);
+    cursor: pointer;
+  }
+  .wardrobe button[aria-pressed="true"] {
+    box-shadow: 0 0 0 2.5px var(--m-text);
+  }
+  .wardrobe span {
+    width: 30px;
+    height: 55px;
   }
   .swatch {
     aspect-ratio: 1;

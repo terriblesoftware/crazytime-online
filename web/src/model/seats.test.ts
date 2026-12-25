@@ -8,7 +8,7 @@ const player = (id: number) => ({
   online: true,
   spectating: false,
   bot: null,
-  skin: { Human: { tone: 1, sleeve: 0 } },
+  skin: { Human: { tone: 1, accessory: null } },
 });
 
 function lobby(you: number, players: number, match = false): LobbyModel {

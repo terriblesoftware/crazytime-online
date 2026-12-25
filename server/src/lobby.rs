@@ -11,6 +11,7 @@ use crate::{
         GameInfo, GameState, LobbySettings, after,
         round::{Expectation, InputPlayerAction},
     },
+    rules::ChosenRule,
     timers::{TimerCommand, TimerKey, Timers},
 };
 use chrono::{DateTime, Utc};
@@ -93,6 +94,8 @@ pub enum HostMessage {
     RemoveRule(usize),
     /// remove every added rule (the two default rules stay)
     ResetRules,
+    /// replace the added rules with these
+    SetRules(Vec<ChosenRule>),
     TransferHost(PlayerId),
     KickPlayer(PlayerId),
     SetSettings(LobbySettings),
@@ -443,6 +446,15 @@ impl Lobby {
                     }
                 }
             }
+            HostMessage::SetRules(rules) => {
+                let manager = &mut self.game.rule_manager;
+                manager
+                    .set_added_rules(&rules)
+                    .map_err(|_| ErrorMessage::RuleCardUnavailable)?;
+                let all = manager.active_rules_info();
+                self.broadcaster
+                    .broadcast(ServerMessage::RulesReplaced(all));
+            }
             HostMessage::RemoveRule(id) => {
                 if !self.game.rule_manager.remove_rule(&id) {
                     return Err(ErrorMessage::UnknownRule);
@@ -707,16 +719,35 @@ pub struct LobbyPlayerInfo {
     spectating: bool,
 }
 
-/// skin tones and sleeve colours a human can pick (the client has the palettes)
+/// skin tones a human can pick (the client has the palette)
 pub const SKIN_TONES: u8 = 8;
-pub const SLEEVE_COLOURS: u8 = 6;
+/// the first few are natural ones
+const NATURAL_TONES: u8 = 3;
 
 /// how a player's hands look on the table; bots always have robot hands
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum HandSkin {
-    Human { tone: u8, sleeve: u8 },
+    Human {
+        tone: u8,
+        accessory: Option<HandAccessory>,
+    },
     Robot,
+}
+
+/// something a human wears on both hands
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub enum HandAccessory {
+    OvenMitt,
+    BikerGlove,
+    SkeletonGlove,
+    MeltedWatch,
+    Bandage,
+    MoonGlove,
+    HardShellGlove,
+    CatPaw,
+    GlassGlove,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -862,10 +893,10 @@ impl LobbyPlayers {
                 name,
                 skin: match bot {
                     Some(_) => HandSkin::Robot,
-                    // newcomers get different sleeves, so hands are easy to tell apart
+                    // newcomers get different ones, so hands are easier to tell apart
                     None => HandSkin::Human {
-                        tone: 1,
-                        sleeve: (id.0 % SLEEVE_COLOURS as usize) as u8,
+                        tone: ((id.0 + 1) % NATURAL_TONES as usize) as u8,
+                        accessory: None,
                     },
                 },
                 online: true,
@@ -932,16 +963,14 @@ impl LobbyPlayers {
         Ok(())
     }
 
-    /// humans pick a skin tone and sleeve colour; robot hands are for bots only
+    /// humans pick a skin tone and an accessory; robot hands are for bots only
     fn set_skin(&mut self, id: &PlayerId, skin: HandSkin) -> Result<(), ErrorMessage> {
         let entry = self
             .players
             .get_mut(id)
             .ok_or(ErrorMessage::UnknownPlayer)?;
         match skin {
-            HandSkin::Human { tone, sleeve }
-                if entry.bot.is_none() && tone < SKIN_TONES && sleeve < SLEEVE_COLOURS =>
-            {
+            HandSkin::Human { tone, .. } if entry.bot.is_none() && tone < SKIN_TONES => {
                 entry.skin = skin;
                 Ok(())
             }

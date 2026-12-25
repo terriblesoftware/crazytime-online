@@ -20,8 +20,14 @@
   const end = $derived(play.showVerdict && match && !match.round ? match.lastRoundEnd : null);
   const verdict = $derived(end ? verdictRows(end, name) : null);
 
+  /** (in front of the table only when nothing else comes: the winner there first, then a new rule) */
+  const waits = $derived(over === "table" && (play.winnerFirst || play.reveals.length > 0));
   const won = $derived(
-    !match && play.showWinner && lobby.game.lastMatchEnd && typeof lobby.game.lastMatchEnd === "object"
+    !match &&
+      !waits &&
+      play.showWinner &&
+      lobby.game.lastMatchEnd &&
+      typeof lobby.game.lastMatchEnd === "object"
       ? lobby.game.lastMatchEnd.PlayerWonMatch
       : null,
   );
@@ -51,6 +57,7 @@
     class="result over-{over}"
     class:verdict={verdict !== null}
     class:final={verdict === null}
+    data-tutorial={verdict === null ? undefined : "verdict"}
     role="status"
   >
     <button class="close dismiss" aria-label={t.min.close} onclick={close}>
@@ -141,11 +148,6 @@
   }
   .over-table.bare .next {
     margin-top: 12px;
-  }
-  /* the dial turns violet with the winner's name first */
-  .over-table.final {
-    animation-delay: 2400ms;
-    animation-fill-mode: backwards;
   }
   .body {
     flex: 1;

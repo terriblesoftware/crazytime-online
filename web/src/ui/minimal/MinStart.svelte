@@ -6,6 +6,7 @@
   import Icon from "$ui/minimal/Icon.svelte";
   import MinLogo from "$ui/minimal/MinLogo.svelte";
   import MinClientSettings from "$ui/minimal/MinClientSettings.svelte";
+  import { tutorial } from "$ui/tutorial/tutorial.svelte";
 
   /**
    * The minimal look's start screen: the mark, a lobby code with Join beside it, and Host game.
@@ -16,7 +17,7 @@
   let focused = $state(false);
   let settings = $state(false);
 
-  const connecting = $derived(session.status.kind !== "open");
+  const connecting = $derived(!session.ready);
   const full = $derived(code.length === LOBBY_CODE_LENGTH);
   const slots = $derived(Array.from({ length: LOBBY_CODE_LENGTH }, (_, i) => code[i] ?? ""));
 
@@ -29,6 +30,10 @@
 <section class="start">
   <button class="corner" aria-label={t.sidebar.clientSettings} onclick={() => (settings = true)}>
     <Icon name="sliders" size={22} />
+  </button>
+
+  <button class="m-btn small lesson" data-tutorial="tutorial" onclick={() => tutorial.start()}>
+    {t.tutorial.button}
   </button>
 
   <div class="top"><MinLogo /></div>
@@ -61,6 +66,7 @@
     <button
       class="m-btn host"
       class:primary={!full}
+      data-tutorial="host"
       type="button"
       disabled={connecting}
       onclick={() => session.host()}
@@ -117,6 +123,11 @@
     position: absolute;
     right: 16px;
     top: 16px;
+  }
+  .lesson {
+    position: absolute;
+    left: 16px;
+    bottom: max(16px, env(safe-area-inset-bottom));
   }
   .form {
     display: grid;

@@ -39,12 +39,16 @@ export const isBuiltInRule = (rule: RuleInfo): boolean => rule.id <= 1;
 export const hasAddedRules = (lobby: LobbyModel): boolean =>
   lobby.game.rules.some((rule) => !isBuiltInRule(rule));
 
-/** your hand's skin tone and sleeve (a robot's skin reads as the defaults) */
-export function skinParts(skin: HandSkin | undefined): { tone: number; sleeve: number } {
-  return !skin || skin === "Robot" ? { tone: 1, sleeve: 0 } : skin.Human;
+export type HumanSkin = Exclude<HandSkin, "Robot">["Human"];
+/** what you can pick for your hands (a robot's skin reads as the defaults) */
+export function skinParts(skin: HandSkin | undefined): HumanSkin {
+  return !skin || skin === "Robot" ? { tone: 1, accessory: null } : skin.Human;
 }
-export function setSkin(tone: number, sleeve: number): void {
-  session.send({ SetSkin: { Human: { tone, sleeve } } });
+/** picks some of it; the rest stays as it is */
+export function setSkin(change: Partial<HumanSkin>): void {
+  const lobby = session.model.lobby;
+  const mine = skinParts(lobby?.players.find((p) => p.id === lobby.you)?.skin);
+  session.send({ SetSkin: { Human: { ...mine, ...change } } });
 }
 
 /** the sidebar's tabs, in order */

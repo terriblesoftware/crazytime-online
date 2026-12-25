@@ -214,6 +214,18 @@ function clearOut(): void {
     });
 }
 
+/**
+ * Does the slow part of the first hatch ahead (its graphics context, the room it mirrors, its
+ * shaders: nearly half a second) by drawing one that nobody sees.
+ */
+export function warmHatch(): void {
+  if (studio) return;
+  const hatch = new KeyHatch(90, 120, new Image());
+  const view = { width: 200, height: 200, x: 0, y: 0, scale: 1 };
+  hatch.draw(view, { insert: 1, turn: 0, open: 0 });
+  hatch.dispose();
+}
+
 export class KeyHatch {
   readonly canvas: HTMLCanvasElement;
   readonly #renderer: WebGLRenderer;

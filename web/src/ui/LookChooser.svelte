@@ -134,7 +134,7 @@
       </span>
     {/if}
   </div>
-  <div class="panel" bind:this={panel}>
+  <div class="panel" data-tutorial="themes" bind:this={panel}>
     <h2 id="look-title">{L.title}</h2>
     <div class="options" class:phone={ON_PHONE}>
       <div class="classic-wrap">

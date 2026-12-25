@@ -7,6 +7,7 @@
   import { arriving } from "$ui/arrivals.svelte";
   import { isBuiltInRule, panel } from "$ui/panel.svelte";
   import Icon from "$ui/minimal/Icon.svelte";
+  import { ruleWording } from "$ui/ruleWording";
   import { hatch } from "$ui/hatch/hatch.svelte";
 
   /**
@@ -38,20 +39,24 @@
   <ul>
     {#each shown as rule (rule.id)}
       {@const on = rule.id === openId}
-      <li class="rule" class:on>
-        <button class="row" aria-expanded={on} onclick={() => pick(rule)}>
+      {@const fine = ruleWording(rule.criteria.english).fine}
+      <li class="rule" data-tutorial="opened-{rule.id}" class:on>
+        <button class="row" data-tutorial="rule-{rule.id}" aria-expanded={on} onclick={() => pick(rule)}>
           <span class="face rule-card"><RuleFace text={rule.criteria.english} side="criteria" /></span>
-          <span class="words"><RuleSentence english={rule.criteria.english} side="criteria" /></span>
+          <span class="words" class:fine>
+            <RuleSentence english={rule.criteria.english} side="criteria" />
+          </span>
           <span class="chev" class:up={on}><Icon name="chevron" size={18} stroke={2.4} /></span>
         </button>
         {#if on}
-          <div class="then">
+          <div class="then" data-tutorial="rule-text" class:fine>
             <span class="face rule-card"><RuleFace text={rule.rule.english} side="effect" /></span>
             <span class="words"><RuleSentence english={rule.rule.english} side="effect" /></span>
           </div>
           {#if removable(rule)}
             <button
               class="m-btn small danger remove"
+              data-tutorial="shred-yes"
               onclick={() => {
                 session.send({ RemoveRule: rule.id });
                 panel.rule = null;
@@ -67,11 +72,12 @@
     {/each}
   </ul>
   {#if host}
-    <button class="m-btn add" onclick={() => session.send("AddNewRule")}>
+    <button class="m-btn add" data-tutorial="add-rule" onclick={() => session.send("AddNewRule")}>
       <Icon name="plus" size={18} stroke={2.6} />{t.min.addRule}
     </button>
     <button
       class="m-btn own"
+      data-tutorial="own-rule"
       onclick={() => {
         expanded = false;
         hatch.open = true;
@@ -87,6 +93,7 @@
 {:else}
   <button
     class="strip"
+    data-tutorial="rules"
     aria-expanded={expanded}
     aria-label={t.min.showRules}
     onclick={() => {
@@ -251,6 +258,23 @@
   .words {
     flex: 1;
     min-width: 0;
+  }
+  /* a wall of text: its beginning, and opened all of the other card in small print */
+  .words.fine {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+  }
+  .then.fine {
+    display: block;
+    font-size: 12px;
+  }
+  .then.fine .face {
+    float: left;
+    width: var(--face);
+    margin: 4px 10px 4px 0;
   }
   .remove {
     padding: 0;

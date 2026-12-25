@@ -2,6 +2,7 @@
   import { isHost, type LobbyModel } from "$model/model";
   import { t } from "$i18n/en";
   import { hasAddedRules, lobbySettings, panel } from "$ui/panel.svelte";
+  import { exportRules, importRules } from "$ui/ruleFiles";
   import { toDraft, type SettingsDraft } from "$ui/settingsDraft";
   import { STEP_GROUPS, changes, step, stepValue, typed, type Step } from "$ui/minimal/steps";
 
@@ -123,6 +124,13 @@
       {/if}
     </div>
   {/each}
+  <h3 class="m-label">{M.settingGroups.rules}</h3>
+  <div class="files">
+    <button class="m-btn" type="button" disabled={!hasAddedRules(lobby)} onclick={() => exportRules(lobby)}>
+      {M.exportRules}
+    </button>
+    {#if host}<button class="m-btn" type="button" onclick={importRules}>{M.importRules}</button>{/if}
+  </div>
   {#if host}
     {#if panel.resetting}
       <div class="ask">
@@ -151,6 +159,11 @@
 </form>
 
 <style>
+  .files {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
   .ask {
     /* as tall as the key it replaces */
     display: flex;

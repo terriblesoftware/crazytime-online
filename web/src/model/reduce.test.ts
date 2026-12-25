@@ -25,7 +25,7 @@ function snapshot(players = 3): LobbyInfo {
       name: `Player #${id + 1}`,
       online: true,
       bot: null,
-      skin: { Human: { tone: 1, sleeve: id } },
+      skin: { Human: { tone: 1, accessory: null } },
       spectating: false,
     })),
     host: 0,
@@ -115,6 +115,20 @@ describe("reduce", () => {
     );
     expect(model.lobby?.game.match?.seats.map((s) => s.hidden)).toEqual([8, 6, 7]);
     expect(totalCards(model)).toBe(63);
+  });
+
+  it("takes a whole set of rules in place of its own", () => {
+    const rule = (id: number, text: string) => ({
+      id,
+      criteria: { english: `when ${text}` },
+      rule: { english: `then ${text}` },
+    });
+    const model = run(
+      { ConnectedToLobby: snapshot() },
+      { RuleAdded: rule(5, "a") },
+      { RulesReplaced: [rule(0, "b"), rule(6, "c")] },
+    );
+    expect(model.lobby?.game.rules.map((r) => r.id)).toEqual([0, 6]);
   });
 
   it("rewards a correct report", () => {

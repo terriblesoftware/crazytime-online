@@ -25,6 +25,7 @@ import { FLEET } from "$space/ships/fleet";
 import { FADE_TO, setShipTime } from "$space/ships/kit";
 import { makeStars } from "$space/stars";
 import { SHORTEST_FRAME_MS } from "$lib/frames";
+import { patientStep } from "$lib/patience";
 
 /**
  * The space the whole game happens in: one 3D scene behind every screen. The ship cruises through
@@ -38,6 +39,8 @@ import { SHORTEST_FRAME_MS } from "$lib/frames";
 export const ABDUCTION = {
   /** a saucer swishes in from the side, through the upper corner, up out of sight */
   swoop: 850,
+  /** it stays there while it still has someone else to pick up (the tutorial's robot) */
+  holdAt: 1200,
   /** a moment later its beam catches you, and you start to rise while still looking ahead */
   beamOn: 1350,
   pullFrom: 1450,
@@ -65,7 +68,13 @@ type Mode =
   | { kind: "cruise" }
   | {
       kind: "abduct";
-      start: number;
+      /** how far along it is: it counts what is drawn, so a stall holds it up and skips nothing */
+      ms: number;
+      step: (gap: number) => number;
+      /** called once, when you are all the way in */
+      aboard: (() => void) | null;
+      /** someone else goes first: your turn comes when this is false */
+      waits: () => boolean;
       from: Vector3;
       look: Quaternion;
       ufo: Vector3;
@@ -134,7 +143,7 @@ export class Space {
   readonly #shown = new ResizeObserver(() => {
     this.#resize();
   });
-  readonly #hosts: { el: HTMLElement; logoClock: boolean }[] = [];
+  readonly #hosts: { el: HTMLElement; logoClock: boolean; front: boolean }[] = [];
 
   constructor() {
     this.canvas = document.createElement("canvas");
@@ -155,7 +164,7 @@ export class Space {
       painted = paintSky(this.#renderer, 1536);
       const map = sky.material.uniforms["uMap"];
       if (map) map.value = painted.texture;
-      if (!this.#running) this.#step(0, performance.now());
+      if (!this.#running) this.#step(0);
     });
     this.#sky = sky.material;
     this.#scene.add(sky.mesh);
@@ -265,16 +274,22 @@ export class Space {
     for (const o of hidden) o.visible = false;
   }
 
-  /** show the space inside `host` (the latest host wins; detaching hands it back) */
-  attach(host: HTMLElement, options: { logoClock?: boolean } = {}): void {
-    this.#hosts.push({ el: host, logoClock: options.logoClock ?? false });
+  /**
+   * show the space inside `host` (the latest host wins; detaching hands it back). `front`: it lies
+   * over the others, and keeps the space from any that come after it
+   */
+  attach(host: HTMLElement, options: { logoClock?: boolean; front?: boolean } = {}): void {
+    const { logoClock = false, front = false } = options;
+    const over = front ? -1 : this.#hosts.findIndex((h) => h.front);
+    this.#hosts.splice(over < 0 ? this.#hosts.length : over, 0, { el: host, logoClock, front });
+    if (over >= 0) return;
     host.appendChild(this.canvas);
     this.#shown.observe(host);
     this.#showClock();
     this.#resize();
     // moving a WebGL canvas can leave it blank until it is drawn again: draw now, before the
     // browser composites (otherwise some browsers flash an empty frame)
-    this.#step(0, performance.now());
+    this.#step(0);
   }
 
   /** the melted clock belongs to the start screen: shown while its backdrop is the one in front */
@@ -290,8 +305,9 @@ export class Space {
     this.#showClock();
     if (top) {
       top.el.appendChild(this.canvas);
+      this.#shown.observe(top.el);
       this.#resize();
-      this.#step(0, performance.now());
+      this.#step(0);
     } else {
       // nobody is looking: stop drawing
       this.canvas.remove();
@@ -309,13 +325,13 @@ export class Space {
       const tick = (now: number) => {
         this.#frame = requestAnimationFrame(tick);
         if (this.#mode.kind === "cruise" && this.#beta === 0 && now - this.#last < SHORTEST_FRAME_MS) return;
-        const dt = Math.min(0.1, (now - this.#last) / 1000);
+        const gap = now - this.#last;
         this.#last = now;
-        this.#step(dt, now);
+        this.#step(Math.min(0.1, gap / 1000), gap);
       };
       this.#frame = requestAnimationFrame(tick);
     } else {
-      this.#step(0, performance.now());
+      this.#step(0);
     }
   }
 
@@ -333,11 +349,11 @@ export class Space {
   /** how close to the speed of light the ship is going, 0..~0.99 */
   setBeta(beta: number): void {
     this.#beta = Math.max(0, Math.min(0.995, beta));
-    if (!this.#running) this.#step(0, performance.now());
+    if (!this.#running) this.#step(0);
   }
 
-  /** start the arrival: look up at the saucer above, then be pulled up into it */
-  abduct(): void {
+  /** start the arrival: look up at the saucer above, then be pulled up into it, and be `aboard` */
+  abduct(aboard: (() => void) | null = null, waits = () => false): void {
     const from = this.#camera.position.clone();
     const look = this.#camera.quaternion.clone();
     const forward = new Vector3(0, 0, -1).applyQuaternion(look);
@@ -361,12 +377,31 @@ export class Space {
       .addScaledVector(forward, 40)
       .addScaledVector(right, side * 10)
       .add(new Vector3(0, 4, 0));
-    this.#mode = { kind: "abduct", start: performance.now(), from, look, ufo, swoopFrom, swoopVia, side };
+    this.#mode = {
+      kind: "abduct",
+      ms: 0,
+      step: patientStep(40, 1200),
+      aboard,
+      waits,
+      from,
+      look,
+      ufo,
+      swoopFrom,
+      swoopVia,
+      side,
+    };
     this.#saucer.group.position.copy(ufo);
     this.#scene.add(this.#saucer.group);
     this.#dust.position.copy(from);
     this.#dust.visible = true;
     this.#saucer.setBeam(0);
+  }
+
+  /** where the saucer that has come for you is, in parts of the screen (above it: less than 0) */
+  get saucer(): { readonly x: number; readonly y: number; readonly overhead: boolean } | null {
+    if (this.#mode.kind !== "abduct") return null;
+    const { x, y } = this.#saucer.group.position.clone().project(this.#camera);
+    return { x: (x + 1) / 2, y: (1 - y) / 2, overhead: this.#mode.ms >= ABDUCTION.swoop };
   }
 
   /** back to cruising (behind the bay door) */
@@ -376,14 +411,14 @@ export class Space {
     this.#dust.visible = false;
     this.#post.uniforms.uWhite.value = 0;
     this.#post.uniforms.uBeam.value = 0;
-    if (!this.#running) this.#step(0, performance.now());
+    if (!this.#running) this.#step(0);
   }
 
   /** draw the arrival at `t` ms (for tests and stills) */
   abductionAt(t: number): void {
     if (this.#mode.kind !== "abduct") this.abduct();
-    if (this.#mode.kind === "abduct") this.#mode.start = performance.now() - t;
-    this.#step(0, performance.now());
+    if (this.#mode.kind === "abduct") this.#mode.ms = t;
+    this.#step(0);
   }
 
   dispose(): void {
@@ -553,7 +588,7 @@ export class Space {
       for (let i = 0; i < frames; i++) {
         const q = gl.createQuery();
         gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
-        this.#step(1 / 60, performance.now());
+        this.#step(1 / 60);
         gl.endQuery(ext.TIME_ELAPSED_EXT);
         queries.push(q);
         if (i % 8 === 7) await after();
@@ -627,10 +662,11 @@ export class Space {
     this.#post.setSize(w, h);
     this.#camera.aspect = w / h;
     this.#camera.updateProjectionMatrix();
-    if (!this.#running) this.#step(0, performance.now());
+    if (!this.#running) this.#step(0);
   };
 
-  #step(dt: number, now: number): void {
+  /** `dt`: seconds the ship flies on; `gap`: ms since the last frame, however long that took */
+  #step(dt: number, gap = 0): void {
     this.#time += dt;
     const t = this.#time;
     const camera = this.#camera;
@@ -656,7 +692,15 @@ export class Space {
     let beamGlow = 0;
     if (this.#mode.kind === "abduct") {
       const m = this.#mode;
-      const ms = now - m.start;
+      const next = m.ms + m.step(gap);
+      m.ms = m.ms <= ABDUCTION.holdAt && next > ABDUCTION.holdAt && m.waits() ? ABDUCTION.holdAt : next;
+      const ms = m.ms;
+      if (ms >= ABDUCTION.pullTo && m.aboard) {
+        // (after this frame: it may well change what is shown)
+        const { aboard } = m;
+        m.aboard = null;
+        queueMicrotask(aboard);
+      }
       const emitter = m.ufo.clone().add(new Vector3(0, EMITTER_Y, 0));
       // tilt the head back to the saucer: the same heading, only the pitch changes (no turning
       // or rolling on the way), so it reads as looking up

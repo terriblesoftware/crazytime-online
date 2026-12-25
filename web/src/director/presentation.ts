@@ -14,6 +14,10 @@ import { t } from "$i18n/en";
 export const REVEAL_MS = 950;
 /** how long a speech bubble stays (before fading) */
 export const BUBBLE_MS = 2600;
+/** the table stays as it was while the winner says so, then the match is over */
+export const WINNER_SAYS_MS = 600;
+/** a new rule's reveal waits this long after a match is won, so the winner is seen first */
+export const WINNER_FIRST_MS = 1800;
 
 export interface Bubble {
   readonly player: PlayerId;

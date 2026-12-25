@@ -8,9 +8,11 @@ import { ON_PHONE, session } from "$app/session.svelte";
 class LookChooser {
   /** opened from the settings */
   asked = $state(false);
+  /** the tutorial asks (its own box says a word about both); it goes on once a look is picked */
+  #tutorial: (() => void) | null = $state.raw(null);
   /** showing: asked, or a first start that has not chosen yet */
   get open(): boolean {
-    if (this.asked) return true;
+    if (this.asked || this.#tutorial) return true;
     if (session.settings.lookChosen || ON_PHONE) return false;
     return !navigator.webdriver || new URLSearchParams(location.search).has("choose-look");
   }
@@ -21,9 +23,22 @@ class LookChooser {
   ask(): void {
     this.asked = true;
   }
+  get inTutorial(): boolean {
+    return this.#tutorial !== null;
+  }
+  askInTutorial(then: () => void): void {
+    this.#tutorial = then;
+  }
+  /** the tutorial is skipped: only the choice itself is left */
+  leaveTutorial(): void {
+    this.#tutorial = null;
+  }
   pick(look: "classic" | "minimal"): void {
     session.saveSettings({ look, lookChosen: true });
     this.asked = false;
+    const then = this.#tutorial;
+    this.#tutorial = null;
+    then?.();
   }
   /** closed without picking (only once a look was chosen before) */
   close(): void {

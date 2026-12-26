@@ -254,13 +254,12 @@ export const en = {
     serverLocked: "Leave the lobby to change servers",
     apply: "APPLY",
     backdrop: "BACKGROUND",
-    backdropMarks: ["3D", "ART", "OFF"],
+    backdropMarks: ["3D", "ART"],
     backdropNames: [
       "3D space: you fly through it (and get abducted on joining)",
-      "Painted art, gently moving",
-      "A still picture (lightest)",
+      "Painted art, gently moving (lighter)",
     ],
-    backdropLocked: "Still while animations are off",
+    backdropLocked: "A still picture while animations are off",
     animations: "ANIMATIONS",
     switchLook: "SWITCH THEME",
     /** the switches that make the classic look easier to read */
@@ -271,7 +270,7 @@ export const en = {
       strongContrast: { name: "Strong contrast", hint: "White words on nearly black, and a dimmer space" },
     },
     animationsHint:
-      "Off: things jump straight to where they end up (the background is still too); what the table shows stays up just as long",
+      "Off: things jump straight to where they end up (the background is a still picture); what the table shows stays up just as long",
   },
   controls: [
     ["0-9", "Type the time (13 = 01:30, 130 = 13:00)"],

@@ -6,6 +6,7 @@
    * the positions, their marks printed above it. With `pick` it can be moved (click a position,
    * drag the cap, arrow keys); without, it only shows the value. `names` are read out and shown on
    * hover; `marks` are printed (not with `scale` off: the one above it has them). `slim`: a lower slot.
+   * `locked`: why it cannot be moved for now; it lies there dimmed.
    */
   let {
     value,
@@ -17,6 +18,7 @@
     cell = 13,
     scale = true,
     slim = false,
+    locked,
   }: {
     value: T;
     options: readonly T[];
@@ -27,6 +29,7 @@
     cell?: number;
     scale?: boolean;
     slim?: boolean;
+    locked?: string | undefined;
   } = $props();
 
   const index = $derived(Math.max(0, options.indexOf(value)));
@@ -36,7 +39,7 @@
 
   function choose(i: number) {
     const next = options[Math.max(0, Math.min(options.length - 1, i))];
-    if (pick && next && next !== value) pick(next);
+    if (pick && !locked && next && next !== value) pick(next);
   }
   /** the position under a pointer, from where it is along the slot */
   function at(clientX: number): number {
@@ -46,7 +49,7 @@
   }
   function down(e: PointerEvent) {
     e.stopPropagation();
-    if (!pick || e.button !== 0) return;
+    if (!pick || locked || e.button !== 0) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     dragging = true;
     choose(at(e.clientX));
@@ -71,17 +74,19 @@
   class="switch"
   style:--cell="{cell}px"
   style:--n={options.length}
-  class:live={pick !== undefined}
+  class:live={pick !== undefined && !locked}
+  class:locked
   class:slim
   role="slider"
   tabindex={pick ? 0 : -1}
   aria-label={label}
   aria-readonly={!pick}
+  aria-disabled={locked !== undefined}
   aria-valuemin={1}
   aria-valuemax={options.length}
   aria-valuenow={index + 1}
   aria-valuetext={name}
-  title={name}
+  title={locked ?? name}
   onkeydown={key}
   onclick={(e) => {
     e.stopPropagation();
@@ -115,6 +120,9 @@
   }
   .switch.live {
     cursor: pointer;
+  }
+  .switch.locked {
+    opacity: 0.4;
   }
   .switch:focus-visible {
     outline: 2px solid var(--accent);

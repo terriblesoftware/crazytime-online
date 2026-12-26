@@ -24,7 +24,7 @@ await page.addInitScript(() => {
       ...old,
       look: "classic",
       lookChosen: true,
-      backdrop: "still",
+      backdrop: "painted",
     }),
   );
 });

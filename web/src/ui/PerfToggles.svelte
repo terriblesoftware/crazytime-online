@@ -8,8 +8,8 @@
 
   /**
    * Performance controls, on the start screen's corner panel and in the sidebar: the background on
-   * a three-position slide switch (3D space, moving painted art, still picture) and animations on
-   * a rocker switch, and a key to switch the look (this pixel-art one or the flat minimal one,
+   * a slide switch (3D space or moving painted art; locked without animations, when it is a still
+   * picture) and animations on a rocker switch, and a key to switch the look (this pixel-art one or the flat minimal one,
    * D89), which asks again. Switching looks happens in place; the game carries on.
    */
 
@@ -24,7 +24,7 @@
 </script>
 
 <div class="toggles">
-  <div class="backdrop" title={session.settings.animations ? undefined : t.settings.backdropLocked}>
+  <div class="backdrop">
     <SlideSwitch
       value={session.settings.backdrop}
       options={BACKDROPS}
@@ -32,7 +32,8 @@
       names={t.settings.backdropNames}
       pick={pickBackdrop}
       label={t.settings.backdrop}
-      cell={reading.bigText ? 23 : 17}
+      cell={reading.bigText ? 28 : 22}
+      locked={session.settings.animations ? undefined : t.settings.backdropLocked}
     />
     <span class="name">{t.settings.backdrop}</span>
   </div>

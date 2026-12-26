@@ -9,9 +9,8 @@
    * - "space": the shared 3D space scene (src/space). One canvas, moved into whichever backdrop
    *   was mounted last, so the ship's journey carries on across screens.
    * - "painted": the painted art brought to life by a 2D shader.
-   * - "still": the painted art as a picture.
-   * Animations off holds still: the 3D space shows a still frame, the painted art its picture.
-   * Without WebGL it falls back to the picture.
+   * A moving background is an animation too: with animations off it is the painted art as a picture
+   * (the lightest). Without WebGL it falls back to that as well.
    */
   // `logoClock`: the melted clock hanging round the logo (the start screen's); `front`: over all others
   let {
@@ -23,7 +22,7 @@
   let painted: HTMLCanvasElement | undefined = $state();
   let paintedLive = $state(false);
 
-  const level = $derived(session.settings.backdrop);
+  const level = $derived(session.settings.animations ? session.settings.backdrop : "still");
   const space = $derived(level === "space" ? getSpace() : null);
 
   $effect(() => {
@@ -31,6 +30,7 @@
     const s = space;
     if (!el || !s) return;
     s.attach(el, { logoClock, front });
+    s.setLive(true);
     if (import.meta.env.DEV) (window as unknown as { __space?: unknown }).__space = s;
     return () => {
       s.detach(el);
@@ -38,12 +38,7 @@
   });
 
   $effect(() => {
-    // a moving background is an animation too: animations off stills it
-    space?.setLive(session.settings.animations);
-  });
-
-  $effect(() => {
-    if (!painted || level !== "painted" || !session.settings.animations) {
+    if (!painted || level !== "painted") {
       paintedLive = false;
       return;
     }

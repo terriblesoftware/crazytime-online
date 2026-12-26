@@ -21,7 +21,7 @@ async function open(settings) {
 const host = (page) => page.locator('[data-tutorial="host"]').click();
 
 async function play(look) {
-  const page = await open({ look, animations: false, backdrop: "still" });
+  const page = await open({ look, animations: false, backdrop: "painted" });
   await host(page);
   await page.waitForFunction(() => globalThis.__session.model.lobby !== null);
   for (let i = 0; i < 2; i++) await page.evaluate(() => globalThis.__session.addBot("Level1"));
@@ -102,7 +102,7 @@ async function arrival(change) {
   await page.close();
 }
 
-const tasks = [play("classic"), play("minimal"), arrival({ backdrop: "still" }), arrival({ animations: false })];
+const tasks = [play("classic"), play("minimal"), arrival({ backdrop: "painted" }), arrival({ animations: false })];
 for (const result of await Promise.allSettled(tasks))
   if (result.status === "rejected") fail(result.reason.message.split("\n")[0]);
 console.log(problems.length ? "FAIL" : "PASS", "animations off, in both looks");

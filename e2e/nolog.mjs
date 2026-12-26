@@ -14,7 +14,7 @@ const run = async (look) => {
     const old = JSON.parse(localStorage.getItem("chaoz.settings") ?? "{}");
     localStorage.setItem(
       "chaoz.settings",
-      JSON.stringify({ ...old, look: l, lookChosen: true, backdrop: "still" }),
+      JSON.stringify({ ...old, look: l, lookChosen: true, backdrop: "painted" }),
     );
   }, look);
   await page.goto("http://localhost:5173/");

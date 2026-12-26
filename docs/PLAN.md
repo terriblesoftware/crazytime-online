@@ -354,8 +354,8 @@ lensed shadow and photon ring in a funnel of space-time grid, melted clock meshe
 of the screen with bloom and an ordered-dither finish; the ship drifts so landmarks show parallax, and
 relativity (aberration, Doppler) is built in for the time-pressure light-speed effect to come.
 Joining/hosting with it: first-person look up at a 3D saucer, beamed up into it, then the bay door
-opens slowly and linearly. Background levels (performance, slide switch): 3D space / the painted
-art moving (2D shader) / the still painting; below 3D there is no abduction, only the door. The
+opens slowly and linearly. Backgrounds (performance, slide switch): 3D space / the painted art moving
+(2D shader); without the 3D one there is no abduction, only the door (the still painting: D124). The
 animations switch is a sideways rocker drawn after a real one (smooth shading, on purpose) · D87 (user's bug report and fix, 2026-12-06) "same time/clock as the previously revealed
 card" compare the cards of the last two turns only, and both turns must have laid a card: a turn
 without a card (e.g. after "next player should not reveal a card") breaks the pair, so those rules
@@ -589,9 +589,11 @@ that stay on the table during a match (no plate behind them: they do not matter 
 names keep to one line, and version and source link are engraved in the wall instead of behind the screwed panel. Larger side
 panel (the table gives the room), plain letters (Inter, sized to stand in for each pixel font), strong contrast. For everyone:
 the messages on the table are larger, and on a screen with room to spare beside the table the side panel is drawn up to 1.3
-times as large (`ui/sideLayout`; only the screen's shape decides, never the state) · D81 performance switches
-(still background, animations off; per browser, animations default to prefers-reduced-motion;
-animations off also stills the background, and only removes motion: pauses keep their real length,
+times as large (`ui/sideLayout`; only the screen's shape decides, never the state) · D124
+(user, 2026-12-26) the background switch has two positions, 3D and ART; its third, the still painting, is what animations off
+shows, and the switch is locked then (it keeps what was picked). Who had picked the still one gets the moving painting · D81 performance switches
+(background, animations off; per browser, animations default to prefers-reduced-motion;
+animations off also makes the background a still picture, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long
 as with animations; checked by e2e/stillplay.mjs and the suite with STILL=1). The 3D space is drawn at the size it is shown (at a table only the square
 game view), with only the ships in the air in its scene; space and the portal clock are drawn at most

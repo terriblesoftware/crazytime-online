@@ -41,7 +41,7 @@ export async function runBench(target: string): Promise<void> {
       gl && info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl?.getParameter(gl.RENDERER);
     out["gpu timer queries"] = !!gl?.getExtension("EXT_disjoint_timer_query_webgl2");
     await wait(4000);
-    for (const level of ["space", "painted", "still"] as const) {
+    for (const level of ["space", "painted"] as const) {
       session.saveSettings({ backdrop: level, animations: true });
       await wait(1500);
       out[`start screen · ${level}`] = await frameTimes(5000);
@@ -59,14 +59,14 @@ export async function runBench(target: string): Promise<void> {
     session.send({ SetAutopilot: "Level4" });
     session.send("StartMatch");
     await wait(9000); // the arrival cutscene, then the match gets going
-    for (const level of ["space", "painted", "still"] as const) {
+    for (const level of ["space", "painted"] as const) {
       session.saveSettings({ backdrop: level });
       await wait(1500);
       out[`match · ${level}`] = await frameTimes(6000);
     }
     session.saveSettings({ backdrop: "space", animations: false });
     await wait(1500);
-    out["match · space · animations off"] = await frameTimes(6000);
+    out["match · animations off"] = await frameTimes(6000);
     session.saveSettings({ animations: true });
   } catch (error) {
     out["error"] = String(error);

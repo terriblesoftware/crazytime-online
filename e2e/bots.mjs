@@ -16,7 +16,7 @@ const settings = (s) =>
 await settings({
   look: "classic",
   lookChosen: true,
-  backdrop: "still",
+  backdrop: "painted",
   animations: false,
 });
 await page.evaluate(() => globalThis.__session.host());

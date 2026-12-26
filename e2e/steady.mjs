@@ -26,7 +26,7 @@ await page.addInitScript(
       JSON.stringify({
         look,
         lookChosen: true,
-        backdrop: "still",
+        backdrop: "painted",
         animations: false,
         ...more,
       }),

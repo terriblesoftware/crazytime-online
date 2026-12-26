@@ -8,7 +8,7 @@ const problems = [];
 for (const look of ["classic", "minimal"]) {
   const { browser, page, problems: pageProblems } = await launch({ width: 1440, height: 900 });
   const fail = (m) => problems.push(`${look}: ${m}`);
-  await page.addInitScript((l) => localStorage.setItem("chaoz.settings", JSON.stringify({ look: l, lookChosen: true, backdrop: "still" })), look);
+  await page.addInitScript((l) => localStorage.setItem("chaoz.settings", JSON.stringify({ look: l, lookChosen: true, backdrop: "painted" })), look);
   await page.goto("http://localhost:5173/");
   await page.waitForTimeout(800);
   await page.getByRole("button", { name: /HOST GAME/i }).click();

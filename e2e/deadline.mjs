@@ -48,7 +48,7 @@ async function player(port) {
     look: "minimal",
     lookChosen: true,
     animations: false,
-    backdrop: "still",
+    backdrop: "painted",
   };
   await page.addInitScript(
     (s) => localStorage.setItem("chaoz.settings", s),

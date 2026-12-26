@@ -36,11 +36,11 @@ const context = async (browser, name) => {
     deviceScaleFactor: name === "classic" ? 1 : 2,
     ...rest,
   });
-  // ENDPOINT: another game server than the client's own default. The still background: drawing the
+  // ENDPOINT: another game server than the client's own default. The painted background: drawing the
   // 3D one takes a headless browser so long that the tutorial would not end
   // SETTINGS: more of them as JSON, such as {"bigText":true}
   const settings = {
-    backdrop: "still",
+    backdrop: "painted",
     animations: !STILL,
     ...JSON.parse(process.env.SETTINGS ?? "{}"),
   };

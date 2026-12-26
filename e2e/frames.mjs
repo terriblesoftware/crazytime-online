@@ -11,7 +11,7 @@ const height = Number(process.argv[5] ?? 900);
 const what = process.argv[6] ?? "reveal";
 const { browser, page, problems } = await launch({ width, height });
 await page.addInitScript((l) => {
-  localStorage.setItem("chaoz.settings", JSON.stringify({ look: l, backdrop: "still" }));
+  localStorage.setItem("chaoz.settings", JSON.stringify({ look: l, backdrop: "painted" }));
 }, look);
 await page.goto("http://localhost:5173/");
 await page.waitForTimeout(800);

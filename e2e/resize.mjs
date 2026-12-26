@@ -28,7 +28,7 @@ async function open(look) {
     (l) =>
       localStorage.setItem(
         "chaoz.settings",
-        JSON.stringify({ look: l, lookChosen: true, backdrop: "still" }),
+        JSON.stringify({ look: l, lookChosen: true, backdrop: "painted" }),
       ),
     look,
   );

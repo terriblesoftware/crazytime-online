@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use ts_rs::TS;
 
 use rand::{Rng, seq::SliceRandom};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::game::round::{Count, TimeInterval};
 
@@ -51,6 +51,12 @@ const DECK: [(ClockType, &[Time]); 8] = {
     ]
 };
 
+impl From<Vec<Card>> for CardPool {
+    fn from(cards: Vec<Card>) -> Self {
+        Self(cards.into())
+    }
+}
+
 impl CardPool {
     /// the fixed 63-card pool of the physical game, shuffled
     pub fn new(rng: &mut impl Rng) -> Self {
@@ -64,6 +70,10 @@ impl CardPool {
 
     pub fn n_cards(&self) -> usize {
         self.0.len()
+    }
+
+    pub fn cards(&self) -> Vec<Card> {
+        self.0.iter().copied().collect()
     }
 
     pub fn add_cards(&mut self, cards: impl Iterator<Item = Card>) {
@@ -81,7 +91,7 @@ impl CardPool {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Card {
     pub clock: ClockType,
@@ -104,7 +114,7 @@ impl Card {
     }
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum ClockType {
     Sun,
@@ -117,7 +127,7 @@ pub enum ClockType {
     TimeMachine,
 }
 
-#[derive(Debug, Clone, Copy, PartialOrd, Ord, Eq, Hash, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialOrd, Ord, Eq, Hash, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum Time {
     One,

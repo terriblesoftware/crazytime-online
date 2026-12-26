@@ -14,7 +14,7 @@ use tokio::{
 use tokio_util::task::JoinMap;
 
 use crate::{
-    ClientMessage, ErrorMessage, ServerMessage, SessionId,
+    ClientMessage, ErrorMessage, ServerMessage, SessionId, games,
     lobby::{
         ConnectionTx, HostMessage, Lobby, LobbyCode, LobbyConfig, LobbyEvent, LobbyMessage,
         lobby_task,
@@ -48,6 +48,8 @@ pub struct CoordinatorConfig {
     pub bots: bool,
     /// see [`LobbyConfig`]
     pub autopilot: bool,
+    /// see [`LobbyConfig`]
+    pub games: Option<UnboundedSender<games::Entry>>,
 }
 
 struct Connection {
@@ -150,7 +152,7 @@ pub async fn lobby_coordinator_task(
                                 let code = std::iter::repeat_with(LobbyCode::new)
                                     .find(|code| !lobby_senders.contains_key(code))
                                     .unwrap_or_default();
-                                let lobby = Lobby::new(code.clone(), session_id, LobbyConfig { bots: config.bots, autopilot: config.autopilot, seed: None });
+                                let lobby = Lobby::new(code.clone(), session_id, LobbyConfig { bots: config.bots, autopilot: config.autopilot, seed: None, games: config.games.clone() });
                                 let (lobby_tx, lobby_rx) = mpsc::unbounded_channel();
                                 // queued before the task starts, so it is the lobby's first event
                                 lobby_tx.send(LobbyEvent::SessionConnected { session_id, connection_tx: tx.clone() }).ok();
@@ -194,6 +196,9 @@ fn route(message: ClientMessage) -> Route {
         ClientMessage::FetchLobbyInfo => Route::Lobby(LobbyMessage::FetchLobbyInfo),
         ClientMessage::SetName(name) => Route::Lobby(LobbyMessage::SetName(name)),
         ClientMessage::SetSkin(skin) => Route::Lobby(LobbyMessage::SetSkin(skin)),
+        ClientMessage::ReportAnomaly { started_at, note } => {
+            Route::Lobby(LobbyMessage::ReportAnomaly { started_at, note })
+        }
         ClientMessage::SetSpectating(on) => Route::Lobby(LobbyMessage::SetSpectating(on)),
         ClientMessage::ResetRules => host(HostMessage::ResetRules),
         ClientMessage::SetRules(rules) => host(HostMessage::SetRules(rules)),

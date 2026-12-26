@@ -10,6 +10,7 @@ use crazytime_server::{
     ServerMessage, SessionId,
     card::TOTAL_CARDS,
     game::round::InputPlayerAction,
+    games::Entry,
     lobby::{
         ConnectionTx, HostMessage, Lobby, LobbyConfig, LobbyEvent, LobbyMessage, LobbyStatus,
         PlayerId,
@@ -17,7 +18,7 @@ use crazytime_server::{
     timers::{TimerCommand, TimerKey},
 };
 use std::collections::HashMap;
-use tokio::sync::mpsc::{self, UnboundedReceiver};
+use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 pub struct Client {
     pub session: SessionId,
@@ -38,6 +39,11 @@ pub struct Sim {
 impl Sim {
     /// a lobby whose host (client "host") is connected
     pub fn new(seed: u64) -> Self {
+        Self::writing_games(seed, None)
+    }
+
+    /// the same, with every round written down
+    pub fn writing_games(seed: u64, games: Option<UnboundedSender<Entry>>) -> Self {
         let host = SessionId::from_bytes([seed as u8; 32]);
         let lobby = Lobby::new(
             "TESTAB".parse_code(),
@@ -46,6 +52,7 @@ impl Sim {
                 bots: true,
                 autopilot: true,
                 seed: Some(seed),
+                games,
             },
         );
         let mut sim = Self {

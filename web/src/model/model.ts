@@ -34,6 +34,8 @@ export interface LobbyModel {
   readonly former: Readonly<Record<PlayerId, string>>;
   /** the table: always there, from the moment the lobby exists */
   readonly game: GameModel;
+  /** the server writes rounds down, so you can report an anomaly in one */
+  readonly takesReports: boolean;
 }
 
 export interface GameModel {
@@ -70,6 +72,8 @@ export interface MatchModel {
 }
 
 export interface RoundModel {
+  /** when it started exactly as the server wrote it: what the server knows the round by */
+  readonly key: string;
   readonly starter: PlayerId;
   /** server time (ms) */
   readonly startedAt: number;

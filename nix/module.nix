@@ -80,6 +80,15 @@ in
       description = "Let hosts add computer players to their lobbies (CRAZYTIME_BOTS).";
     };
 
+    writeGames = mkOption {
+      type = types.bool;
+      default = true;
+      description = ''
+        Write every round played down in /var/lib/crazytime-online/games (moves and judgements, no
+        names), so a later version can judge the same rounds again, and players can report anomalies.
+      '';
+    };
+
     logLevel = mkOption {
       type = types.str;
       default = "info";
@@ -101,6 +110,7 @@ in
         CRAZYTIME_BOTS = if cfg.bots then "1" else "0";
         RUST_LOG = cfg.logLevel;
       }
+      // lib.optionalAttrs (!cfg.writeGames) { CRAZYTIME_GAMES_DIR = "off"; }
       // lib.optionalAttrs cfg.serveWeb { CRAZYTIME_WEB_DIR = "${cfg.webPackage}"; };
 
       serviceConfig = {
@@ -108,7 +118,8 @@ in
         Restart = "on-failure";
         RestartSec = 2;
         DynamicUser = true;
-        # all state lives in memory: nothing to write anywhere
+        # lobbies live in memory; only the rounds played are written down
+        StateDirectory = lib.mkIf cfg.writeGames "crazytime-online";
         ProtectSystem = "strict";
         ProtectHome = true;
         PrivateTmp = true;

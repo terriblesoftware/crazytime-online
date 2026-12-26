@@ -7,7 +7,7 @@ use crate::{
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashSet},
     num::NonZeroIsize,
 };
 use ts_rs::TS;
@@ -46,10 +46,6 @@ pub struct RoundState {
     pub lasting_causes: LastingCauses,
     /// one note per active effect (same order as `active_effects`): which rule, triggered how
     pub effect_notes: Vec<RuleCause>,
-
-    /// cards each player laid out of turn this round; a loser always picks up at least this many
-    /// (so dumping cards by spamming wrong moves does not pay)
-    pub out_of_turn_cards: HashMap<PlayerId, usize>,
 }
 
 impl RoundState {
@@ -62,7 +58,6 @@ impl RoundState {
             active_effects: Vec::new(),
             tempting_hits: Vec::new(),
             misbeliefs: Vec::new(),
-            out_of_turn_cards: HashMap::new(),
             expectation_causes: Vec::new(),
             lasting_causes: LastingCauses::default(),
             effect_notes: Vec::new(),
@@ -90,11 +85,24 @@ impl RoundState {
         }
     }
 
-    /// returns a Vec of all previous moves in the original order as the moves were made
-    pub fn get_previous_moves(&self) -> Vec<(PlayerId, PlayerMove)> {
-        self.player_actions
+    /// a card has been laid that was not a mistake
+    pub fn has_right_card(&self) -> bool {
+        let laid: usize = self.revealed_card_stacks.values().map(Vec::len).sum();
+        laid > self.action_chain.wrong_cards(|_| true)
+    }
+
+    /// the moves that were no mistake, in the order they were made: what the rules go by
+    pub fn right_moves(&self) -> Vec<(PlayerId, PlayerMove)> {
+        let wrong: HashSet<usize> = self
+            .action_chain
+            .errors()
             .iter()
-            .filter_map(|action| match action.r#type {
+            .filter_map(|error| Some(error.context.as_ref()?.action_number))
+            .collect();
+        (1..)
+            .zip(&self.player_actions)
+            .filter(|(number, _)| !wrong.contains(number))
+            .filter_map(|(_, action)| match action.r#type {
                 PlayerActionType::Move(player_move) => Some((action.player_id, player_move)),
                 _ => None,
             })
@@ -276,9 +284,14 @@ pub enum ActionChain {
         // when this set becomes empty the round terminates
         players: HashSet<PlayerId>,
         hit_type: HitType,
+        /// who has hit rightly already
+        done: HashSet<PlayerId>,
     },
+    /// a mistake was made, and waits to be reported: everyone hitting right does not end the round
     ReportError {
         errors: Vec<ActionError>,
+        /// the round as if none of them had been made. Right moves within the reaction time carry it
+        /// on, with the rules they trigger
         chain_before_first_error: Box<ActionChain>,
     },
 }
@@ -307,7 +320,7 @@ pub struct ErrorContext {
 }
 
 /// what the table expected right before the wrong action
-#[derive(Debug, Clone, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum ExpectedAction {
     /// one of `players` should make one of `moves`
@@ -462,7 +475,11 @@ pub enum RoundTerminationType {
     /// nobody did the expected thing in time. Who loses depends on what was expected: the player(s)
     /// expected to move, every player that had not hit yet, or everyone when an error went unreported.
     /// The revealed cards are split between all of them.
-    Timeout(Vec<PlayerId>),
+    Timeout {
+        losers: Vec<PlayerId>,
+        /// what did not happen
+        expected: ExpectedAction,
+    },
     PlayerWonMatch(PlayerId),
     /// a match player left mid-round: nobody loses, the leaver's cards go to the pool and everyone
     /// else's revealed cards go back to the bottom of their own pile
@@ -479,10 +496,10 @@ impl RoundTerminationType {
                 .map(|error| error.player)
                 .into_iter()
                 .collect(),
-            RoundTerminationType::FaultyErrorReport(player_id)
-            | RoundTerminationType::HitPileLast(player_id)
-            | RoundTerminationType::FaultyWinDeclaration(player_id) => vec![*player_id],
-            RoundTerminationType::Timeout(players) => players.clone(),
+            RoundTerminationType::FaultyErrorReport(player)
+            | RoundTerminationType::HitPileLast(player)
+            | RoundTerminationType::FaultyWinDeclaration(player) => vec![*player],
+            RoundTerminationType::Timeout { losers, .. } => losers.clone(),
             RoundTerminationType::PlayerWonMatch(_) | RoundTerminationType::Voided { .. } => {
                 Vec::new()
             }
@@ -490,13 +507,21 @@ impl RoundTerminationType {
     }
 }
 
-#[derive(Debug, Clone, Serialize, TS, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq, Eq)]
 #[ts(export)]
 pub enum ErrorReason {
     MoveOutOfTurn,
     InvalidMove,
+    /// it was time to hit
+    MoveInsteadOfHit,
+    /// a mistake waited to be reported, and there had been time to notice it
+    MoveAfterError,
     InvalidHit,
     InvalidHitType,
+    /// they had hit already
+    HitAgain,
+    /// like `MoveAfterError`
+    HitAfterError,
     InvalidWinDeclaration,
 }
 
@@ -543,6 +568,66 @@ impl ActionChain {
         }
     }
 
+    /// the mistakes waiting to be reported
+    pub fn errors(&self) -> &[ActionError] {
+        match self {
+            Self::ReportError { errors, .. } => errors,
+            _ => &[],
+        }
+    }
+
+    /// how many cards were laid by mistake, whatever the mistake was, by the players in question
+    pub fn wrong_cards(&self, by: impl Fn(PlayerId) -> bool) -> usize {
+        self.errors()
+            .iter()
+            .filter(|error| by(error.player))
+            .filter_map(|error| match error.context.as_ref()?.action {
+                PlayerActionType::Move(player_move) => player_move.card(),
+                _ => None,
+            })
+            .count()
+    }
+
+    /// the round as if no mistake had been made
+    pub fn without_errors(&self) -> &Self {
+        match self {
+            Self::ReportError {
+                chain_before_first_error,
+                ..
+            } => chain_before_first_error,
+            chain => chain,
+        }
+    }
+    pub fn without_errors_mut(&mut self) -> &mut Self {
+        match self {
+            Self::ReportError {
+                chain_before_first_error,
+                ..
+            } => chain_before_first_error,
+            chain => chain,
+        }
+    }
+
+    /// everyone who had to hit has done so
+    fn is_complete_pile(&self) -> bool {
+        matches!(self, Self::Hit { players, .. } if players.is_empty())
+    }
+
+    /// what an action at this time is judged by: within the reaction time of the first error, the
+    /// round as if it had not happened (nobody could have reacted to it). Once everyone has hit
+    /// there, only the report is left to do
+    pub fn judging(&mut self, settings: &ActiveGameSettings, time: DateTime<Utc>) -> &mut Self {
+        let unseen = self
+            .errors()
+            .first()
+            .is_some_and(|first| time - first.occured <= settings.expected_error_reaction_time);
+        if unseen && !self.without_errors().is_complete_pile() {
+            self.without_errors_mut()
+        } else {
+            self
+        }
+    }
+
     /// Judges one action. Returns how the round ends, if it does. A wrong action records an
     /// error (the chain then waits for a report); within `expected_error_reaction_time` of the
     /// first error, actions are judged as if it had not happened (they could not have reacted).
@@ -560,21 +645,11 @@ impl ActionChain {
             occured: time,
             context: None,
         };
-        let chain = if let ActionChain::ReportError {
-            errors,
-            chain_before_first_error,
-        } = self
-            && errors
-                .first()
-                .is_some_and(|first| time - first.occured <= settings.expected_error_reaction_time)
-        {
-            chain_before_first_error
-        } else {
-            &mut *self
-        };
+        let mistake_waits = !self.errors().is_empty();
+        let wrong_cards = self.wrong_cards(|player| player == player_id);
         match action {
             InputPlayerAction::Move(player_move) => {
-                match chain {
+                match self.judging(settings, time) {
                     // a move was expected
                     ActionChain::Moves {
                         previous_moves,
@@ -608,19 +683,27 @@ impl ActionChain {
                     }
                     // a hit was expected
                     ActionChain::Hit { .. } => {
-                        bail_error!(self, error(ErrorReason::MoveOutOfTurn));
+                        bail_error!(self, error(ErrorReason::MoveInsteadOfHit));
                     }
                     // an error waits to be reported, and the reaction time has passed
                     ActionChain::ReportError { errors, .. } => {
-                        errors.push(error(ErrorReason::MoveOutOfTurn));
+                        errors.push(error(ErrorReason::MoveAfterError));
                     }
                 }
                 None
             }
             InputPlayerAction::Hit(input_hit_type) => {
-                match chain {
+                match self.judging(settings, time) {
                     // a hit was expected
-                    ActionChain::Hit { players, hit_type } => {
+                    ActionChain::Hit {
+                        players,
+                        hit_type,
+                        done,
+                    } => {
+                        if done.contains(&player_id) {
+                            bail_error!(self, error(ErrorReason::HitAgain));
+                            return None;
+                        }
                         if !players.contains(&player_id) {
                             bail_error!(self, error(ErrorReason::InvalidHit));
                             return None;
@@ -632,7 +715,9 @@ impl ActionChain {
                         // removed only on a right hit: a player who hit the wrong way can still
                         // hit right later (though they keep the latest error)
                         players.remove(&player_id);
-                        if players.is_empty() {
+                        done.insert(player_id);
+                        // (a mistake is still the latest one when everyone else hits right)
+                        if players.is_empty() && !mistake_waits {
                             return Some(RoundTerminationType::HitPileLast(player_id));
                         }
                     }
@@ -642,13 +727,13 @@ impl ActionChain {
                     }
                     // an error waits to be reported, and the reaction time has passed
                     ActionChain::ReportError { errors, .. } => {
-                        errors.push(error(ErrorReason::InvalidHit));
+                        errors.push(error(ErrorReason::HitAfterError));
                     }
                 }
                 None
             }
             // a win is declared in the player's turn, and ends the round either way
-            InputPlayerAction::DeclareWin => match chain {
+            InputPlayerAction::DeclareWin => match self.judging(settings, time) {
                 ActionChain::Moves {
                     previous_moves,
                     turn_manager,
@@ -659,13 +744,11 @@ impl ActionChain {
                         bail_error!(self, error(ErrorReason::MoveOutOfTurn));
                         return None;
                     }
-                    if match_players
-                        .get_hand(&player_id)
-                        .is_some_and(|hand| !hand.is_empty())
-                    {
-                        Some(RoundTerminationType::FaultyWinDeclaration(player_id))
-                    } else {
+                    // as if no mistake had been made, a card laid by one is still in the hand
+                    if match_players.hand_len(&player_id) + wrong_cards == 0 {
                         Some(RoundTerminationType::PlayerWonMatch(player_id))
+                    } else {
+                        Some(RoundTerminationType::FaultyWinDeclaration(player_id))
                     }
                 }
                 _ => Some(RoundTerminationType::FaultyWinDeclaration(player_id)),
@@ -836,7 +919,7 @@ pub enum PlayerMove {
     LayCard(Card),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum InputPlayerAction {
     Move(InputPlayerMove),
@@ -1071,7 +1154,9 @@ impl ActionChain {
                     natural,
                 }
             }
-            ActionChain::Hit { players, hit_type } => {
+            ActionChain::Hit {
+                players, hit_type, ..
+            } => {
                 let mut players: Vec<PlayerId> = players.iter().copied().collect();
                 players.sort();
                 Expectation::Hit {
@@ -1154,7 +1239,7 @@ mod tests {
             judged_wrong(&[(1, SAY_ONE, 0), (2, SAY_FIVE, 2500)]),
             [
                 (PlayerId::from(1), ErrorReason::MoveOutOfTurn),
-                (PlayerId::from(2), ErrorReason::MoveOutOfTurn)
+                (PlayerId::from(2), ErrorReason::MoveAfterError)
             ]
         );
     }
@@ -1176,5 +1261,104 @@ mod tests {
     fn the_right_move_uses_up_what_a_rule_fixed() {
         let say_six = InputPlayerMove::CountAndLayCard(Count::Six);
         assert_eq!(judged_wrong(&[(2, SAY_FIVE, 0), (0, say_six, 100)]), []);
+    }
+
+    /// everyone has to hit with one hand. Makes these hits (each this many ms after the first),
+    /// and returns how the round ends: by itself, or by a report.
+    fn after_hits(hits: &[(usize, HitType, i64)]) -> RoundTerminationType {
+        let players: Vec<PlayerId> = (0..3).map(PlayerId::from).collect();
+        let mut rng = rand::rngs::StdRng::seed_from_u64(1);
+        let state = MatchState::new(players.clone(), Some(3), &mut rng).unwrap();
+        let settings = ActiveGameSettings::from(&LobbySettings::default());
+        let start = Utc::now();
+        let mut chain = ActionChain::Hit {
+            players: players.iter().copied().collect(),
+            hit_type: HitType::Single,
+            done: HashSet::new(),
+        };
+        let mut act = |player: usize, action, ms| {
+            let time = start + chrono::Duration::milliseconds(ms);
+            chain.process_action(players[player], action, &settings, &state.players, time)
+        };
+        hits.iter()
+            .find_map(|(player, hit, ms)| act(*player, InputPlayerAction::Hit(*hit), *ms))
+            .or_else(|| act(0, InputPlayerAction::ReportError, 6000))
+            .unwrap()
+    }
+
+    /// a mistake keeps the round open: hitting right afterwards does not make up for it, neither for
+    /// whoever made it nor at the cost of the last one to hit
+    #[test]
+    fn a_complete_pile_does_not_end_the_round_while_a_mistake_waits() {
+        use HitType::{Double, Single};
+        for (hits, loser) in [
+            (
+                [
+                    (0, Double, 0),
+                    (1, Single, 400),
+                    (2, Single, 800),
+                    (0, Single, 1500),
+                ],
+                0,
+            ),
+            (
+                [
+                    (0, Double, 0),
+                    (0, Single, 1000),
+                    (1, Single, 1100),
+                    (2, Single, 1500),
+                ],
+                0,
+            ),
+        ] {
+            let end = after_hits(&hits);
+            assert!(
+                matches!(end, RoundTerminationType::ErrorReported { .. }),
+                "{end:?}"
+            );
+            assert_eq!(end.losers(), [PlayerId::from(loser)]);
+        }
+        let right = [(0, Single, 0), (1, Single, 400), (2, Single, 800)];
+        assert!(
+            matches!(after_hits(&right), RoundTerminationType::HitPileLast(last) if last == PlayerId::from(2))
+        );
+    }
+
+    /// the wrong hand never completes the pile: it waits for a report, and the latest one loses
+    #[test]
+    fn the_last_to_hit_with_the_wrong_hand_loses() {
+        let end = after_hits(&[
+            (0, HitType::Single, 0),
+            (1, HitType::Double, 500),
+            (2, HitType::Double, 900),
+        ]);
+        assert!(matches!(end, RoundTerminationType::ErrorReported { .. }));
+        assert_eq!(end.losers(), [PlayerId::from(2)]);
+    }
+
+    /// what each wrong hit is called
+    #[test]
+    fn a_wrong_hit_has_its_own_reason() {
+        use HitType::{Double, Single};
+        let reasons = |hits: &[(usize, HitType, i64)]| match after_hits(hits) {
+            RoundTerminationType::ErrorReported { errors, .. } => errors
+                .into_iter()
+                .map(|error| error.reason)
+                .collect::<Vec<_>>(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            reasons(&[(0, Single, 0), (0, Single, 1200)]),
+            [ErrorReason::HitAgain]
+        );
+        // a wrong hand is made up for by a right one, which is not hitting again
+        assert_eq!(
+            reasons(&[(0, Double, 0), (0, Single, 1200)]),
+            [ErrorReason::InvalidHitType]
+        );
+        assert_eq!(
+            reasons(&[(0, Double, 0), (1, Single, 3000)]),
+            [ErrorReason::InvalidHitType, ErrorReason::HitAfterError]
+        );
     }
 }

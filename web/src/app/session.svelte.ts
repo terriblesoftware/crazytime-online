@@ -66,6 +66,8 @@ export interface LogEntry {
   readonly kind: "say" | "hit" | "error" | "round";
   /** for a reported mistake: the server's explanation, shown as a traceback */
   readonly trace?: ReportedError;
+  /** the end of a round you can report an anomaly in (RoundModel.key) */
+  readonly round?: string;
 }
 
 const SETTINGS_KEY = "chaoz.settings";
@@ -146,6 +148,8 @@ export class Session {
   settings: ClientSettings = $state(loadSettings());
   /** the match log, newest last (replaced as a whole: entries never change) */
   log: readonly LogEntry[] = $state.raw([]);
+  /** rounds you reported an anomaly in (RoundModel.key) */
+  reported: readonly string[] = $state.raw([]);
   /** set when you host or join: the lobby you enter next is greeted with the arrival cutscene */
   arriving = $state(false);
 
@@ -463,10 +467,11 @@ export class Session {
           null,
           end.type === "PlayerWonMatch" ? t.verdict.wins(name(end.value)) : t.verdict[end.type],
           "round",
+          lobby?.takesReports ? { round: prev.lobby?.game.match?.round?.key } : {},
         );
         // every reported mistake stays in the log with its explanation
         if (end.type === "ErrorReported") {
-          for (const trace of reportedErrors(end.value.errors)) this.#addLog(null, "", "error", trace);
+          for (const trace of reportedErrors(end.value.errors)) this.#addLog(null, "", "error", { trace });
         }
         break;
       }
@@ -512,10 +517,29 @@ export class Session {
     }
   }
 
-  #addLog(at: number | null, text: string, kind: LogEntry["kind"], trace?: LogEntry["trace"]): void {
+  /** tells whoever looks after the server's rules that something about a round seemed odd */
+  reportAnomaly(round: string, note: string): void {
+    if (this.reported.includes(round)) return;
+    this.reported = [...this.reported, round];
+    this.send({ ReportAnomaly: { started_at: round, note } });
+  }
+
+  #addLog(
+    at: number | null,
+    text: string,
+    kind: LogEntry["kind"],
+    more: { trace?: ReportedError; round?: string | undefined } = {},
+  ): void {
     // turned off by the host: nothing is kept, so turning it on again does not tell what was missed
     if (this.model.lobby?.settings.match_log === false) return;
-    const entry: LogEntry = { id: ++this.#logId, at, text, kind, ...(trace ? { trace } : {}) };
+    const entry: LogEntry = {
+      id: ++this.#logId,
+      at,
+      text,
+      kind,
+      ...(more.trace ? { trace: more.trace } : {}),
+      ...(more.round ? { round: more.round } : {}),
+    };
     this.log = [...this.log.slice(-(LOG_LIMIT - 1)), entry];
   }
 }

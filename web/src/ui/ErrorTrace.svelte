@@ -4,7 +4,7 @@
   import type { RuleCause } from "$protocol/generated/RuleCause";
   import { formatCount } from "$protocol/counts";
   import { t } from "$i18n/en";
-  import { didWords, expectedWords } from "$ui/errorWords";
+  import { didWords, expectedWords, reasonWords } from "$ui/errorWords";
 
   /**
    * One mistake, explained like a compiler error with a traceback: what was done (the "source
@@ -34,7 +34,7 @@
 <article class="trace" class:loser>
   <header>
     <span class="kind">{T.error}</span>
-    <span class="what">{name(error.player)} {t.verdict.errorReasons[error.reason]}</span>
+    <span class="what">{name(error.player)} {reasonWords(error)}</span>
     {#if error.context}<span class="where">{T.move(error.context.action_number)}</span>{/if}
     {#if loser}<span class="loses">{t.verdict.loses}</span>{/if}
   </header>

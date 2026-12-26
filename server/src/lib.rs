@@ -22,6 +22,7 @@ use crate::{
 pub mod bots;
 pub mod card;
 pub mod game;
+pub mod games;
 pub mod lobby;
 pub mod rules;
 pub mod session;
@@ -198,6 +199,12 @@ pub enum ClientMessage {
     SetSkin(HandSkin),
     /// watch instead of playing (`true`), or play again from the next match (`false`)
     SetSpectating(bool),
+    /// something about a round (known by when it started) seemed odd: noted with the written round,
+    /// for whoever looks after the rules
+    ReportAnomaly {
+        started_at: DateTime<Utc>,
+        note: String,
+    },
     StartMatch,
     StartRound,
     TransferHost(PlayerId),

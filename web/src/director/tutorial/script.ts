@@ -173,6 +173,7 @@ export function lobbyAt(part: Part, name: string | null): LobbyInfo {
     lobby_code: NO_CODE,
     players: part === "rules" ? [me, bot(ALPHA), bot(BETA)] : [me],
     host: YOU,
+    takes_reports: false,
     // (what the settings tab shows: a new lobby's, as on the server)
     settings: {
       ...SETTINGS,

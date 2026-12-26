@@ -14,12 +14,13 @@ use crate::{
             MatchInfo, MatchPlayers, MatchState, MatchTerminationType, NotEnoughCards, RoundOutcome,
         },
         round::{
-            ActionChain, ActionChainMoves, Count, Course, ErrorContext, ErrorReason, Expectation,
+            ActionChain, ActionChainMoves, Count, Course, ErrorContext, Expectation,
             ExpectedAction, HitType, InputPlayerAction, InputPlayerMove, Misbelief, MisbeliefKind,
             PlayerAction, PlayerActionType, PlayerMove, RevealedStacks, RoundState,
             RoundTerminationType, RuleActivation, RuleCause,
         },
     },
+    games::{Recorder, What},
     lobby::{Ctx, PlayerId},
     rules::{Activation, RuleCards, RuleEffect, RuleInfo, RuleManager},
     timers::TimerKey,
@@ -117,7 +118,7 @@ impl Default for LobbySettings {
 }
 
 /// game settings within a game
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ActiveGameSettings {
     /// See [`LobbySettings.expected_error_reaction_time`]
@@ -231,6 +232,8 @@ pub struct GameState {
     /// someone at the table is played by the server (a bot or an autopilot): work out what a
     /// confused player might believe after each move (a cost only bots need)
     pub bots_playing: bool,
+    /// writes every round down
+    pub recorder: Recorder,
 }
 
 impl GameState {
@@ -246,6 +249,7 @@ impl GameState {
             auto_start_paused: false,
             next_match_at: None,
             bots_playing: false,
+            recorder: Recorder::default(),
         }
     }
 
@@ -299,6 +303,14 @@ impl GameState {
         };
         ctx.timers.cancel(TimerKey::AutoStartRound);
         current_match.next_round_at = None;
+        self.recorder.start(
+            ctx.now,
+            starter,
+            current_match,
+            self.last_match_winner,
+            &self.settings,
+            &self.rule_manager,
+        );
         let round = RoundState::new(starter, ctx.now);
         ctx.out.broadcast(ServerMessage::RoundStarted(round.info()));
         current_match.current_round = Some(round);
@@ -311,6 +323,7 @@ impl GameState {
         if self.current_match.take().is_none() {
             return Err(ErrorMessage::NotInMatch);
         }
+        self.recorder.finish();
         for key in [TimerKey::ActionTimeout, TimerKey::AutoStartRound] {
             ctx.timers.cancel(key);
         }
@@ -383,12 +396,18 @@ impl GameState {
                 let Some(round) = current_match.current_round.as_ref() else {
                     return;
                 };
-                let losers = match round.action_chain.expectation(&current_match.players) {
-                    Expectation::Move { players, .. } | Expectation::Hit { players, .. } => players,
+                let expected = round.action_chain.expectation(&current_match.players);
+                let losers = match &expected {
+                    Expectation::Move { players, .. } | Expectation::Hit { players, .. } => {
+                        players.clone()
+                    }
                     // nobody reported the error: everyone was wrong
                     Expectation::Report => current_match.players.get_player_vec().clone(),
                 };
-                self.finish_round(ctx, RoundTerminationType::Timeout(losers));
+                let expected = expected.into();
+                self.recorder
+                    .event(ctx.now, What::TimeUp, &self.settings, &self.rule_manager);
+                self.finish_round(ctx, RoundTerminationType::Timeout { losers, expected });
             }
             TimerKey::AutoStartRound => {
                 if let Some(current_match) = self.current_match.as_mut() {
@@ -412,9 +431,16 @@ impl GameState {
         let Some(current_match) = self.current_match.as_mut() else {
             return;
         };
-        match current_match.end_round(termination, ctx.out, &self.settings, &mut *ctx.rng) {
-            RoundOutcome::MatchContinues => self.schedule_round(ctx),
+        let outcome =
+            current_match.end_round(termination.clone(), ctx.out, &self.settings, &mut *ctx.rng);
+        let players = &current_match.players;
+        match outcome {
+            RoundOutcome::MatchContinues { starts_next } => {
+                self.recorder.end(&termination, players, starts_next);
+                self.schedule_round(ctx);
+            }
             RoundOutcome::MatchWon(winner) => {
+                self.recorder.end(&termination, players, vec![winner]);
                 self.current_match = None;
                 self.last_match_winner = Some(winner);
                 self.matches_played += 1;
@@ -438,8 +464,19 @@ impl GameState {
             return;
         }
         let round_was_running = current_match.current_round.is_some();
+        let left = What::Left(*player);
+        self.recorder
+            .event(ctx.now, left, &self.settings, &self.rule_manager);
         current_match.remove_player(player, ctx.out);
         if round_was_running {
+            let starts_next = current_match.next_starter.into_iter().collect();
+            self.recorder.end(
+                &RoundTerminationType::Voided {
+                    player_left: *player,
+                },
+                &current_match.players,
+                starts_next,
+            );
             ctx.timers.cancel(TimerKey::ActionTimeout);
         }
         if current_match.players.n_players() < 3 {
@@ -487,6 +524,15 @@ impl GameState {
             return;
         };
         let time = ctx.now;
+        self.recorder.event(
+            time,
+            What::Action {
+                player: player_id,
+                action: action.clone(),
+            },
+            &self.settings,
+            &self.rule_manager,
+        );
         let player_action = PlayerAction {
             player_id,
             time,
@@ -499,12 +545,13 @@ impl GameState {
         let action_number = current_round.player_actions.len();
         let expected_before: ExpectedAction = current_round
             .action_chain
+            .judging(&self.settings, time)
             .expectation(&current_match.players)
             .into();
         let causes_before = current_round.expectation_causes.clone();
 
         // server-side judging of the action
-        let lays_card = action.lays_card();
+        let mistakes = current_round.action_chain.errors().len();
         let round_termination = current_round.action_chain.process_action(
             player_id,
             action,
@@ -512,37 +559,29 @@ impl GameState {
             &current_match.players,
             time,
         );
-        // the error this action just made, if any
-        let made_error = current_round
+        let was_right = current_round.action_chain.errors().len() == mistakes;
+        let mistake = current_round
             .action_chain
-            .latest_error_mut()
-            .filter(|error| error.player == player_id && error.occured == time);
-        if let Some(error) = made_error {
-            if error.context.is_none() {
-                error.context = Some(ErrorContext {
-                    action: player_action_type.clone(),
-                    action_number,
-                    expected: expected_before,
-                    causes: causes_before,
-                });
-            }
-            // cards laid out of turn always come back to whoever laid them if they lose (anti-dump)
-            if lays_card && error.reason == ErrorReason::MoveOutOfTurn {
-                *current_round
-                    .out_of_turn_cards
-                    .entry(player_id)
-                    .or_default() += 1;
-            }
+            .errors()
+            .last()
+            .filter(|_| !was_right)
+            .map(|error| error.reason.clone());
+        self.recorder.judged(expected_before.clone(), mistake);
+        if !was_right && let Some(error) = current_round.action_chain.latest_error_mut() {
+            error.context = Some(ErrorContext {
+                action: player_action_type.clone(),
+                action_number,
+                expected: expected_before,
+                causes: causes_before,
+            });
         }
         if let Some(round_termination) = round_termination {
             self.finish_round(ctx, round_termination);
             return;
         }
 
-        // a valid move may activate rule effects
-        if let PlayerActionType::Move(player_move) = player_action_type
-            && let ActionChain::Moves { .. } = current_round.action_chain
-        {
+        // a right move may activate rule effects
+        if was_right && let PlayerActionType::Move(player_move) = player_action_type {
             let trigger = RuleActivation {
                 player: player_id,
                 action_number,
@@ -623,9 +662,10 @@ impl GameState {
     }
 }
 
-/// After a valid move: notes the rule it activates (if any), runs the active effects on the
-/// action chain (last to first), keeps the effects that last, records why the table now expects
-/// what it does, and works out what a confused player might believe instead (for the bots).
+/// After a right move: notes the rule it activates (if any), runs the active effects on the action
+/// chain (last to first), keeps the effects that last, records why the table now expects what it
+/// does, and works out what a confused player might believe instead (for the bots). While a
+/// mistake waits, all of it concerns the round as if no mistake had been made.
 fn apply_rules(
     round: &mut RoundState,
     players: &MatchPlayers,
@@ -635,13 +675,19 @@ fn apply_rules(
     trigger: RuleActivation,
     with_beliefs: bool,
 ) {
-    let previous_moves = round.get_previous_moves();
+    let previous_moves = round.right_moves();
+    let mut revealed_card_stacks = RevealedStacks::new();
+    for (player, player_move) in &previous_moves {
+        if let Some(card) = player_move.card() {
+            revealed_card_stacks.entry(*player).or_default().push(card);
+        }
+    }
     let game_ctx = GameContext {
         players: players.get_player_vec(),
         n_cards_in_pool,
         previous_match_winner,
         previous_moves: &previous_moves,
-        revealed_card_stacks: &round.revealed_card_stacks,
+        revealed_card_stacks: &revealed_card_stacks,
     };
     let activation = rules.activation(&game_ctx);
     // what confused players might believe (dry runs on the chain before the real effects run)
@@ -681,47 +727,50 @@ fn apply_rules(
     let mut kept: Vec<(RuleEffect, RuleCause)> = Vec::with_capacity(effects.len());
     let mut ran_notes: Vec<RuleCause> = Vec::new();
     let mut lasting = std::mem::take(&mut round.lasting_causes);
-    replace_with_or_abort(&mut round.action_chain, |mut action_chain| {
-        for (mut effect, note) in effects.into_iter().zip(notes).rev() {
-            let ActionChain::Moves {
-                previous_moves,
-                turn_manager,
-                move_manager,
-            } = action_chain
-            else {
-                break;
-            };
-            let before = Course::of(&turn_manager, &move_manager);
-            action_chain = (*effect.handler)(
-                ActionChainMoves {
+    replace_with_or_abort(
+        round.action_chain.without_errors_mut(),
+        |mut action_chain| {
+            for (mut effect, note) in effects.into_iter().zip(notes).rev() {
+                let ActionChain::Moves {
                     previous_moves,
                     turn_manager,
                     move_manager,
-                },
-                &game_ctx,
-            );
-            match &action_chain {
-                // it changed how the round goes on: noted for as long as that lasts
-                ActionChain::Moves {
-                    turn_manager,
-                    move_manager,
-                    ..
-                } if Course::of(turn_manager, move_manager) != before => {
-                    lasting.changed(before, Course::of(turn_manager, move_manager), &note);
+                } = action_chain
+                else {
+                    break;
+                };
+                let before = Course::of(&turn_manager, &move_manager);
+                action_chain = (*effect.handler)(
+                    ActionChainMoves {
+                        previous_moves,
+                        turn_manager,
+                        move_manager,
+                    },
+                    &game_ctx,
+                );
+                match &action_chain {
+                    // it changed how the round goes on: noted for as long as that lasts
+                    ActionChain::Moves {
+                        turn_manager,
+                        move_manager,
+                        ..
+                    } if Course::of(turn_manager, move_manager) != before => {
+                        lasting.changed(before, Course::of(turn_manager, move_manager), &note);
+                    }
+                    _ => ran_notes.push(note.clone()),
                 }
-                _ => ran_notes.push(note.clone()),
+                if !effect.duration.decrease() {
+                    kept.push((effect, note));
+                }
             }
-            if !effect.duration.decrease() {
-                kept.push((effect, note));
-            }
-        }
-        action_chain
-    });
+            action_chain
+        },
+    );
     // (effects are kept oldest first)
     (round.active_effects, round.effect_notes) = kept.into_iter().rev().unzip();
     // why the table now expects what it expects: the rules that just ran (newest first), those
     // that changed how it goes on since, and any double rule that cancelled out on this card
-    for cause in lasting.behind(&round.action_chain) {
+    for cause in lasting.behind(round.action_chain.without_errors()) {
         if !ran_notes.iter().any(|ran| ran.rule_id == cause.rule_id) {
             ran_notes.push(cause);
         }
@@ -731,7 +780,7 @@ fn apply_rules(
     round.expectation_causes = ran_notes;
 
     // keep the beliefs that differ from the truth
-    let truth = round.action_chain.expectation(players);
+    let truth = round.action_chain.without_errors().expectation(players);
     round.tempting_hits.clear();
     round.misbeliefs.clear();
     for (kind, chain) in beliefs {
@@ -770,7 +819,11 @@ fn beliefs(
     if let Activation::One(..) = activation {
         beliefs.push((
             MisbeliefKind::Overlooked,
-            dry_run(&round.action_chain, &round.active_effects, game_ctx),
+            dry_run(
+                round.action_chain.without_errors(),
+                &round.active_effects,
+                game_ctx,
+            ),
         ));
     }
     let readings = misreadings(game_ctx.previous_moves, game_ctx.revealed_card_stacks);
@@ -785,7 +838,8 @@ fn beliefs(
     for (kind, effect) in rules.tempting_effects(game_ctx, &misread) {
         let mut effects = round.active_effects.clone();
         effects.push(effect);
-        beliefs.push((kind, dry_run(&round.action_chain, &effects, game_ctx)));
+        let chain = round.action_chain.without_errors();
+        beliefs.push((kind, dry_run(chain, &effects, game_ctx)));
     }
     beliefs
 }
@@ -973,9 +1027,9 @@ pub struct GameContext<'a> {
     pub previous_match_winner: Option<PlayerId>,
     // pub previous_matches: &'a Vec<MatchState>,
     // pub previous_rounds: &'a Vec<RoundState>,
-    /// every move/hit that is made is pushed onto this stack, including the last one
+    /// every move this round that was no mistake, including the last one
     pub previous_moves: &'a Vec<(PlayerId, PlayerMove)>,
-    /// the cards each player has revealed this round
+    /// the cards each player has revealed this round, without those laid by mistake
     pub revealed_card_stacks: &'a RevealedStacks,
 }
 

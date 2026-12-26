@@ -32,9 +32,12 @@ pub struct MatchState {
 pub struct NotEnoughCards;
 
 /// what happened to the match after a round ended
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RoundOutcome {
-    MatchContinues,
+    MatchContinues {
+        /// one of these starts the next round
+        starts_next: Vec<PlayerId>,
+    },
     MatchWon(PlayerId),
 }
 
@@ -67,6 +70,24 @@ impl MatchState {
             next_starter: None,
             next_round_at: None,
         })
+    }
+
+    /// a match as it was dealt before, in seat order (to replay a round)
+    pub fn resume(
+        hands: Vec<(PlayerId, Vec<Card>)>,
+        pool: Vec<Card>,
+        next_starter: PlayerId,
+    ) -> Self {
+        Self {
+            card_pool: pool.into(),
+            players: MatchPlayers {
+                order: hands.iter().map(|(player, _)| *player).collect(),
+                hands: hands.into_iter().collect(),
+            },
+            current_round: None,
+            next_starter: Some(next_starter),
+            next_round_at: None,
+        }
     }
 
     pub fn info(&self) -> MatchInfo {
@@ -104,15 +125,19 @@ impl MatchState {
         rng: &mut impl Rng,
     ) -> RoundOutcome {
         let Some(round) = self.current_round.take() else {
-            return RoundOutcome::MatchContinues;
+            return RoundOutcome::MatchContinues {
+                starts_next: Vec::new(),
+            };
         };
         broadcaster.broadcast(ServerMessage::RoundEnded(termination.clone()));
 
         if let RoundTerminationType::PlayerWonMatch(winner) = termination {
             return RoundOutcome::MatchWon(winner);
         }
-        if let RoundTerminationType::ErrorReported { reporter, .. } = &termination
+        // (whoever made a mistake too has no reward coming: it is what they would have lost)
+        if let RoundTerminationType::ErrorReported { reporter, errors } = &termination
             && settings.cards_removed_at_correct_error_report > 0
+            && errors.iter().all(|error| error.player != *reporter)
         {
             let cards = self
                 .players
@@ -131,6 +156,9 @@ impl MatchState {
             .into_iter()
             .filter(|player| self.players.contains(player))
             .collect();
+        // starting the next round makes up for picking up the pile: where there was none but what
+        // was laid by mistake, whoever started this one starts again
+        let had_pile = round.has_right_card();
         let mut revealed: Vec<Card> = round.revealed_card_stacks.into_values().flatten().collect();
         revealed.shuffle(rng);
 
@@ -139,10 +167,10 @@ impl MatchState {
             MaxCardsPickedUpWhenLosing::Finite(n) => n,
             MaxCardsPickedUpWhenLosing::Unlimited => usize::MAX,
         };
-        // a loser always takes back at least the cards they laid out of turn (anti-dump)
+        // a loser always takes back at least the cards they laid by mistake (anti-dump)
         let limits: Vec<usize> = losers
             .iter()
-            .map(|loser| cap.max(round.out_of_turn_cards.get(loser).copied().unwrap_or(0)))
+            .map(|loser| cap.max(round.action_chain.wrong_cards(|player| player == *loser)))
             .collect();
         let mut picked: Vec<Vec<Card>> = vec![Vec::new(); losers.len()];
         let mut leftovers = Vec::new();
@@ -169,8 +197,13 @@ impl MatchState {
         }
         self.card_pool.add_cards(leftovers.into_iter());
 
-        self.next_starter = losers.choose(rng).copied();
-        RoundOutcome::MatchContinues
+        let starts_next = if had_pile {
+            losers
+        } else {
+            vec![round.starting_player]
+        };
+        self.next_starter = starts_next.choose(rng).copied();
+        RoundOutcome::MatchContinues { starts_next }
     }
 
     /// A seated player left mid-round: nobody loses. Their hand and revealed cards go to the pool,
@@ -247,6 +280,14 @@ pub struct MatchPlayers {
 }
 
 impl MatchPlayers {
+    /// everyone's cards in seat order, the top one last
+    pub fn hands(&self) -> Vec<(PlayerId, Vec<Card>)> {
+        self.order
+            .iter()
+            .map(|player| (*player, self.hands.get(player).cloned().unwrap_or_default()))
+            .collect()
+    }
+
     pub fn n_players(&self) -> usize {
         self.order.len()
     }
@@ -307,6 +348,10 @@ impl MatchPlayers {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game::round::{
+        ActionChain, ActionError, ErrorContext, ErrorReason, ExpectedAction, PlayerActionType,
+        PlayerMove, RevealedStacks,
+    };
     use crate::{card::TOTAL_CARDS, game::LobbySettings, lobby::PlayerId};
     use rand::{SeedableRng, rngs::StdRng};
 
@@ -321,6 +366,14 @@ mod tests {
     }
 
     /// puts `n` cards from player 0's pile onto each player's revealed stack
+    fn timeout(losers: Vec<PlayerId>) -> RoundTerminationType {
+        let expected = ExpectedAction::Move {
+            players: losers.clone(),
+            moves: Vec::new(),
+        };
+        RoundTerminationType::Timeout { losers, expected }
+    }
+
     fn reveal(state: &mut MatchState, per_player: usize) {
         let mut round = RoundState::new(PlayerId::from(0), Utc::now());
         for player in state.players.order.clone() {
@@ -371,12 +424,13 @@ mod tests {
         reveal(&mut state, 3); // 12 revealed
         let losers = vec![PlayerId::from(1), PlayerId::from(2)];
         let outcome = state.end_round(
-            RoundTerminationType::Timeout(losers.clone()),
+            timeout(losers.clone()),
             &LobbyBroadcaster::new(),
             &settings(MaxCardsPickedUpWhenLosing::Finite(5)),
             &mut rng,
         );
-        assert_eq!(outcome, RoundOutcome::MatchContinues);
+        let starts_next = losers.clone();
+        assert_eq!(outcome, RoundOutcome::MatchContinues { starts_next });
         // each loser had 4 left, picks 5; 2 leftovers to the pool
         assert_eq!(state.players.hand_len(&losers[0]), 9);
         assert_eq!(state.players.hand_len(&losers[1]), 9);
@@ -384,7 +438,27 @@ mod tests {
         assert!(losers.contains(&state.next_starter.unwrap()));
     }
 
-    /// player 0 dumps `dumped` cards out of turn; players 1 and 2 reveal one card each
+    /// player 0 laid the first `n` of their cards by mistake
+    fn mistakes(before: ActionChain, revealed: &RevealedStacks, n: usize) -> ActionChain {
+        let player = PlayerId::from(0);
+        let error = |card: &Card| ActionError {
+            player,
+            reason: ErrorReason::MoveOutOfTurn,
+            occured: Utc::now(),
+            context: Some(ErrorContext {
+                action: PlayerActionType::Move(PlayerMove::LayCard(*card)),
+                action_number: 1,
+                expected: ExpectedAction::ReportError,
+                causes: Vec::new(),
+            }),
+        };
+        ActionChain::ReportError {
+            errors: revealed[&player].iter().take(n).map(error).collect(),
+            chain_before_first_error: Box::new(before),
+        }
+    }
+
+    /// player 0 lays `dumped` cards by mistake; players 1 and 2 reveal one card each
     fn dump(state: &mut MatchState, dumped: usize) {
         let mut round = RoundState::new(PlayerId::from(0), Utc::now());
         for (player, n) in [(0, dumped), (1, 1), (2, 1)] {
@@ -392,17 +466,17 @@ mod tests {
             let cards = state.players.take_cards(&player, n);
             round.revealed_card_stacks.insert(player, cards);
         }
-        round.out_of_turn_cards.insert(PlayerId::from(0), dumped);
+        round.action_chain = mistakes(round.action_chain, &round.revealed_card_stacks, dumped);
         state.current_round = Some(round);
     }
 
     #[test]
-    fn dumping_cards_out_of_turn_does_not_pay() {
+    fn dumping_cards_by_mistake_does_not_pay() {
         let mut rng = StdRng::seed_from_u64(5);
         let mut state = MatchState::new(ids(3), Some(10), &mut rng).unwrap();
         dump(&mut state, 9);
         state.end_round(
-            RoundTerminationType::Timeout(vec![PlayerId::from(0)]),
+            timeout(vec![PlayerId::from(0)]),
             &LobbyBroadcaster::new(),
             &settings(MaxCardsPickedUpWhenLosing::Finite(5)),
             &mut rng,
@@ -413,18 +487,15 @@ mod tests {
     }
 
     #[test]
-    fn a_few_cards_out_of_turn_keep_the_normal_cap() {
+    fn a_few_cards_laid_by_mistake_keep_the_normal_cap() {
         let mut rng = StdRng::seed_from_u64(6);
         let mut state = MatchState::new(ids(3), Some(10), &mut rng).unwrap();
         dump(&mut state, 6);
-        state
-            .current_round
-            .as_mut()
-            .unwrap()
-            .out_of_turn_cards
-            .insert(PlayerId::from(0), 2);
+        let round = state.current_round.as_mut().unwrap();
+        let before = round.action_chain.without_errors().clone();
+        round.action_chain = mistakes(before, &round.revealed_card_stacks, 2);
         state.end_round(
-            RoundTerminationType::Timeout(vec![PlayerId::from(0)]),
+            timeout(vec![PlayerId::from(0)]),
             &LobbyBroadcaster::new(),
             &settings(MaxCardsPickedUpWhenLosing::Finite(5)),
             &mut rng,

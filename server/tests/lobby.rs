@@ -6,7 +6,7 @@ use crazytime_server::{
     game::{
         LobbySettings,
         r#match::MatchTerminationType,
-        round::{InputPlayerAction, RoundTerminationType},
+        round::{ExpectedAction, InputPlayerAction, RoundTerminationType},
     },
     lobby::{HostMessage, LeftLobbyReason, LobbyMessage, LobbyStatus, PlayerId},
     rules::ChosenRule,
@@ -201,10 +201,15 @@ fn timeout_makes_the_expected_player_lose() {
     start_round(&mut sim);
     assert!(sim.fire(TimerKey::ActionTimeout));
     let ended = sim.log("host").iter().find_map(|m| match m {
-        ServerMessage::RoundEnded(RoundTerminationType::Timeout(losers)) => Some(losers.clone()),
+        ServerMessage::RoundEnded(RoundTerminationType::Timeout { losers, expected }) => {
+            Some((losers.clone(), expected.clone()))
+        }
         _ => None,
     });
-    assert_eq!(ended.map(|l| l.len()), Some(1));
+    let (losers, expected) = ended.expect("the round ended");
+    assert_eq!(losers.len(), 1);
+    // and everyone hears what they should have done
+    assert!(matches!(expected, ExpectedAction::Move { players, .. } if players == losers));
 }
 
 #[test]
@@ -218,7 +223,10 @@ fn unreported_error_times_out_for_everyone() {
     );
     assert!(sim.fire(TimerKey::ActionTimeout));
     let losers = sim.log("host").iter().find_map(|m| match m {
-        ServerMessage::RoundEnded(RoundTerminationType::Timeout(losers)) => Some(losers.len()),
+        ServerMessage::RoundEnded(RoundTerminationType::Timeout {
+            losers,
+            expected: ExpectedAction::ReportError,
+        }) => Some(losers.len()),
         _ => None,
     });
     assert_eq!(losers, Some(3));
@@ -598,6 +606,38 @@ fn reported_errors_explain_what_was_expected() {
     assert!(context["causes"].as_array().is_some_and(Vec::is_empty));
 }
 
+/// a second mistake before anyone could react to the first is judged as if that had not happened,
+/// so that is what its explanation says too; after that, there was a mistake to report
+#[test]
+fn a_mistake_after_another_says_what_was_really_expected() {
+    use crazytime_server::game::round::{ErrorReason, HitType};
+    let mut sim = three_players();
+    start_round(&mut sim);
+    let hit = InputPlayerAction::Hit(HitType::Single);
+    sim.act("bea", hit.clone());
+    sim.now += chrono::Duration::milliseconds(700);
+    sim.act("cid", hit.clone());
+    sim.now += chrono::Duration::milliseconds(2500);
+    sim.act("host", hit);
+    sim.act("bea", InputPlayerAction::ReportError);
+    let errors = sim
+        .log("host")
+        .iter()
+        .find_map(|m| match m {
+            ServerMessage::RoundEnded(RoundTerminationType::ErrorReported { errors, .. }) => {
+                Some(errors.clone())
+            }
+            _ => None,
+        })
+        .expect("the errors were reported");
+    let expected = |i: usize| errors[i].context.as_ref().unwrap().expected.clone();
+    assert!(matches!(expected(0), ExpectedAction::Move { .. }));
+    assert!(matches!(expected(1), ExpectedAction::Move { .. }));
+    assert!(matches!(expected(2), ExpectedAction::ReportError));
+    assert_eq!(errors[1].reason, ErrorReason::InvalidHit);
+    assert_eq!(errors[2].reason, ErrorReason::HitAfterError);
+}
+
 /// a lobby full of bots plays `seed`'s matches; everything the host saw
 fn bot_matches(seed: u64) -> String {
     let mut sim = Sim::new(seed);
@@ -803,7 +843,7 @@ fn level_infinity_never_makes_a_mistake() {
                     end @ (RoundTerminationType::ErrorReported { .. }
                     | RoundTerminationType::FaultyErrorReport(_)
                     | RoundTerminationType::FaultyWinDeclaration(_)
-                    | RoundTerminationType::Timeout(_)),
+                    | RoundTerminationType::Timeout { .. }),
                 ) => panic!("seed {seed}: level ∞ slipped: {end:?}"),
                 ServerMessage::Error(error) => panic!("seed {seed}: refused: {error:?}"),
                 _ => {}
@@ -1029,4 +1069,77 @@ fn bots_hit_right_after_laying_but_never_twice_at_once() {
     assert!(first_hands.len() > 10, "only {} hits", first_hands.len());
     let slowest = first_hands.iter().max().unwrap();
     assert!(*slowest < second / 4, "a first hand took {slowest}");
+}
+
+/// three players, ten cards each, one card off for a correct report; the round has begun.
+/// Whose turn it is comes first.
+fn table_with_reward() -> (Sim, [&'static str; 3]) {
+    let mut sim = three_players();
+    sim.host(HostMessage::SetSettings(LobbySettings {
+        n_cards_per_player: Some(10),
+        cards_removed_at_correct_error_report: 1,
+        ..manual_settings()
+    }));
+    sim.host(HostMessage::StartMatch);
+    sim.host(HostMessage::StartRound);
+    let names = ["host", "bea", "cid"];
+    let first = names
+        .iter()
+        .position(|name| sim.id(name) == starter(&sim))
+        .unwrap();
+    let order = [0, 1, 2].map(|i| names[(first + i) % 3]);
+    (sim, order)
+}
+
+/// starting the next round makes up for picking up cards: a mistake before anybody has laid one
+/// rightly does not take the turn
+#[test]
+fn a_mistake_before_the_first_card_does_not_steal_the_turn() {
+    use crazytime_server::game::round::{Count, HitType, InputPlayerMove};
+    let lay = |count| InputPlayerAction::Move(InputPlayerMove::CountAndLayCard(count));
+    let next_starter = |right_card: bool, mistake: Option<InputPlayerAction>| {
+        let (mut sim, [first, thief, _]) = table_with_reward();
+        if right_card {
+            sim.act(first, lay(Count::One));
+        }
+        if let Some(mistake) = mistake {
+            sim.act(thief, mistake);
+        }
+        sim.act(thief, InputPlayerAction::ReportError);
+        sim.host(HostMessage::StartRound);
+        (starter(&sim), sim.id(first), sim.id(thief))
+    };
+    for mistake in [
+        None,
+        Some(InputPlayerAction::Hit(HitType::Single)),
+        Some(lay(Count::One)),
+    ] {
+        let (starts, first, _) = next_starter(false, mistake.clone());
+        assert_eq!(starts, first, "{mistake:?}");
+    }
+    // with a card to pick up, the turn is theirs as always
+    let (starts, _, thief) = next_starter(true, Some(InputPlayerAction::Hit(HitType::Double)));
+    assert_eq!(starts, thief);
+}
+
+/// a correct report throws cards away, unless the reporter made a mistake as well
+#[test]
+fn only_a_faultless_reporter_throws_cards_away() {
+    use crazytime_server::game::round::HitType;
+    let rewarded = |wrong: &[usize], reporter: usize| {
+        let (mut sim, order) = table_with_reward();
+        for player in wrong {
+            sim.act(order[*player], InputPlayerAction::Hit(HitType::Double));
+        }
+        sim.act(order[reporter], InputPlayerAction::ReportError);
+        let id = sim.id(order[reporter]);
+        has(sim.log("host"), |m| {
+            matches!(m, ServerMessage::PlayerGotRidOfCardsToPool { player_id, n_cards: 1 }
+                if *player_id == id)
+        })
+    };
+    assert!(rewarded(&[1], 0));
+    assert!(!rewarded(&[1], 1), "their own mistake");
+    assert!(!rewarded(&[1, 2], 1), "a mistake before the loser's");
+    assert!(rewarded(&[1, 2], 0));
 }

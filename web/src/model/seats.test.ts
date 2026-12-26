@@ -17,6 +17,7 @@ function lobby(you: number, players: number, match = false): LobbyModel {
     you,
     players: Array.from({ length: players }, (_, id) => player(id)),
     host: 0,
+    takesReports: false,
     settings: {} as LobbyModel["settings"],
     former: {},
     game: {
@@ -32,7 +33,7 @@ function lobby(you: number, players: number, match = false): LobbyModel {
         ? {
             seats: Array.from({ length: players }, (_, id) => ({ id, hidden: 10 })),
             pool: 0,
-            round: { starter: 1, startedAt: 0, actions: [], revealed: {} },
+            round: { key: "", starter: 1, startedAt: 0, actions: [], revealed: {} },
             nextRoundAt: null,
             lastRoundEnd: null,
           }

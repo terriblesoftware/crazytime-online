@@ -35,5 +35,9 @@ nix-build:
 server:
     cd server && CRAZYTIME_DEV_AUTOPILOT=1 cargo run
 
+# Judges every round written down again: what is different now? (README, "Written games")
+replay *args:
+    cd server && cargo run --quiet --release -- replay {{args}}
+
 web:
     cd web && pnpm dev

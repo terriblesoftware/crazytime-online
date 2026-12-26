@@ -1,7 +1,8 @@
-import { reportedErrors, type ReportedError } from "$director/presentation";
+import { lastWrongHit, reportedErrors, type ReportedError } from "$director/presentation";
 import type { RoundTerminationType } from "$protocol/generated/RoundTerminationType";
 import { tag } from "$protocol/tagged";
 import { t } from "$i18n/en";
+import { expectedWords } from "$ui/errorWords";
 
 /** how a round ended, in words: a title, a sentence, and each reported mistake (both looks) */
 export interface VerdictView {
@@ -13,17 +14,19 @@ export interface VerdictView {
 export function verdictView(end: RoundTerminationType, name: (id: number) => string): VerdictView {
   const e = tag(end);
   const r = t.verdict.reasons;
-  const takes = (ids: number[]) => {
-    const names = ids.map(name);
-    return names.length > 1 ? t.verdict.take(t.verdict.list(names)) : t.verdict.takes(names[0] ?? "");
-  };
+  const all = (ids: readonly number[]) =>
+    ids.length > 1 ? t.verdict.list(ids.map(name)) : ids.map(name).join("");
+  const takes = (ids: readonly number[]) =>
+    ids.length > 1 ? t.verdict.take(all(ids)) : t.verdict.takes(all(ids));
   switch (e.type) {
     case "ErrorReported": {
       const errors = reportedErrors(e.value.errors);
       const loser = errors.find((item) => item.loser)?.error.player;
+      const last = lastWrongHit(e.value.errors);
+      const why = last && loser !== undefined ? ` ${r.lastWrongHit[last](name(loser))}` : "";
       return {
         title: t.verdict.ErrorReported,
-        text: `${loser === undefined ? "" : takes([loser])} ${r.reported(name(e.value.reporter))}`,
+        text: `${loser === undefined ? "" : takes([loser])}${why} ${r.reported(name(e.value.reporter))}`,
         errors,
       };
     }
@@ -33,8 +36,15 @@ export function verdictView(end: RoundTerminationType, name: (id: number) => str
         text: `${takes([e.value])} ${r.hitLast(name(e.value))}`,
         errors: [],
       };
-    case "Timeout":
-      return { title: t.verdict.Timeout, text: `${takes(e.value)} ${r.timeout}`, errors: [] };
+    case "Timeout": {
+      const { losers, expected } = e.value;
+      const missed = tag(expected).type;
+      const why =
+        missed === "ReportError"
+          ? r.noReport
+          : `${(missed === "Move" ? r.noMove : r.noHit)(all(losers))} ${r.expected(expectedWords(expected, name))}`;
+      return { title: t.verdict.Timeout, text: `${takes(losers)} ${why}`, errors: [] };
+    }
     case "FaultyWinDeclaration":
       return {
         title: t.verdict.FaultyWinDeclaration,

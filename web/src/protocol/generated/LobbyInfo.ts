@@ -16,4 +16,8 @@ players: Array<LobbyPlayerInfo>, host: PlayerId, settings: LobbySettings,
 /**
  * the table (always there): settings, rules and the current match
  */
-game: GameInfo, };
+game: GameInfo, 
+/**
+ * rounds are written down, so players can report one that seems odd
+ */
+takes_reports: boolean, };

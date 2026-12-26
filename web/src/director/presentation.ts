@@ -1,4 +1,5 @@
 import type { ActionError } from "$protocol/generated/ActionError";
+import { tag } from "$protocol/tagged";
 import type { PlayerId } from "$protocol/generated/PlayerId";
 import { formatCount } from "$protocol/counts";
 import type { Cue } from "$director/cues";
@@ -62,4 +63,22 @@ export interface ReportedError {
 export function reportedErrors(errors: readonly ActionError[]): ReportedError[] {
   const loser = errors.at(-1)?.player;
   return errors.map((error) => ({ error, loser: error.player === loser }));
+}
+
+/**
+ * The loser was the last of several players who all hit wrongly, the same way: that is why it is them.
+ * (When nobody should have hit at all, that is so for a late one too, and says more than that it came
+ * after a mistake.)
+ */
+export function lastWrongHit(errors: readonly ActionError[]): "InvalidHit" | "InvalidHitType" | null {
+  const last = errors.at(-1);
+  if (!last) return null;
+  const others = (is: (error: ActionError) => boolean) =>
+    errors.some((error) => error.player !== last.player && is(error));
+  const { reason } = last;
+  if (reason === "InvalidHit" || reason === "InvalidHitType")
+    return others((error) => error.reason === reason) ? reason : null;
+  const unasked = (error: ActionError) =>
+    error.reason === "InvalidHit" && error.context !== null && tag(error.context.expected).type === "Move";
+  return reason === "HitAfterError" && others(unasked) ? "InvalidHit" : null;
 }

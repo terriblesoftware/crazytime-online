@@ -47,6 +47,7 @@ describe("cuesFor", () => {
         lobby_code: "K9H3MX",
         players: [],
         host: 0,
+        takes_reports: false,
         settings: { ...settings, max_players: 12 },
         game: {
           settings,

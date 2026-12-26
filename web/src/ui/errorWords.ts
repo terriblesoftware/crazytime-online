@@ -1,3 +1,4 @@
+import type { ActionError } from "$protocol/generated/ActionError";
 import type { ExpectedAction } from "$protocol/generated/ExpectedAction";
 import type { InputPlayerMove } from "$protocol/generated/InputPlayerMove";
 import type { PlayerActionType } from "$protocol/generated/PlayerActionType";
@@ -15,6 +16,15 @@ const ALL_TIMES = Array.from({ length: 24 }, (_, i) => {
   const hour = String(1 + Math.floor(i / 2)).padStart(2, "0");
   return `${hour}:${i % 2 === 0 ? "00" : "30"}`;
 });
+
+/** what was wrong about it */
+export function reasonWords({ reason, context }: ActionError): string {
+  const action = context && tag(context.action);
+  const onlySaid = action?.type === "Move" && tag(action.value).type === "Count";
+  return reason === "MoveInsteadOfHit" && onlySaid
+    ? t.verdict.saidInsteadOfHit
+    : t.verdict.errorReasons[reason];
+}
 
 export function didWords(action: PlayerActionType): string {
   const a = tag(action);
@@ -55,11 +65,12 @@ function moveWords(m: InputPlayerMove): string {
 }
 
 export function expectedWords(expected: ExpectedAction, name: (id: number) => string): string {
-  const who = (ids: readonly number[]) => {
+  // (one of them has to move, but all of them have to hit)
+  const who = (ids: readonly number[], joined: string) => {
     const names = ids.map(name);
     return names.length <= 1
       ? (names[0] ?? "")
-      : `${names.slice(0, -1).join(", ")} ${T.or} ${names.at(-1) ?? ""}`;
+      : `${names.slice(0, -1).join(", ")} ${joined} ${names.at(-1) ?? ""}`;
   };
   const e = tag(expected);
   switch (e.type) {
@@ -78,10 +89,10 @@ export function expectedWords(expected: ExpectedAction, name: (id: number) => st
         what =
           banned.length > 0 && banned.length <= 3 ? T.anyExcept(banned.join(", ")) : T.anyOf(moves.length);
       }
-      return T.expectedMove(who(e.value.players), what);
+      return T.expectedMove(who(e.value.players, T.or), what);
     }
     case "Hit":
-      return T.expectedHit(who(e.value.players), t.hands[e.value.hit_type].toLowerCase());
+      return T.expectedHit(who(e.value.players, T.and), t.hands[e.value.hit_type].toLowerCase());
     case "ReportError":
       return T.expectedReport;
   }

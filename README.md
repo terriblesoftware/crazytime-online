@@ -188,12 +188,32 @@ The server reads environment variables (the NixOS module sets them from its opti
 | `CRAZYTIME_PORT`      | `1212`    | Port for the game (HTTP and WebSockets).                           |
 | `CRAZYTIME_WEB_DIR`   | unset     | A built client (`web/dist`) to serve on the same address.          |
 | `CRAZYTIME_BOTS`      | `1`       | `0` stops hosts from adding computer players.                      |
+| `CRAZYTIME_GAMES_DIR` | see below | Where the rounds played are written down; `off` for nowhere.       |
 | `RUST_LOG`            | unset     | Log filter, e.g. `info` or `debug`.                                |
 
-All state is in memory: a lobby ends when its last player leaves, and a restart ends all games.
+Lobbies are in memory: one ends when its last player leaves, and a restart ends all games.
 If the port is taken (another server, or a second copy of this one), the server says so on start
 and stops: pick another port, e.g. `CRAZYTIME_PORT=1313 nix run github:terriblesoftware/crazytime-online`.
 A setting that does not read (a mistyped port or address) stops it too, naming the variable.
+
+### Written games
+
+The server writes every round down: the cards, the rules, what everyone did when, and how it was judged. No
+names, only seat numbers, and whatever players write when they report an anomaly (the flag at the end of a round
+in the log). It adds one file a day to `~/.local/state/crazytime-online/games` (as a service:
+`/var/lib/crazytime-online/games`), about 5 KB a round, and never deletes any.
+
+After a change to the rules, let the new version judge all those rounds again:
+
+```sh
+just replay                # what is judged differently now, sorted by kind, with an example of each
+just replay accept 6d438   # this kind is as it should be: do not show it again
+just replay anomalies      # the rounds players reported, with their notes
+```
+
+`CRAZYTIME_GAMES_DIR=<folder>` reads another folder, for example a copy from a server. An installed server does
+the same with `crazytime-server replay`. A few rounds are kept with the code in `server/tests/games` and judged
+again by the tests; files with real rounds can be added there.
 
 ## Development
 

@@ -150,6 +150,35 @@ class Spectate {
 
 export const spectate = new Spectate();
 
+/** the longest note the server keeps (server: Report::MAX_NOTE) */
+export const MAX_NOTE = 300;
+
+/** Report anomaly (both looks: the flag at the end of a round in the log, and its popup). */
+class Anomaly {
+  /** the popup is up */
+  asking = $state(false);
+  /** the round it is about (RoundModel.key) */
+  round: string | null = null;
+  /** what seemed odd (kept when the popup is closed by accident) */
+  note = $state("");
+
+  ask(round: string): void {
+    if (round !== this.round) this.note = "";
+    this.round = round;
+    this.asking = true;
+  }
+  cancel(): void {
+    this.asking = false;
+  }
+  send(): void {
+    if (this.round !== null) session.reportAnomaly(this.round, this.note);
+    this.asking = false;
+    this.round = null;
+  }
+}
+
+export const anomaly = new Anomaly();
+
 // another lobby starts afresh (a reconnect to the same one keeps what was picked)
 let lastLobby: string | null = null;
 session.onCue((cue) => {
@@ -163,6 +192,7 @@ session.onCue((cue) => {
     panel.leaving = false;
     panel.resetting = false;
     spectate.cancel();
+    anomaly.cancel();
   }
 });
 

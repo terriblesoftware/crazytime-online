@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tableHeight } from "$ui/minimal/tableFit";
+  import MinAnomalyDialog from "$ui/minimal/MinAnomalyDialog.svelte";
   import MinSpectateDialog from "$ui/minimal/MinSpectateDialog.svelte";
-  import { spectate } from "$ui/panel.svelte";
+  import { anomaly, spectate } from "$ui/panel.svelte";
   import { isHost, isSpectating, type LobbyModel } from "$model/model";
   import type { HitType } from "$protocol/generated/HitType";
   import { t } from "$i18n/en";
@@ -181,6 +182,7 @@
        menu beside it stay visible and usable), over everything on a phone -->
   {#if hatch.open && host}<MinRuleMaker rules={game.rules.length} />{/if}
   {#if spectate.asking}<MinSpectateDialog />{/if}
+  {#if anomaly.asking}<MinAnomalyDialog />{/if}
 
   {#if play.reveals[0] && !play.winnerFirst}
     {#key play.reveals[0].id}

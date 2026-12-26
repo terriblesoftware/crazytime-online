@@ -130,7 +130,16 @@ export const en = {
     take: (names: string) => `${names} take the cards.`,
     reasons: {
       hitLast: (name: string) => `${name} was the last to hit the middle.`,
-      timeout: "Nobody did the right thing in time.",
+      /** the last of several who all hit wrongly */
+      lastWrongHit: {
+        InvalidHit: (name: string) => `${name} was the last to hit when they shouldn't have.`,
+        InvalidHitType: (name: string) => `${name} was the last to hit with the wrong hand.`,
+      },
+      /** the time ran out: whoever should have played or hit (several names, joined), and what */
+      noMove: (names: string) => `${names} didn't play in time.`,
+      noHit: (names: string) => `${names} didn't hit the middle in time.`,
+      noReport: "Somebody made a mistake, but nobody reported it in time.",
+      expected: (what: string) => `Expected ${what}.`,
       faultyWin: (name: string) =>
         `${name} declared a win, but it wasn't their turn or they still had cards.`,
       faultyReport: (name: string) => `${name} reported an error, but nobody had made one.`,
@@ -141,10 +150,17 @@ export const en = {
     errorReasons: {
       MoveOutOfTurn: "moved out of turn",
       InvalidMove: "said or played the wrong thing",
+      // (not everyone: a rule can ask some of the players to hit)
+      MoveInsteadOfHit: "laid a card when it was time to hit",
+      MoveAfterError: "played on instead of reporting a mistake",
       InvalidHit: "hit when they shouldn't have",
       InvalidHitType: "hit with the wrong hand",
+      HitAgain: "hit more than once",
+      HitAfterError: "hit instead of reporting a mistake",
       InvalidWinDeclaration: "declared a win too early",
     },
+    /** MoveInsteadOfHit, without laying a card */
+    saidInsteadOfHit: "said something when it was time to hit",
     loses: "(loses)",
     matchCancelled: "MATCH CANCELLED",
   },
@@ -383,6 +399,21 @@ export const en = {
     playing: (who: string) => `${who} plays from the next match`,
     card: (clock: string, time: string) => `${clock} ${time}`,
   },
+  /** the flag at the end of a round in the log, and its popup */
+  anomaly: {
+    title: "Report anomaly",
+    flag: "Report anomaly in this round",
+    flagged: "Anomaly reported",
+    /** one paragraph each */
+    about: [
+      "Did the server judge something in this round wrong, or in a way that seems odd? Report it, so whoever looks after the rules can check.",
+      "The round is already written down: the cards, the rules, what everyone did and how each move was judged. No names. Your report puts a flag on it.",
+      "It doesn't change how the round ended, and the other players aren't told.",
+    ],
+    note: "What seemed odd? (you can leave this empty)",
+    cancel: "Cancel",
+    send: "Report",
+  },
   /** what a player says out loud at the table (speech bubbles) */
   bubble: {
     won: "I won!",
@@ -396,6 +427,7 @@ export const en = {
     andLabel: "AND",
     noteLabel: "NOTE",
     or: "or",
+    and: "and",
     saidAndLaid: (said: string) => `said ${said} and laid a card`,
     said: (said: string) => `said ${said} without laying a card`,
     laid: "laid a card without saying anything",
@@ -571,7 +603,13 @@ export const en = {
       expected: "Expected",
       reportedBy: "Reported by",
       hitLast: "Last to hit the middle",
-      timeout: "Nobody did the right thing in time",
+      lastWrongHit: {
+        InvalidHit: "Last to hit when they shouldn't have",
+        InvalidHitType: "Last to hit with the wrong hand",
+      },
+      noMove: "Didn't play in time",
+      noHit: "Didn't hit the middle in time",
+      noReport: "Somebody made a mistake, but nobody reported it in time",
       faultyWin: "Declared a win out of turn, or with cards left",
       faultyReport: "Reported an error, but nobody had made one",
       voided: "Round voided",

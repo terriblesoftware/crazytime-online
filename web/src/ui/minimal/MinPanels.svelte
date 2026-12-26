@@ -22,6 +22,7 @@
     botWords,
     showApart,
   } from "$ui/panel.svelte";
+  import AnomalyFlag from "$ui/AnomalyFlag.svelte";
   import { scrollTabs } from "$ui/logScroll.svelte";
   import FlatHand from "$ui/minimal/FlatHand.svelte";
   import HandDisc from "$ui/minimal/HandDisc.svelte";
@@ -207,6 +208,7 @@
             <div class="entry {entry.kind}">
               <span class="at">{entry.at === null ? "" : `${entry.at.toFixed(1)} s`}</span>
               <span>{entry.text}</span>
+              {#if entry.round}<AnomalyFlag round={entry.round} />{/if}
             </div>
           {/if}
         {/each}
@@ -576,6 +578,17 @@
   .entry.round {
     margin-top: 10px;
     font-weight: 700;
+  }
+  .entry .at + span {
+    flex: 1;
+  }
+  /* the flag key's colours */
+  .entry {
+    --key-face: var(--m-raised);
+    --key-lit: color-mix(in srgb, var(--m-raised), #fff 28%);
+    --key-shade: color-mix(in srgb, var(--m-raised), #000 45%);
+    --key-mark: var(--m-text);
+    --key-on: var(--m-danger);
   }
   .entry.error {
     color: var(--m-danger);

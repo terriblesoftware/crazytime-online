@@ -3,8 +3,9 @@
   import Rules from "$ui/Rules.svelte";
   import Sidebar from "$ui/Sidebar.svelte";
   import Square from "$ui/Square.svelte";
+  import AnomalyDialog from "$ui/AnomalyDialog.svelte";
   import SpectateDialog from "$ui/SpectateDialog.svelte";
-  import { panel, spectate } from "$ui/panel.svelte";
+  import { anomaly, panel, spectate } from "$ui/panel.svelte";
 
   let { lobby }: { lobby: LobbyModel } = $props();
   let shell: HTMLElement | undefined = $state();
@@ -65,6 +66,7 @@
   <Sidebar {lobby} />
 </div>
 {#if spectate.asking}<SpectateDialog />{/if}
+{#if anomaly.asking}<AnomalyDialog />{/if}
 
 <style>
   .game {

@@ -29,6 +29,7 @@ function snapshot(players = 3): LobbyInfo {
       spectating: false,
     })),
     host: 0,
+    takes_reports: true,
     settings,
     game: {
       settings,
@@ -109,7 +110,7 @@ describe("reduce", () => {
       say(0),
       say(1),
       say(2),
-      { RoundEnded: { Timeout: [0, 2] } },
+      { RoundEnded: { Timeout: { losers: [0, 2], expected: "ReportError" } } },
       { PlayerPickedUpRevealedCards: { player_id: 0, n_cards: 2 } },
       { PlayerPickedUpRevealedCards: { player_id: 2, n_cards: 1 } },
     );

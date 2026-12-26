@@ -241,6 +241,7 @@ export function fromLobbyInfo(info: LobbyInfo): LobbyModel {
     settings: info.settings,
     former: {},
     game: fromGameInfo(info.game),
+    takesReports: info.takes_reports,
   };
 }
 
@@ -276,6 +277,7 @@ function fromRoundInfo(info: RoundInfo): RoundModel {
   }
   return {
     starter: info.starting_player,
+    key: info.started_at,
     startedAt: Date.parse(info.started_at),
     actions: info.player_actions,
     revealed,

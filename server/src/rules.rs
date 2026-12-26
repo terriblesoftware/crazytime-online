@@ -122,7 +122,11 @@ impl RuleEffect {
     ) -> Self {
         Self::new(
             Arc::new(move |moves, ctx| match players(ctx) {
-                Some(players) => ActionChain::Hit { players, hit_type },
+                Some(players) => ActionChain::Hit {
+                    players,
+                    hit_type,
+                    done: HashSet::new(),
+                },
                 None => moves.into_chain(),
             }),
             RuleEffectDuration::ONCE,
@@ -204,7 +208,7 @@ pub struct RuleCards {
 }
 
 /// a rule by its cards: a criteria and an effect (their English texts, from `RuleCards`)
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ChosenRule {
     pub criteria: String,
@@ -734,6 +738,18 @@ impl RuleManager {
 
     pub fn n_active_rules(&self) -> usize {
         self.game_rules.len()
+    }
+
+    /// the rules on top of the base rules, in order
+    pub fn added(&self) -> Vec<ChosenRule> {
+        self.game_rules
+            .iter()
+            .filter(|(id, _)| !is_base_rule(**id))
+            .map(|(_, (criteria, rule))| ChosenRule {
+                criteria: criteria.description.english.clone(),
+                rule: rule.description.english.clone(),
+            })
+            .collect()
     }
 
     pub fn active_rules_info(&self) -> Vec<RuleInfo> {

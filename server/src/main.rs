@@ -12,6 +12,7 @@ use chrono::Utc;
 use color_eyre::eyre::eyre;
 use crazytime_server::{
     ClientMessage, ErrorMessage, ServerMessage, ServerPacket, SessionId,
+    games::{compare, files},
     session::{CoordinatorConfig, LobbyCoordinatorMessage, lobby_coordinator_task},
 };
 use serde::Deserialize;
@@ -117,9 +118,40 @@ async fn main() -> color_eyre::Result<()> {
         .install()?;
     tracing_subscriber::fmt::init();
 
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let games_dir = files::folder();
+    match args.split_first() {
+        None => {}
+        Some((command, args)) if command == "replay" => {
+            let folder = games_dir.ok_or_else(|| eyre!("CRAZYTIME_GAMES_DIR is off"))?;
+            print!("{}", compare::run(&folder, args)?);
+            return Ok(());
+        }
+        Some((command, _)) => {
+            return Err(eyre!(
+                "unknown command {command:?}. Without one the server starts; `replay` judges the \
+                 written games again (see README)"
+            ));
+        }
+    }
+
+    // every round played is written down (a server without a place for it runs as well)
+    let (games, games_written) = match games_dir.map(|dir| (files::write(dir.clone()), dir)) {
+        Some((Ok((games, written)), dir)) => {
+            tracing::info!(dir = %dir.display(), "writing games down");
+            (Some(games), Some(written))
+        }
+        Some((Err(error), dir)) => {
+            tracing::warn!(%error, dir = %dir.display(), "cannot write games down");
+            (None, None)
+        }
+        None => (None, None),
+    };
+
     let config = CoordinatorConfig {
         bots: switch("CRAZYTIME_BOTS", true)?,
         autopilot: switch("CRAZYTIME_DEV_AUTOPILOT", false)?,
+        games,
     };
     if config.autopilot {
         tracing::warn!(
@@ -187,6 +219,9 @@ async fn main() -> color_eyre::Result<()> {
         .send(LobbyCoordinatorMessage::ServerShutdown)
         .ok();
     lobby_coordinator.await?;
+    if let Some(written) = games_written {
+        tokio::time::timeout(GOODBYE_WAIT, written).await.ok();
+    }
     // let every connection send the goodbye before the process ends (a stuck one is not waited for)
     tokio::time::timeout(GOODBYE_WAIT, connections_closed.recv())
         .await

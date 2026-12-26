@@ -1,8 +1,8 @@
-import { reportedErrors } from "$director/presentation";
+import { lastWrongHit, reportedErrors } from "$director/presentation";
 import type { RoundTerminationType } from "$protocol/generated/RoundTerminationType";
 import { tag } from "$protocol/tagged";
 import { t } from "$i18n/en";
-import { didWords, expectedWords } from "$ui/errorWords";
+import { didWords, expectedWords, reasonWords } from "$ui/errorWords";
 
 /** how a round ended, as the minimal look's result panel shows it: who takes the cards, then facts */
 export interface VerdictRows {
@@ -30,11 +30,12 @@ export function verdictRows(end: RoundTerminationType, name: (id: number) => str
       const by = { label: V.reportedBy, text: name(e.value.reporter) };
       if (!mistake) return { title: t.min.error, rows: [by], others: 0 };
       const { context } = mistake;
+      const last = lastWrongHit(e.value.errors);
       return {
         title: take([mistake.player]),
         rows: [
           {
-            ...reason(upper(t.verdict.errorReasons[mistake.reason])),
+            ...reason(last ? V.lastWrongHit[last] : upper(reasonWords(mistake))),
             ...(context ? { note: upper(didWords(context.action)) } : {}),
           },
           ...(context ? [{ label: V.expected, text: upper(expectedWords(context.expected, name)) }] : []),
@@ -45,8 +46,15 @@ export function verdictRows(end: RoundTerminationType, name: (id: number) => str
     }
     case "HitPileLast":
       return { title: take([e.value]), rows: [reason(V.hitLast)], others: 0 };
-    case "Timeout":
-      return { title: take(e.value), rows: [reason(V.timeout)], others: 0 };
+    case "Timeout": {
+      const { losers, expected } = e.value;
+      const missed = tag(expected).type;
+      const why = missed === "Move" ? V.noMove : missed === "Hit" ? V.noHit : V.noReport;
+      // (a report: that is all there was to do)
+      const what =
+        missed === "ReportError" ? [] : [{ label: V.expected, text: upper(expectedWords(expected, name)) }];
+      return { title: take(losers), rows: [reason(why), ...what], others: 0 };
+    }
     case "FaultyWinDeclaration":
       return { title: take([e.value]), rows: [reason(V.faultyWin)], others: 0 };
     case "FaultyErrorReport":

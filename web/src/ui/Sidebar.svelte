@@ -9,6 +9,7 @@
   import { t } from "$i18n/en";
   import ErrorTrace from "$ui/ErrorTrace.svelte";
   import LobbyPanel from "$ui/LobbyPanel.svelte";
+  import AnomalyFlag from "$ui/AnomalyFlag.svelte";
   import NameDialog from "$ui/NameDialog.svelte";
   import { TABS, lobbySettings, panel, seatRows, hasAddedRules, spectate } from "$ui/panel.svelte";
   import { scrollTabs } from "$ui/logScroll.svelte";
@@ -134,6 +135,7 @@
             <li class={entry.kind}>
               <span class="at">{entry.at === null ? "" : `${entry.at.toFixed(1)}s`}</span>
               <span>{entry.text}</span>
+              {#if entry.round}<AnomalyFlag round={entry.round} />{/if}
             </li>
           {/if}
         {/each}
@@ -564,7 +566,7 @@
   }
   .log li {
     display: grid;
-    grid-template-columns: 5ch 1fr;
+    grid-template-columns: 5ch 1fr auto;
     gap: 8px;
     padding: 2px 4px;
   }
@@ -573,10 +575,10 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
-  .log li.hit span:last-child {
+  .log li.hit .at + span {
     color: #f3c99a;
   }
-  .log li.error span:last-child {
+  .log li.error .at + span {
     color: #ff8a80;
   }
   .log li.round {

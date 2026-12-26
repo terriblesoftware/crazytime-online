@@ -11,6 +11,7 @@ use crate::{
         GameInfo, GameState, LobbySettings, after,
         round::{Expectation, InputPlayerAction},
     },
+    games::{Entry, Recorder, Report},
     rules::ChosenRule,
     timers::{TimerCommand, TimerKey, Timers},
 };
@@ -76,6 +77,11 @@ pub enum LobbyMessage {
     SetName(String),
     SetSkin(HandSkin),
     SetSpectating(bool),
+    /// something about a round (known by when it started) seemed odd
+    ReportAnomaly {
+        started_at: DateTime<Utc>,
+        note: String,
+    },
     SetAutopilot(Option<BotLevel>),
     PerformAction(InputPlayerAction),
     Host(HostMessage),
@@ -121,6 +127,8 @@ pub struct LobbyConfig {
     pub autopilot: bool,
     /// fixed RNG seed for reproducible tests; random otherwise
     pub seed: Option<u64>,
+    /// where every round played is written down, if it is
+    pub games: Option<UnboundedSender<Entry>>,
 }
 
 #[derive(Debug)]
@@ -150,7 +158,8 @@ impl Lobby {
             .seed
             .map_or_else(rand::make_rng::<StdRng>, StdRng::seed_from_u64);
         let settings = LobbySettings::default();
-        let game = GameState::new(&settings, &mut rng);
+        let mut game = GameState::new(&settings, &mut rng);
+        game.recorder = Recorder::new(config.games);
         Self {
             code,
             players: LobbyPlayers::new(host_session),
@@ -360,6 +369,10 @@ impl Lobby {
                         name: name.to_string(),
                     });
                 }
+            }
+            LobbyMessage::ReportAnomaly { started_at, note } => {
+                let report = Report::new(started_at, player_id, &note);
+                self.game.recorder.report(report);
             }
             LobbyMessage::SetSpectating(spectating) => {
                 if self.players.set_spectating(&player_id, spectating) {
@@ -619,6 +632,7 @@ impl Lobby {
             host: self.players.host,
             settings: self.settings.clone(),
             game: self.game.info(),
+            takes_reports: self.game.recorder.is_on(),
         }
     }
 }
@@ -704,6 +718,8 @@ pub struct LobbyInfo {
     settings: LobbySettings,
     /// the table (always there): settings, rules and the current match
     game: GameInfo,
+    /// rounds are written down, so players can report one that seems odd
+    takes_reports: bool,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -762,6 +778,12 @@ pub enum LeftLobbyReason {
 #[derive(Debug, Clone, Copy, Eq, PartialEq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PlayerId(usize);
+
+impl std::fmt::Display for PlayerId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "P{}", self.0)
+    }
+}
 
 impl From<usize> for PlayerId {
     fn from(value: usize) -> Self {

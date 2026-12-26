@@ -260,6 +260,31 @@ Extensive QA happens throughout Phases 3–5 (user: "lots of issues can be fixed
 
 ---
 
+## 8. Mistakes, hits and normal play in one rule engine
+The user's design (they wrote `server/src/game/round.rs` and `rules.rs` by hand and want it as elegant as possible;
+nothing here changes without them), in full since 2026-12-26 (D121): the first mistake starts a stack of errors and keeps
+the round as it was before it. From then on every action is
+1. a mistake, if the reaction time after the first mistake has passed;
+2. else a mistake, if it is wrong in the kept round;
+3. else right, and it carries the kept round on, with the rules it triggers.
+
+The round then ends when the mistakes are reported (the latest one loses), when somebody declares a win, or when the time
+runs out. So everyone hitting rightly does not end it: the mistake is still the latest one. A win is judged by the kept
+round too, where a card laid by mistake is still in the hand. The user also thought of keeping one alternative round per
+right move ("parallel universes"); not needed, the kept round always has all the right moves in it.
+
+Accepted by the user as part of the game:
+- A right action after the reaction time is a mistake: everyone has the duty to notice.
+- Cards laid by mistake are gone when somebody else loses the round. Giving them back would stray too far from the
+  tournament rules, and the others could have reported it.
+- A loser picks up max(5, cards laid by mistake), not 5 on top of them, which could become 10 or 12 cards when nobody
+  notices a mistake for long. Only the amount counts: they are random cards from the shuffled pile, as in real life.
+- Restarting a round over and over before the first card costs nothing: kick them.
+
+**To revisit:** only a faultless reporter throws cards away (D120). It may differ from the tournament rules played in real
+life; there may be other readings of when to throw a card away. The user chose it because it is simple and makes sense,
+and thinks of proposing it for the real tournament rules.
+
 ## Appendix A — Decision log
 
 D1 working title Chaoz Time, original art · D2→D27 mockups first, style later · D3 desktop first,
@@ -382,7 +407,7 @@ as big, drifting slowly; the abducting saucer stays the classic blue one · D93 
 2026-12-12) "the next player says the time on the card revealed last" expects the newest card's
 time (the server took the round's first card, also in the original server); and kept as is: when a
 hit pile completes within the error reaction time of a mistaken hit, the round ends on the pile
-(the mistake is judged as if it had not happened, like every action inside the reaction time) · D94
+(the mistake is judged as if it had not happened, like every action inside the reaction time; replaced by D121) · D94
 (user, 2026-12-12) bots never mix up the two base rules with another rule, either way round (no
 reasonable player takes another rule for "hit with one hand" or "count backwards"), and a misread
 card never seems to trigger a base rule (the atomic clock no longer passes for the time machine:
@@ -542,7 +567,21 @@ their shape and pixels from the two sprites and a thickness, and roll about the 
 (theme/art/handTurn, 240 ms; at rest the sprites themselves show) · D118
 (2026-12-25) less work in one frame: a hand is one shape per colour, not one element per pixel (theme/art/hands; that
 was nine tenths of the page); rule cards find their text size in step, with one layout for all (ui/together); the
-cards behind the shut hatch get their print a few at a time once you are in (hatch/Piles) · D81 performance switches
+cards behind the shut hatch get their print a few at a time once you are in (hatch/Piles) · D119 (user, 2026-12-26)
+the end of a round says why it is this player: a timeout carries what was expected (who should have played what,
+who had not hit yet, or that nobody reported a mistake); the last of several to hit wrongly is told so. Every branch of the judging has a reason
+of its own (a card when it was time to hit, hitting more than once, going on instead of reporting), and a mistake
+is explained by the chain it was judged by (`ActionChain::judging`). Only the words: who loses is as before · D120 (user, 2026-12-26) the loser
+starts the next round only if a card was laid rightly in this one, else whoever started it starts again; the reward for a
+correct report goes only to a reporter without a mistake of their own in the round; and "laid out of turn" in D77 is now
+"laid by mistake", whatever the mistake (`ActionChain::wrong_cards`) · D121 (user, 2026-12-26) the round before the first
+mistake is kept whole (section 8): right moves trigger their rules in it, a win is judged by it, and a complete hit pile
+does not end the round while a mistake waits (server/tests/after_a_mistake.rs) · D122 (user, 2026-12-26) every round
+played is written down (server/src/games: what it started with, what happened when, how it was judged; no names), so a
+later version can judge the same rounds again (`just replay`): each kind of difference is shown with an example, and a
+person decides whether it was meant (`accept`) or a regression. Real players reach cases nobody would think to test, and
+bots do not either (they never play on after a mistake). Players can flag a round in the log (Report anomaly, with a
+note); the flag is only there when the server writes rounds down (`takes_reports`) · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

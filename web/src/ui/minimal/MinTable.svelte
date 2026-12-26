@@ -671,6 +671,8 @@
     width: 100%;
     height: 100%;
     backface-visibility: hidden;
+    /* (Firefox hides the reverse only of a side that is itself turned, if by nothing) */
+    transform: rotateY(0deg);
   }
   .side.back {
     transform: rotateY(180deg);

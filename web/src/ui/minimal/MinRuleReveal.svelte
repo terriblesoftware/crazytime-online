@@ -142,6 +142,10 @@
     border-radius: 6.71%;
     box-shadow: 0 10px 18px rgb(0 0 0 / 30%);
   }
+  /* (Firefox hides the reverse only of a side that is itself turned, if by nothing) */
+  .face {
+    transform: rotateY(0deg);
+  }
   .back {
     transform: rotateY(180deg);
     background: center / cover;

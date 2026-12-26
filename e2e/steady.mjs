@@ -1,6 +1,7 @@
 // The UI stays put: pressing something, or the game moving on, must not move or resize what is not
 // about it. Notes where everything is, changes one thing, and lists what moved (only the outermost
 // element that did). With scrollbars that take up room, as on most desktops.
+// SETTINGS: more client settings as JSON, such as {"bigText":true,"largePanels":true}
 // usage: node steady.mjs [classic|minimal] [width] [height] [out-dir] [lobby|match] (one half only)
 import { launch, outDir, send } from "./lib.mjs";
 
@@ -19,7 +20,7 @@ await page.addInitScript(() => {
   navigator.clipboard.writeText = () => Promise.resolve();
 });
 await page.addInitScript(
-  (look) =>
+  ([look, more]) =>
     localStorage.setItem(
       "chaoz.settings",
       JSON.stringify({
@@ -27,9 +28,10 @@ await page.addInitScript(
         lookChosen: true,
         backdrop: "still",
         animations: false,
+        ...more,
       }),
     ),
-  look,
+  [look, JSON.parse(process.env.SETTINGS ?? "{}")],
 );
 
 await page.addInitScript(() => {
@@ -146,7 +148,7 @@ const settings = (part) => async () => {
 };
 
 // ------------------------------------------------------------------------- the start screen
-await page.goto("http://localhost:5173/");
+await page.goto(process.env.URL ?? "http://localhost:5173/");
 await page.waitForTimeout(1200);
 async function startScreen() {
   await steady(

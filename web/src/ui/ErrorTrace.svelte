@@ -81,7 +81,7 @@
     border-left: 3px solid var(--danger);
     border-radius: 0;
     background: rgb(0 0 0 / 28%);
-    font: 13px/1.35 var(--font-body);
+    font: var(--trace, 13px) / 1.35 var(--font-body);
     text-align: left;
   }
   .trace.loser {
@@ -95,18 +95,18 @@
     align-items: baseline;
   }
   .kind {
-    font: 700 10px var(--font-pix);
-    color: var(--danger);
+    font: 700 0.75em var(--font-pix);
+    color: #ff7a6e;
   }
   .what {
     font-weight: 700;
   }
   .where {
-    font: 10px var(--font-pix);
-    color: var(--muted);
+    font: 0.75em var(--font-pix);
+    color: #cfc6e4;
   }
   .loses {
-    font: 10px var(--font-pix);
+    font: 0.75em var(--font-pix);
     color: #ff8a80;
   }
   .source {
@@ -114,12 +114,12 @@
     padding: 5px 8px;
     border-radius: 0;
     background: #08060d;
-    font: 17px/1.1 var(--font-term);
+    font: 1.3em/1.1 var(--font-term);
     color: var(--fg);
     white-space: pre-wrap;
   }
   .gutter {
-    color: var(--faint);
+    color: #a096ba;
   }
   .chain {
     list-style: none;
@@ -130,13 +130,13 @@
   }
   .chain li {
     display: grid;
-    grid-template-columns: 74px 1fr;
-    gap: 8px;
+    grid-template-columns: var(--trace-columns, 74px 1fr);
+    gap: var(--trace-gap, 8px);
     align-items: baseline;
   }
   .tag {
-    font: 700 9px var(--font-pix);
-    text-align: right;
+    font: 700 0.72em var(--font-pix);
+    text-align: var(--trace-tags, right);
   }
   .tag.expected {
     color: var(--ok);
@@ -152,8 +152,8 @@
   }
   .chip {
     display: inline-block;
-    width: 9px;
-    height: 9px;
+    width: 0.7em;
+    height: 0.7em;
     margin-right: 4px;
     border-radius: 0;
     vertical-align: -1px;
@@ -170,7 +170,7 @@
   }
   .by {
     display: block;
-    color: var(--muted);
-    font-size: 12px;
+    color: #cfc6e4;
+    font-size: 0.92em;
   }
 </style>

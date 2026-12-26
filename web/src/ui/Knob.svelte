@@ -149,4 +149,8 @@
     color: #cfc6e4;
     letter-spacing: 0.08em;
   }
+  :global(:root.big-text) .name {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
 </style>

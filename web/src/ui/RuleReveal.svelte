@@ -139,6 +139,9 @@
     perspective: 900px;
     animation: fly 420ms cubic-bezier(0.2, 1.2, 0.4, 1);
   }
+  :global(:root.big-text) .pair:not(.fine) .rc {
+    width: min(340px, 38vw);
+  }
   /* a wall of text: as big as the table allows */
   .fine .rc {
     width: min(390px, 38vw);
@@ -200,6 +203,11 @@
     text-align: center;
     color: var(--muted);
     font: 11px var(--font-pix);
+  }
+  :global(:root.big-text) .cap {
+    bottom: 21%;
+    color: var(--fg);
+    font-size: 17px;
   }
   :global(.rule-flyer) {
     position: fixed !important;

@@ -192,6 +192,7 @@ export const en = {
     clientSettings: "CLIENT SETTINGS",
     controls: "CONTROLS",
     performance: "PERFORMANCE",
+    reading: "EASIER TO READ",
     leave: "LEAVE LOBBY",
     leaveAsk: "LEAVE THIS LOBBY?",
     leaveYes: "LEAVE",
@@ -262,6 +263,13 @@ export const en = {
     backdropLocked: "Still while animations are off",
     animations: "ANIMATIONS",
     switchLook: "SWITCH THEME",
+    /** the switches that make the classic look easier to read */
+    reading: {
+      bigText: { name: "Bigger text", hint: "On the cards, the panels and the table" },
+      largePanels: { name: "Larger side panel", hint: "The table gets a little smaller" },
+      plainLetters: { name: "Plain letters", hint: "Ordinary letters instead of pixel ones" },
+      strongContrast: { name: "Strong contrast", hint: "White words on nearly black, and a dimmer space" },
+    },
     animationsHint:
       "Off: things jump straight to where they end up (the background is still too); what the table shows stays up just as long",
   },

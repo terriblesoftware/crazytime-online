@@ -192,6 +192,18 @@
   .roster.host {
     grid-template-columns: 1fr auto;
   }
+  :global(:root.big-text) .roster {
+    flex-basis: 236px;
+    min-height: 236px;
+    max-height: 340px;
+  }
+  /* the host's keys go under the list: beside it, larger names would not fit on a line */
+  :global(:root.big-text) .roster.host {
+    grid-template: minmax(0, 1fr) auto / 1fr;
+  }
+  :global(:root.big-text) .roster .keys {
+    grid-template-columns: 1fr 1fr;
+  }
   .players {
     list-style: none;
     margin: 0;
@@ -244,6 +256,11 @@
     overflow-wrap: anywhere;
     font-size: 13px;
   }
+  :global(:root.big-text) .who {
+    /* "(you)" beside the name */
+    display: block;
+    font-size: 16px;
+  }
   .who em {
     font-style: normal;
     color: var(--muted);
@@ -256,6 +273,9 @@
   .tagline {
     font: 8px var(--font-pix);
     color: var(--muted);
+  }
+  :global(:root.big-text) .tagline {
+    font-size: 10px;
   }
   .tagline.star {
     color: var(--star);
@@ -282,6 +302,16 @@
       0 3px 0 #1a1626;
     cursor: pointer;
   }
+  :global(:root.big-text) .key {
+    color: #120d1c;
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+  :global(:root.strong-contrast) .key:not(:disabled, .danger) {
+    background: #e9e4f6;
+    color: #000;
+    text-shadow: none;
+  }
   .key:active:not(:disabled) {
     transform: translateY(2px);
     box-shadow:
@@ -300,6 +330,16 @@
   .key:is(:disabled, :global(.barred)) {
     filter: brightness(0.55) saturate(0.6);
     cursor: not-allowed;
+  }
+  /* light on dark, not dark on dark */
+  :global(:root.big-text) .key:disabled {
+    background: #3a334c;
+    color: #aaa0c2;
+    filter: none;
+    text-shadow: none;
+    box-shadow:
+      inset 0 2px 0 #4a4163,
+      0 3px 0 #1a1626;
   }
   .addbot {
     display: grid;
@@ -331,13 +371,17 @@
     padding: 4px 6px 4px 5px;
     border: 2px solid #07050c;
     background: #2a2340;
-    color: #a79dc4;
+    color: var(--print);
     font: 8px var(--font-pix);
     letter-spacing: 0.08em;
     box-shadow:
       inset 0 2px 0 #40365f,
       0 2px 0 #1a1626;
     cursor: pointer;
+  }
+  :global(:root.big-text) .apart {
+    font-size: 11px;
+    letter-spacing: 0;
   }
   .apart[aria-checked="true"] {
     background: #1b1630;
@@ -361,8 +405,12 @@
     gap: 2px;
     font: 7px var(--font-pix);
     letter-spacing: 0.06em;
-    color: #8d83a8;
+    color: var(--print);
     visibility: hidden;
+  }
+  :global(:root.big-text) .legend {
+    font-size: 10px;
+    letter-spacing: 0;
   }
   .legend.on {
     visibility: visible;
@@ -374,8 +422,12 @@
   }
   .engrave {
     font: 8px var(--font-pix);
-    color: #8d83a8;
+    color: var(--print);
     letter-spacing: 0.08em;
+  }
+  :global(:root.big-text) .engrave {
+    font-size: 11px;
+    letter-spacing: 0;
   }
   .note {
     margin: 0;
@@ -383,6 +435,9 @@
     color: var(--muted);
     border-left: 3px solid var(--frame);
     padding-left: 8px;
+  }
+  :global(:root.big-text) .note {
+    font-size: 15px;
   }
   .you {
     display: grid;
@@ -405,6 +460,10 @@
   .tiny {
     font: 8px var(--font-pix);
     color: var(--muted);
+  }
+  :global(:root.big-text) .tiny {
+    color: var(--print);
+    font-size: 11px;
   }
   .swatches {
     display: flex;

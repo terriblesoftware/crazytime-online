@@ -56,6 +56,13 @@ export interface ClientSettings {
   lookChosen: boolean;
   /** advanced: a bot's accuracy and speed are set apart (off: one level sets both) */
   botsApart: boolean;
+  /** easier to read (the classic look only, ui/reading): bigger words on cards, panels and the table */
+  bigText: boolean;
+  /** the sidebar drawn larger; the table gives it the room */
+  largePanels: boolean;
+  /** ordinary letters instead of pixel ones */
+  plainLetters: boolean;
+  strongContrast: boolean;
 }
 
 export interface LogEntry {
@@ -99,6 +106,10 @@ function loadSettings(): ClientSettings {
     theme: "dark",
     lookChosen: false,
     botsApart: false,
+    bigText: false,
+    largePanels: false,
+    plainLetters: false,
+    strongContrast: false,
   };
   try {
     const stored = localStorage.getItem(SETTINGS_KEY);
@@ -318,9 +329,15 @@ export class Session {
     document.documentElement.classList.toggle("still", !this.settings.animations);
   }
 
-  /** the minimal look's page-wide styles (theme/minimal.css) hang off this class */
+  /** page-wide styles hang off these classes: the minimal look's (theme/minimal.css), and what makes
+      the classic one easier to read (theme/global.css and each component) */
   #applyLook(): void {
-    document.documentElement.classList.toggle("min", this.settings.look === "minimal");
+    const { look, bigText, plainLetters, strongContrast } = this.settings;
+    const { classList } = document.documentElement;
+    classList.toggle("min", look === "minimal");
+    classList.toggle("big-text", look === "classic" && bigText);
+    classList.toggle("plain-letters", look === "classic" && plainLetters);
+    classList.toggle("strong-contrast", look === "classic" && strongContrast);
     document.documentElement.dataset["theme"] = this.settings.theme;
   }
 

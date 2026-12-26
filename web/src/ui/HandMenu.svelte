@@ -128,9 +128,11 @@
     bottom: 21cqmin;
     left: 58%;
     transform: none;
-    font: 1.7cqmin var(--font-pix);
+    font: 2.4cqmin var(--font-pix);
     color: var(--fg);
-    text-shadow: 0.25cqmin 0.25cqmin 0 #000;
+    text-shadow:
+      0 0 0.6cqmin #000,
+      0.3cqmin 0.3cqmin 0 #000;
     white-space: nowrap;
     opacity: 0;
     transition:

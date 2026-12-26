@@ -581,7 +581,15 @@ played is written down (server/src/games: what it started with, what happened wh
 later version can judge the same rounds again (`just replay`): each kind of difference is shown with an example, and a
 person decides whether it was meant (`accept`) or a regression. Real players reach cases nobody would think to test, and
 bots do not either (they never play on after a mistake). Players can flag a round in the log (Report anomaly, with a
-note); the flag is only there when the server writes rounds down (`takes_reports`) · D81 performance switches
+note); the flag is only there when the server writes rounds down (`takes_reports`) · D123 (user,
+2026-12-26) the classic look easier to read: four switches in the client tab, off unless asked for, so its look is kept
+(`ui/reading`, classes on the page: `big-text`, `plain-letters`, `strong-contrast`). Bigger text: the words fill the rule
+cards and the monitor's tube (a sheet of paper instead of the card), larger new-rule cards, panels, log and bubbles, and names
+that stay on the table during a match (no plate behind them: they do not matter for playing); HOST and KICK go under the list so
+names keep to one line, and version and source link are engraved in the wall instead of behind the screwed panel. Larger side
+panel (the table gives the room), plain letters (Inter, sized to stand in for each pixel font), strong contrast. For everyone:
+the messages on the table are larger, and on a screen with room to spare beside the table the side panel is drawn up to 1.3
+times as large (`ui/sideLayout`; only the screen's shape decides, never the state) · D81 performance switches
 (still background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also stills the background, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

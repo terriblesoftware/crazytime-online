@@ -73,6 +73,16 @@ type SeatView = TableSeat;
 
 /** how many cards fly at most when cards go to the pool (the animation, not the count) */
 const FLYING_CARDS = 6;
+/** easier to read (ui/reading): all larger, and in plain letters */
+export interface Reading {
+  readonly big: boolean;
+  readonly plain: boolean;
+}
+/** what the table's words are set in (theme/global.css) */
+const FONTS = {
+  pixel: { name: "Silkscreen", said: "VT323" },
+  plain: { name: "Plain Pix", said: "Plain Term" },
+} as const;
 /** a card held up to read (revealed, or lifted off its pile): its size, in table units */
 const READING_SIZE = 24;
 
@@ -200,6 +210,7 @@ export class TableScene {
   /** resolves once the round's cards have gathered in the middle */
   #gatherReady: Promise<void> = Promise.resolve();
   #still = false;
+  #reading: Reading = { big: false, plain: false };
   #portalAngle = 0;
   #portalSwirl = 0;
   #portalTime = 0;
@@ -277,6 +288,10 @@ export class TableScene {
         holding: (player: PlayerId) => this.#overRevealedPile(player),
         /** speech bubbles on the table right now */
         bubbles: () => this.#bubbles.children.length,
+        /** preview a speech bubble */
+        say: (player: PlayerId, text: string, phrase: boolean) => {
+          this.#bubble(player, text, phrase);
+        },
         revealing: () => [...this.#inFlight.keys()],
       };
     }
@@ -425,6 +440,18 @@ export class TableScene {
   setAnimations(on: boolean): void {
     this.#tweens.instant = !on;
     this.#still = !on;
+  }
+
+  /** easier to read: larger bubbles, larger names that stay during a match, plain letters */
+  setReading(reading: Reading): void {
+    if (reading.big === this.#reading.big && reading.plain === this.#reading.plain) return;
+    this.#reading = reading;
+    const redraw = () => {
+      if (this.#reading === reading && this.#lobby) this.#drawPiles();
+    };
+    redraw();
+    // (its letters may not be here yet)
+    if (reading.plain) void document.fonts.load(`16px "${FONTS.plain.name}"`).then(redraw, () => {});
   }
 
   /** how pressing the timeout is: 0 calm … 1 about to time out */
@@ -767,6 +794,7 @@ export class TableScene {
         this.#piles.addChild(revealed);
       }
     });
+    if (this.#reading.big) this.#drawNames();
     // a lifted card whose pile no longer has it on top (the round ended, the pile was taken
     // up, the player left): put it away, or it would stay frozen up in the air
     const peek = this.#peek;
@@ -949,11 +977,20 @@ export class TableScene {
     slot.position.set(at.x, at.y);
     slot.rotation = seatRotation(index, g.seats);
     this.#piles.addChild(slot);
-    // the name plate, kept upright for reading, on the rail side of the seat
+    const outward = polar(seatAngle(index, g.seats), g.pileRadius + c * 0.95);
+    this.#piles.addChild(this.#nameLabel(seat, outward));
+  }
+
+  #lettering(): (typeof FONTS)[keyof typeof FONTS] {
+    return FONTS[this.#reading.plain ? "plain" : "pixel"];
+  }
+
+  /** a player's name (or that nobody sits there) on the rail side of their seat, upright for reading */
+  #nameLabel(seat: SeatView, at: Point): Text {
     const label = new Text({
       text: seat.ghost ? t.game.emptySeat.toUpperCase() : seat.name,
       style: {
-        fontFamily: "Silkscreen",
+        fontFamily: this.#lettering().name,
         fontSize: 40,
         fill: seat.ghost ? 0x8a7fb0 : seat.isYou ? 0x8ce8ff : 0xece6f7,
         stroke: { color: 0x0a0714, width: 8 },
@@ -961,11 +998,26 @@ export class TableScene {
     });
     label.anchor.set(0.5);
     label.resolution = 2;
-    label.scale.set((c * 0.2) / 40);
+    label.scale.set((this.#geometry.card * (this.#reading.big ? 0.27 : 0.2)) / 40);
     label.alpha = seat.offline ? 0.5 : seat.ghost ? 0.7 : 1;
-    const outward = polar(seatAngle(index, g.seats), g.pileRadius + c * 0.95);
-    label.position.set(outward.x, outward.y);
-    this.#piles.addChild(label);
+    label.position.set(at.x, at.y);
+    return label;
+  }
+
+  /** the names during a match (bigger text only): out past the piles, and never off the table */
+  #drawNames(): void {
+    const g = this.#geometry;
+    this.#seats.forEach((seat, index) => {
+      if (seat.waiting || seat.ghost) return;
+      const out = polar(seatAngle(index, g.seats), g.pileRadius + g.card * 1.15);
+      const label = this.#nameLabel(seat, out);
+      const half = label.width / 2;
+      // beside a pile it starts where the pile ends
+      if (Math.abs(out.x - 50) > Math.abs(out.y - 50))
+        label.x += Math.sign(out.x - 50) * (half - g.card * 0.15);
+      label.x = Math.max(half + 0.8, Math.min(99.2 - half, label.x));
+      this.#piles.addChild(label);
+    });
   }
 
   #drawPool(count: number): void {
@@ -1154,18 +1206,24 @@ export class TableScene {
       if (child.label === `bubble:${player}`) child.destroy({ children: true });
     }
     const bubble = new Container({ label: `bubble:${player}` });
+    const font = this.#lettering();
+    const large = this.#reading.big ? 1.42 : 1;
     // as sharp as the canvas itself (the page's zoom included)
     const resolution = this.#app.renderer.resolution;
     const label = new Text({
       text,
-      style: { fontFamily: "VT323", fontSize: (phrase ? 3.4 : 5.2) * scale, fill: "#111111" },
+      style: {
+        fontFamily: font.said,
+        fontSize: (phrase ? 3.4 : 5.2) * large * scale,
+        fill: "#111111",
+      },
       resolution,
     });
     const name = new Text({
       text: this.#seats[index]?.name ?? "",
       style: {
-        fontFamily: "Silkscreen",
-        fontSize: 1.6 * scale,
+        fontFamily: font.name,
+        fontSize: 1.6 * large * scale,
         fill: "#ece6f7",
         dropShadow: { distance: 0.25 * scale, color: "#000000", alpha: 1, blur: 0, angle: Math.PI / 4 },
       },
@@ -1185,7 +1243,7 @@ export class TableScene {
       .poly([w - 3.1 * scale, h - border, w - 2.05 * scale, h - border, w - 2.05 * scale, h + 1 * scale])
       .fill("#ffffff");
     label.position.set(padX, padY);
-    name.position.set(0.8 * scale, -2.9 * scale);
+    name.position.set(0.8 * scale, -(1.3 + 1.6 * large) * scale);
     bubble.addChild(box, label, name);
     bubble.pivot.set(w / 2, h);
     bubble.position.set(anchor.x * scale, anchor.y * scale);

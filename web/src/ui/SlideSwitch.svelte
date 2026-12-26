@@ -126,8 +126,11 @@
     grid-template-columns: repeat(var(--n), var(--cell));
     padding: 0 3px;
     font: 7px var(--font-pix);
-    color: #5b5172;
+    color: var(--print-dim);
     text-align: center;
+  }
+  :global(:root.big-text) .scale {
+    font-size: 10px;
   }
   .scale .on {
     color: var(--star);

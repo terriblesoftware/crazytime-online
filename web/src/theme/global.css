@@ -21,6 +21,9 @@
   --fg: #ece6f7;
   --muted: #9b90b4;
   --faint: #6c6383;
+  /* small words printed on the panels, and the positions a switch is not in */
+  --print: #8d83a8;
+  --print-dim: #5b5172;
   --accent: #a98be8;
   --accent-strong: #6d4fb5;
   --gem: #c46cf0;
@@ -58,6 +61,55 @@
 
   /* fine grain for physical surfaces (blend with overlay/soft-light) */
   --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Easier to read (the client tab's switches, ui/ReadingSwitches): the page-wide part. What is one
+   component's own is in that component, under the same classes. */
+:root.big-text {
+  --muted: #c6bcde;
+  --faint: #a096ba;
+  --print: #cfc6e4;
+  --print-dim: #a096ba;
+}
+:root.strong-contrast {
+  --fg: #fff;
+  --muted: #f0eafc;
+  --faint: #d8cff0;
+  --print: #fff;
+  --print-dim: #d8cff0;
+  --accent: #d2bcff;
+  --frame: #8d82b5;
+}
+/* the same letters three times, each as large as the pixel font it stands in for, so nothing has to be
+   laid out anew */
+@font-face {
+  font-family: "Plain Pix";
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  size-adjust: 110%;
+}
+@font-face {
+  font-family: "Plain Body";
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  size-adjust: 98%;
+}
+@font-face {
+  font-family: "Plain Term";
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  size-adjust: 76%;
+}
+:root.plain-letters {
+  --font-pix: "Plain Pix", system-ui, sans-serif;
+  --font-body: "Plain Body", system-ui, sans-serif;
+  --font-term: "Plain Term", system-ui, sans-serif;
+}
+:root.plain-letters body {
+  -webkit-font-smoothing: auto;
 }
 
 *,
@@ -263,10 +315,30 @@ button {
   --light: #c8503f;
   --edge: #3f0c08;
 }
+:root.strong-contrast .pbtn {
+  --face: #251d3b;
+  --light: #a99bdc;
+  color: #fff;
+  text-shadow: none;
+}
+:root.strong-contrast .pbtn.primary {
+  --face: #5a37d6;
+}
+:root.strong-contrast .pbtn.danger {
+  --face: #96190f;
+}
+:root.strong-contrast .pbtn::after {
+  opacity: 0;
+}
 .pbtn.small {
   --tall: 5px;
   padding: calc(4px + var(--down)) 10px calc(3px + var(--tall) - var(--down));
   font-size: 11px;
+}
+:root.big-text .pbtn.small {
+  padding-inline: 8px;
+  font-size: 12px;
+  letter-spacing: 0.02em;
 }
 /* the tutorial is not asking for it: it is dead for now (ui/tutorial). Where a key has a look of its own
    for that, it has it then too */
@@ -285,6 +357,12 @@ button {
 }
 .pbtn:is(:disabled, .barred)::after {
   opacity: 0;
+}
+:root.big-text .pbtn:is(:disabled, .barred),
+:root.strong-contrast .pbtn:is(:disabled, .barred) {
+  --face: #2b253b;
+  --light: #3a334c;
+  color: #aaa0c2;
 }
 
 .field {
@@ -311,6 +389,9 @@ button {
   color: var(--muted);
   letter-spacing: 0.02em;
 }
+:root.big-text .label {
+  font-size: 13px;
+}
 
 kbd {
   font: 10px var(--font-pix);
@@ -321,6 +402,14 @@ kbd {
   color: var(--fg);
   justify-self: start;
   white-space: nowrap;
+}
+
+:root.big-text kbd {
+  padding-inline: 5px;
+  font-size: 12px;
+}
+:root.strong-contrast .pix {
+  background-color: #0c0915;
 }
 
 /* animations off: the performance setting (it defaults to the OS reduced-motion preference) */

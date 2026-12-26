@@ -78,13 +78,13 @@
     stroke-width: 1.5;
   }
   .dark {
-    flood-color: #140505;
+    flood-color: var(--shade, #140505);
   }
   .lit {
-    flood-color: #c07a50;
+    flood-color: var(--shine, #c07a50);
   }
   .burr {
-    flood-color: #ffdcb8;
+    flood-color: var(--burr, #ffdcb8);
     flood-opacity: 0.85;
   }
 </style>

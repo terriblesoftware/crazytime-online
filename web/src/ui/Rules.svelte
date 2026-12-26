@@ -509,6 +509,12 @@
     color: #cfc6e4;
     letter-spacing: 0.15em;
   }
+  :global(:root.big-text) .stencil {
+    font-size: 15px;
+  }
+  :global(:root.strong-contrast) .wall {
+    background: #0c0915;
+  }
   /* letters cut into metal: dark holes with a lit lower lip */
   .engraved {
     font: 700 9px var(--font-pix);
@@ -518,6 +524,16 @@
       0 1px 0 rgb(255 255 255 / 45%),
       0 -1px 0 rgb(0 0 0 / 35%);
     white-space: nowrap;
+  }
+
+  :global(:root.big-text) .engraved {
+    color: #120d1c;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+  }
+  :global(:root.strong-contrast) .engraved {
+    color: #000;
+    text-shadow: none;
   }
 
   /* ------------------------------------------------------------------ rule cards */
@@ -756,6 +772,12 @@
       inset 0 -2px 0 #4a4556,
       0 3px 0 #1a1626;
     cursor: pointer;
+  }
+  :global(:root.big-text) .bar {
+    height: 24px;
+  }
+  :global(:root.strong-contrast) .bar {
+    background: #e9e4f6;
   }
   .bar:active {
     transform: translateY(2px);
@@ -1068,6 +1090,9 @@
     font: 12px var(--font-body);
     white-space: nowrap;
     animation: pop-in 160ms steps(3) both;
+  }
+  :global(:root.big-text) .ask {
+    font-size: 16px;
   }
   /* a pixel tail pointing down at the keys */
   .ask::after {

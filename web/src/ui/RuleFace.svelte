@@ -6,7 +6,7 @@
   // on the page, so the same rule elsewhere (rack, reader, reveal) does not measure again.
   // Measuring forces layout. A plain cache, not reactive state.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
-  const FITS = new Map<string, { scale: number; grow: number }>();
+  const FITS = new Map<string, { scale: number; grow: number; width: number }>();
   /** how far past the printed size the text may grow (a short rule would otherwise be huge) */
   const MAX_FIT = 1.8;
   /** below this size a panel grows rather than the text shrinking (1 = as printed) */
@@ -17,6 +17,8 @@
   const FINE_PANEL = 0.84;
   /** how high a clock card's panel may reach (above it, only the card's border art) */
   const CLOCK_PANEL_TOP = 0.2;
+  /** the same with bigger text (ui/reading): from edge to edge of the card's art, and taller */
+  const BIG = { fit: 2.7, minFit: 1.75, panel: 0.74, clockTop: 0.09, left: 0.085, right: 0.915 };
 
   /** what fits a card's text to its width; null: it fits already */
   type Fit = (width: number) => Trial | null;
@@ -42,7 +44,9 @@
 <script lang="ts">
   import { ruleArtUrl } from "$theme/art/scans";
   import { ruleWording, type RuleSide } from "$ui/ruleWording";
+  import { reading } from "$ui/reading.svelte";
   import RuleText from "$ui/RuleText.svelte";
+  import { zoom } from "$ui/zoom.svelte";
 
   /**
    * One face of a rule card, as printed: the real card's art (its German text taken out, see
@@ -54,6 +58,19 @@
   let { text, side }: { text: string; side: RuleSide } = $props();
 
   const wording = $derived(ruleWording(text, side));
+  // (a wall of text has all the room there is already)
+  const big = $derived(reading.bigText && !wording.fine);
+  const panel = $derived.by(() => {
+    const [left, top, right, bottom] = wording.box;
+    if (!big) return { left, top, right, bottom };
+    const { clock, digits } = wording;
+    return {
+      left: BIG.left,
+      top: top - (clock ? 0.05 : digits ? 0.12 : 0.02),
+      right: BIG.right,
+      bottom: bottom + (clock ? 0 : digits ? 0.08 : 0.02),
+    };
+  });
   let box: HTMLElement | undefined = $state();
   let inner: HTMLElement | undefined = $state();
 
@@ -63,6 +80,12 @@
     const words = wording.words.length;
     const b = box;
     const content = inner;
+    const { top, bottom } = panel;
+    const large = big;
+    // (and when the page is drawn at another size: letters round differently, and a line may break)
+    const drawn = zoom.value.toFixed(2);
+    const maxFit = large ? BIG.fit : MAX_FIT;
+    const minFit = large ? BIG.minFit : MIN_FIT;
     if (!b || !content || words === 0) return;
     let measuredAt = 0;
     /**
@@ -70,41 +93,44 @@
      * upwards on a clock card (its clock painting sits right below the panel)
      */
     const grow = (g: number) => {
-      const [, top, , bottom] = wording.box;
       const h = (bottom - top) * g;
       b.style.top = `${String((wording.clock ? bottom - h : (top + bottom) / 2 - h / 2) * 100)}%`;
       b.style.height = `${String(h * 100)}%`;
-      b.classList.toggle("grown", g > 1);
+      b.classList.toggle("grown", g > 1 || large);
     };
     const fit = (width: number): Trial | null => {
       if (width === 0 || Math.abs(width - measuredAt) < 2) return null;
       measuredAt = width;
       // size classes: tiny (rack), small, large
-      const key = `${side}|${text}|${String(width < 60 ? 0 : width < 140 ? 1 : 2)}`;
+      const key = `${large ? "big" : ""}|${drawn}|${side}|${text}|${String(width < 60 ? 0 : width < 140 ? 1 : 2)}`;
       const known = FITS.get(key);
       if (known !== undefined) {
         grow(known.grow);
         content.style.setProperty("--fit", String(known.scale));
-        return null;
+        // (on a card of another width a line may just not fit any more)
+        return Math.abs(known.width - width) < 1 ? null : check(key, known.scale, width);
       }
-      return search(key);
+      return search(key, width);
     };
-    const search = function* (key: string): Trial {
-      // too tall, or too wide (the one-line "advanced" banner)
-      const over = function* (scale: number) {
-        content.style.setProperty("--fit", String(scale));
-        // a little air above and below, so the words don't touch the panel's edge
-        return yield* look(
-          () =>
-            content.scrollHeight > b.clientHeight * 0.95 + 1 || content.scrollWidth > content.clientWidth + 1,
-        );
-      };
+    const check = function* (key: string, scale: number, width: number): Trial {
+      if (yield* over(scale)) yield* search(key, width);
+    };
+    // too tall, or too wide (the one-line "advanced" banner)
+    const over = function* (scale: number) {
+      content.style.setProperty("--fit", String(scale));
+      // a little air above and below, so the words don't touch the panel's edge
+      return yield* look(
+        () =>
+          content.scrollHeight > b.clientHeight * 0.95 + 1 || content.scrollWidth > content.clientWidth + 1,
+      );
+    };
+    const search = function* (key: string, width: number): Trial {
       // the largest step of 0.05 between 0.55 and MAX_FIT that fits, by halving
       // (a wall of text: finer steps, and as small as it takes)
       const step = wording.fine ? 0.01 : 0.05;
       const largest = function* () {
         let lo = Math.round((wording.fine ? 0.2 : 0.55) / step);
-        let hi = Math.round(MAX_FIT / step);
+        let hi = Math.round(maxFit / step);
         while (lo < hi) {
           const mid = Math.ceil((lo + hi) / 2);
           if (yield* over(mid * step)) hi = mid - 1;
@@ -116,13 +142,12 @@
       let scale = yield* largest();
       let g = 1;
       // a long text on a short panel: the panel grows instead, so the words stay readable (MIN_FIT)
-      if (scale < MIN_FIT && !wording.digits) {
-        content.style.setProperty("--fit", String(MIN_FIT));
-        const [, top, , bottom] = wording.box;
+      if (scale < minFit && !wording.digits) {
+        content.style.setProperty("--fit", String(minFit));
         const most = wording.clock
-          ? bottom - CLOCK_PANEL_TOP
+          ? bottom - (large ? BIG.clockTop : CLOCK_PANEL_TOP)
           : Math.min(
-              wording.fine ? FINE_PANEL : MAX_PANEL,
+              wording.fine ? FINE_PANEL : large ? BIG.panel : MAX_PANEL,
               1 - 2 * Math.max(0, 0.5 - Math.min(top, 1 - bottom)),
             );
         const wanted = yield* look(() => content.scrollHeight / (b.clientHeight * 0.95) + 0.02);
@@ -132,7 +157,7 @@
       }
       content.style.setProperty("--fit", String(scale));
       // (a size measured with a stand-in for the font is not remembered, and measured again)
-      if (document.fonts.status === "loaded") FITS.set(key, { scale, grow: g });
+      if (document.fonts.status === "loaded") FITS.set(key, { scale, grow: g, width });
       else
         void document.fonts.ready.then(() => {
           measuredAt = 0;
@@ -148,10 +173,10 @@
   <span
     class="box"
     bind:this={box}
-    style:left="{wording.box[0] * 100}%"
-    style:top="{wording.box[1] * 100}%"
-    style:width="{(wording.box[2] - wording.box[0]) * 100}%"
-    style:height="{(wording.box[3] - wording.box[1]) * 100}%"
+    style:left="{panel.left * 100}%"
+    style:top="{panel.top * 100}%"
+    style:width="{(panel.right - panel.left) * 100}%"
+    style:height="{(panel.bottom - panel.top) * 100}%"
   >
     <span class="inner" bind:this={inner}><RuleText {wording} /></span>
   </span>

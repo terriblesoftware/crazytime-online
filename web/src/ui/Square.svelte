@@ -454,15 +454,16 @@
     display: grid;
     place-content: center;
     width: 100%;
-    min-height: 2.7em;
+    /* two lines, whichever font they are in */
+    min-height: 7cqmin;
     margin: 0;
     text-wrap: balance;
-    color: var(--muted);
-    font-size: 2.2cqmin;
+    color: #ddd4f0;
+    font-size: 2.6cqmin;
   }
   .box .count {
     color: var(--fg);
-    font: 2.2cqmin var(--font-pix);
+    font: 2.4cqmin var(--font-pix);
   }
   .row,
   .between {
@@ -477,8 +478,8 @@
     font-size: max(11px, 1.8cqmin);
   }
   .hint {
-    font-size: 1.8cqmin;
-    color: var(--muted);
+    font-size: 2.2cqmin;
+    color: #cfc6e4;
   }
   .between {
     position: absolute;

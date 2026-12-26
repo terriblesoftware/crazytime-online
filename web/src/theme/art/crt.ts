@@ -27,6 +27,8 @@ function layout(
   words: readonly Segment[],
   width: number,
   size: number,
+  /** of the words that are not hot */
+  weight: number,
 ): Token[][] {
   const tokens: Token[] = words.flatMap((piece) =>
     piece.text
@@ -35,7 +37,7 @@ function layout(
       .map((w) => ({ text: w, hot: piece.hot })),
   );
   const measure = (token: Token) => {
-    ctx.font = `${token.hot ? 700 : 400} ${String(size)}px ${CARD_FONT}`;
+    ctx.font = `${token.hot ? 700 : weight} ${String(size)}px ${CARD_FONT}`;
     return ctx.measureText(token.text).width;
   };
   const lines: Token[][] = [[]];
@@ -57,9 +59,16 @@ function layout(
   return lines;
 }
 
-/** the sheet for a wall of text: its distance to the tube's edges */
-const FINE_X = 20;
-const FINE_Y = 12;
+/**
+ * How a rule is put on the tube: as its card, or on a sheet of paper nearly as big as the tube, for a
+ * wall of text ("fine") or to have it as large as it goes ("large", ui/reading)
+ */
+export type RuleSheet = "card" | "fine" | "large";
+/** a sheet's distance to the tube's edges, its margin, and the largest and the lightest type on it */
+const SHEETS = {
+  fine: { x: 20, y: 12, margin: 5, size: 24, weight: 400 },
+  large: { x: 26, y: 22, margin: 7, size: 44, weight: 600 },
+};
 const PAPER = "#f3efe9";
 
 /**
@@ -73,8 +82,7 @@ export function paintRuleCard(
   box: readonly [number, number, number, number],
   words: readonly Segment[],
   banner: string | null,
-  /** a wall of text gets a sheet of paper as big as the tube instead of a card */
-  fine = false,
+  how: RuleSheet = "card",
 ): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = CRT_W;
@@ -86,26 +94,32 @@ export function paintRuleCard(
   const size = 272;
   const x0 = (CRT_W - size) / 2;
   const y0 = (CRT_H - size) / 2;
-  if (fine) {
+  const sheet = how === "card" ? null : SHEETS[how];
+  if (sheet) {
     ctx.fillStyle = PAPER;
-    ctx.fillRect(FINE_X, FINE_Y, CRT_W - FINE_X * 2, CRT_H - FINE_Y * 2);
+    ctx.beginPath();
+    ctx.roundRect(sheet.x, sheet.y, CRT_W - sheet.x * 2, CRT_H - sheet.y * 2, how === "large" ? 8 : 0);
+    ctx.fill();
   } else if (art) ctx.drawImage(art, x0, y0, size, size);
-  const left = fine ? FINE_X + 5 : x0 + size * box[0];
-  const width = fine ? CRT_W - left * 2 : size * (box[2] - box[0]);
-  const top = fine ? FINE_Y : y0 + size * box[1];
-  const height = fine ? CRT_H - top * 2 : size * (box[3] - box[1]);
-  const contentHeight = (n: number, px: number) => n * px * 1.18 + (banner ? px * 1.5 : 0);
-  let fontSize = 24;
+  const left = sheet ? sheet.x + sheet.margin : x0 + size * box[0];
+  const width = sheet ? CRT_W - left * 2 : size * (box[2] - box[0]);
+  const top = sheet ? sheet.y : y0 + size * box[1];
+  const height = sheet ? CRT_H - top * 2 : size * (box[3] - box[1]);
+  const weight = sheet?.weight ?? 400;
+  // the banner grows with the words, but over large type it is no larger than it has to be
+  const bannerPx = (px: number) => Math.min(px, 24);
+  const contentHeight = (n: number, px: number) => n * px * 1.18 + (banner ? bannerPx(px) * 1.5 : 0);
+  let fontSize = sheet?.size ?? 24;
   let lines: Token[][] = [];
-  const bannerSize = (px: number) => Math.round(px * 0.92);
+  const bannerSize = (px: number) => Math.round(bannerPx(px) * 0.92);
   const bannerWidth = (px: number) => {
     if (!banner) return 0;
     ctx.font = `700 ${String(bannerSize(px))}px ${BANNER_FONT}`;
-    return ctx.measureText(banner).width + px * 0.9;
+    return ctx.measureText(banner).width + bannerPx(px) * 0.9;
   };
   // the largest size at which the words fit the panel's height and the banner its width
   for (; fontSize > 9; fontSize--) {
-    lines = layout(ctx, words, width - 6, fontSize);
+    lines = layout(ctx, words, width - 6, fontSize, weight);
     if (contentHeight(lines.length, fontSize) <= height - 4 && bannerWidth(fontSize) <= width - 6) break;
   }
   let y = top + (height - contentHeight(lines.length, fontSize)) / 2;
@@ -114,21 +128,21 @@ export function paintRuleCard(
     const bw = bannerWidth(fontSize);
     ctx.font = `700 ${String(bannerSize(fontSize))}px ${BANNER_FONT}`;
     ctx.fillStyle = "#b71c1c";
-    ctx.fillRect(left + width / 2 - bw / 2, y, bw, fontSize * 1.22);
+    ctx.fillRect(left + width / 2 - bw / 2, y, bw, bannerPx(fontSize) * 1.22);
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
-    ctx.fillText(banner, left + width / 2, y + fontSize * 0.1);
-    y += fontSize * 1.5;
+    ctx.fillText(banner, left + width / 2, y + bannerPx(fontSize) * 0.1);
+    y += bannerPx(fontSize) * 1.5;
   }
   ctx.textAlign = "left";
   for (const line of lines) {
     const widths = line.map((token) => {
-      ctx.font = `${token.hot ? 700 : 400} ${String(fontSize)}px ${CARD_FONT}`;
+      ctx.font = `${token.hot ? 700 : weight} ${String(fontSize)}px ${CARD_FONT}`;
       return ctx.measureText(token.text).width;
     });
     let x = left + width / 2 - widths.reduce((a, b) => a + b, 0) / 2;
     line.forEach((token, k) => {
-      ctx.font = `${token.hot ? 700 : 400} ${String(fontSize)}px ${CARD_FONT}`;
+      ctx.font = `${token.hot ? 700 : weight} ${String(fontSize)}px ${CARD_FONT}`;
       ctx.fillStyle = token.hot ? HOT : INK;
       ctx.fillText(token.text, x, y);
       x += widths[k] ?? 0;

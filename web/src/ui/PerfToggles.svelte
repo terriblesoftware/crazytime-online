@@ -3,6 +3,7 @@
   import { lookChooser } from "$ui/lookChooser.svelte";
   import { t } from "$i18n/en";
   import Lever from "$ui/Lever.svelte";
+  import { reading } from "$ui/reading.svelte";
   import SlideSwitch from "$ui/SlideSwitch.svelte";
 
   /**
@@ -31,7 +32,7 @@
       names={t.settings.backdropNames}
       pick={pickBackdrop}
       label={t.settings.backdrop}
-      cell={17}
+      cell={reading.bigText ? 23 : 17}
     />
     <span class="name">{t.settings.backdrop}</span>
   </div>
@@ -73,5 +74,16 @@
     font: 8px var(--font-pix);
     color: #cfc6e4;
     letter-spacing: 0.06em;
+  }
+  :global(:root.big-text) .toggles {
+    gap: 6px;
+  }
+  :global(:root.big-text) .name {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+  :global(:root.big-text) .look {
+    padding-inline: 4px;
+    font-size: 10px;
   }
 </style>

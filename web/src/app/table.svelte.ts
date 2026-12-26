@@ -35,6 +35,10 @@ export async function mountTable(
     $effect(() => {
       scene.setAnimations(session.settings.animations);
     });
+    $effect(() => {
+      const { bigText, plainLetters } = session.settings;
+      scene.setReading({ big: bigText, plain: plainLetters });
+    });
   });
   return {
     setModel: (lobby) => {

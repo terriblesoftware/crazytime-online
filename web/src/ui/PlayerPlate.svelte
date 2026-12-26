@@ -94,7 +94,7 @@
   small {
     display: block;
     font: 9px var(--font-pix);
-    color: #a99fc0;
+    color: var(--print);
   }
   .cards {
     display: flex;
@@ -106,6 +106,18 @@
     min-width: 2ch;
     font: 24px/0.9 var(--font-term);
     text-align: right;
+  }
+  :global(:root.big-text) .who {
+    font-size: 16px;
+  }
+  :global(:root.big-text) small {
+    font-size: 10px;
+    letter-spacing: -0.06em;
+    /* (its own breaks only) */
+    white-space: pre;
+  }
+  :global(:root.big-text) .cards b {
+    font-size: 30px;
   }
   .few b {
     color: var(--star);

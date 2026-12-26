@@ -5,47 +5,30 @@
   import Square from "$ui/Square.svelte";
   import AnomalyDialog from "$ui/AnomalyDialog.svelte";
   import SpectateDialog from "$ui/SpectateDialog.svelte";
+  import { reading } from "$ui/reading.svelte";
+  import { RULES_MAX, SIDE_MAX, sideLayout } from "$ui/sideLayout";
   import { anomaly, panel, spectate } from "$ui/panel.svelte";
 
   let { lobby }: { lobby: LobbyModel } = $props();
   let shell: HTMLElement | undefined = $state();
   let size = $state(0);
 
-  /**
-   * The rules column must stay readable (the rule being read is shown in it, on the screen under
-   * the rack, as wide as the column): at least RULES_MIN wide, the space it gives up included,
-   * and no wider than RULES_MAX (more only grows the machine under the rack). On a squarer screen
-   * the sidebar narrows first (SIDE_MAX down to SIDE_MIN), then the table gives up the rest; on a
-   * wide one nothing changes (D52, D98, D99).
-   */
-  const RULES_MIN = 356;
-  const RULES_MAX = 420;
-  const SIDE_MAX = 300;
-  /** (the tabs' names still fit, in the pixel font) */
-  const SIDE_MIN = 285;
-  /** the sidebar's margins */
-  const SIDE_MARGIN = 16;
-  let sideWidth = $state(SIDE_MAX);
+  // the columns beside the table (ui/sideLayout)
+  let side = $state({ width: SIDE_MAX, zoom: 1 });
 
-  // the square takes the full height, as long as the rules column keeps its narrowest
   $effect(() => {
     const element = shell;
     if (!element) return;
+    const larger = reading.largePanels;
+    const folded = panel.collapsed;
     const measure = () => {
-      const [width, height] = [element.clientWidth, element.clientHeight];
-      const full = height - 16;
-      // the sidebar narrows before the table shrinks
-      sideWidth = Math.max(SIDE_MIN, Math.min(SIDE_MAX, width - full - RULES_MIN - SIDE_MARGIN));
-      // folded away, it is as wide as it is folded
-      const side = element.querySelector<HTMLElement>(":scope > aside.side");
-      const sideOuter = panel.collapsed ? (side?.offsetWidth ?? 0) + SIDE_MARGIN : sideWidth + SIDE_MARGIN;
-      size = Math.max(260, Math.min(full, width - sideOuter - RULES_MIN));
+      const layout = sideLayout(element.clientWidth, element.clientHeight, { larger, folded });
+      side = layout.side;
+      size = layout.table;
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    const side = element.querySelector(":scope > aside.side");
-    if (side) observer.observe(side);
     return () => {
       observer.disconnect();
     };
@@ -57,7 +40,8 @@
   bind:this={shell}
   style:--square="{size}px"
   style:--rules-max="{RULES_MAX}px"
-  style:--side-width="{sideWidth}px"
+  style:--side-width="{side.width}px"
+  style:--side-zoom={side.zoom}
 >
   <Rules rules={lobby.game.rules} host={isHost(lobby)} waiting={lobby.game.match === null} />
   <main class="stage">

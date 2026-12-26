@@ -128,4 +128,8 @@
     text-align: center;
     max-width: 14ch;
   }
+  :global(:root.big-text) .name {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
 </style>

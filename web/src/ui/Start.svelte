@@ -172,6 +172,9 @@
     color: var(--faint);
     overflow-wrap: anywhere;
   }
+  :global(:root.big-text) .link {
+    font-size: 11px;
+  }
   .link:hover {
     color: var(--muted);
   }

@@ -16,6 +16,7 @@
   import { TEXTURE_CANVAS } from "$theme/art/canvas";
   import { paintScreensaver } from "$theme/art/screensaver";
   import { loadRuleArt } from "$theme/art/scans";
+  import { reading } from "$ui/reading.svelte";
   import { ruleWording } from "$ui/ruleWording";
   import { t } from "$i18n/en";
 
@@ -41,6 +42,7 @@
 
   $effect(() => {
     const text = thenText;
+    const large = reading.bigText;
     const wasOn = on;
     on = text !== null;
     if (on !== wasOn) switchedAt = performance.now();
@@ -51,12 +53,14 @@
     void Promise.all([
       loadRuleArt(wording.art),
       document.fonts.load('400 20px "Source Sans 3"'),
+      document.fonts.load('600 20px "Source Sans 3"'),
       document.fonts.load('700 20px "Source Sans 3"'),
       document.fonts.load('700 20px "Source Serif 4"'),
     ]).then(([art]) => {
       if (cancelled) return;
       const banner = wording.advanced ? t.ruleCards.advanced : null;
-      source = readSource(paintRuleCard(art, wording.box, wording.words, banner, wording.fine));
+      const how = wording.fine ? "fine" : large ? "large" : "card";
+      source = readSource(paintRuleCard(art, wording.box, wording.words, banner, how));
     });
     return () => {
       cancelled = true;

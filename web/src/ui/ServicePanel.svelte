@@ -1,6 +1,7 @@
 <script lang="ts">
   import { session } from "$app/session.svelte";
   import { t } from "$i18n/en";
+  import { SOURCE } from "$lib/source";
   import { VERSION } from "$lib/version";
   import { BAY_H, BAY_W, PIPE, paintBay } from "$theme/art/wall";
   import Engraved from "$ui/Engraved.svelte";
@@ -11,7 +12,6 @@
    * do come out, though, and there is a service bay behind it, with the version and a link to the source
    * code milled into its biggest pipe. Its room in the lobby tab is always there (ui/Sidebar.svelte).
    */
-  const SOURCE = "https://github.com/terriblesoftware/crazytime-online";
   const CORNERS = ["tl", "tr", "bl", "br"] as const;
   /** each screw stopped turning somewhere else */
   const SLOTS = [12, 71, 48, 105];

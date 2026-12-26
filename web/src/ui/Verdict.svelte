@@ -39,7 +39,7 @@
     top: 3cqmin;
     transform: translateX(-50%);
     z-index: 24;
-    width: min(64cqmin, 82%);
+    width: min(66cqmin, 86%);
     padding: 1.8cqmin 2.6cqmin;
     display: grid;
     gap: 0.8cqmin;
@@ -51,25 +51,29 @@
     }
   }
   .title {
-    font: 700 2.4cqmin var(--font-pix);
+    font: 700 2.7cqmin var(--font-pix);
     color: var(--star);
   }
   .text {
-    font-size: 2.1cqmin;
+    font-size: 2.45cqmin;
+    line-height: 1.3;
   }
   button {
     justify-self: start;
     padding: 0;
     border: 0;
     background: none;
-    font: 1.6cqmin var(--font-pix);
+    font: 1.9cqmin var(--font-pix);
     color: var(--accent);
   }
   .traces {
     display: grid;
     gap: 6px;
-    max-height: 46cqmin;
+    max-height: 54cqmin;
     overflow: auto;
+    /* grows with the table, like all else on it (ui/ErrorTrace) */
+    --trace: 2.05cqmin;
+    --trace-columns: 12cqmin 1fr;
   }
   .footer {
     display: flex;

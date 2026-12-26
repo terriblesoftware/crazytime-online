@@ -105,4 +105,7 @@
     inset: 0;
     background: radial-gradient(120% 100% at 50% 50%, transparent 55%, rgb(5 3 10 / 55%));
   }
+  :global(:root.strong-contrast) .space {
+    filter: brightness(0.35) saturate(0.6);
+  }
 </style>

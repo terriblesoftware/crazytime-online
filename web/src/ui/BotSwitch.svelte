@@ -4,6 +4,7 @@
   import type { BotLevel } from "$protocol/generated/BotLevel";
   import type { BotSkill } from "$protocol/generated/BotSkill";
   import BotSkillMark from "$ui/BotSkillMark.svelte";
+  import { reading } from "$ui/reading.svelte";
   import SlideSwitch from "$ui/SlideSwitch.svelte";
 
   /**
@@ -31,7 +32,7 @@
         {label}
         scale={i === 0}
         slim
-        cell={12}
+        cell={reading.bigText ? 15 : 12}
       />
     {/each}
   </span>

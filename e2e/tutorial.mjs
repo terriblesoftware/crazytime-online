@@ -38,7 +38,12 @@ const context = async (browser, name) => {
   });
   // ENDPOINT: another game server than the client's own default. The still background: drawing the
   // 3D one takes a headless browser so long that the tutorial would not end
-  const settings = { backdrop: "still", animations: !STILL };
+  // SETTINGS: more of them as JSON, such as {"bigText":true}
+  const settings = {
+    backdrop: "still",
+    animations: !STILL,
+    ...JSON.parse(process.env.SETTINGS ?? "{}"),
+  };
   if (process.env.ENDPOINT) settings.endpoint = process.env.ENDPOINT;
   await ctx.addInitScript((given) => {
     if (!localStorage.getItem("chaoz.settings"))

@@ -3,6 +3,9 @@
   import PlayerPlate from "$ui/PlayerPlate.svelte";
   import Knob from "$ui/Knob.svelte";
   import ServicePanel from "$ui/ServicePanel.svelte";
+  import WallPrint from "$ui/WallPrint.svelte";
+  import ReadingSwitches from "$ui/ReadingSwitches.svelte";
+  import { reading } from "$ui/reading.svelte";
   import WorksWindow from "$ui/WorksWindow.svelte";
   import { session } from "$app/session.svelte";
   import { isHost, isSpectating, playerName, type LobbyModel } from "$model/model";
@@ -142,7 +145,9 @@
       </ol>
     {:else if tab === "lobby"}
       <LobbyPanel {lobby} />
-      <div class="rest panel"><ServicePanel /></div>
+      <!-- (no room for a panel to open when all else is larger: what is behind it is on the wall then) -->
+      {#if reading.bigText || reading.largePanels}<WallPrint />
+      {:else}<div class="rest panel"><ServicePanel /></div>{/if}
     {:else if tab === "settings"}
       <h3 class="label">{t.rules.title}</h3>
       <div class="ruleset">
@@ -280,6 +285,8 @@
       </div>
       <h3 class="label controls-title">{t.sidebar.performance}</h3>
       <PerfToggles />
+      <h3 class="label controls-title">{t.sidebar.reading}</h3>
+      <ReadingSwitches />
       <h3 class="label controls-title">{t.sidebar.controls}</h3>
       <div class="keys">
         {#each t.controls as [key, what] (key)}<kbd>{key}</kbd><span>{what}</span>{/each}
@@ -344,7 +351,9 @@
   .side {
     /* narrower on squarer screens, so the rules column stays readable (ui/Game.svelte) */
     width: var(--side-width, 300px);
-    margin: 8px;
+    /* larger where there is room beside the table, or when asked for (ui/Game.svelte) */
+    zoom: var(--side-zoom, 1);
+    margin: calc(8px / var(--side-zoom, 1));
     display: grid;
     grid-template-rows: auto 1fr auto;
     min-height: 0;
@@ -382,10 +391,25 @@
       transform 60ms,
       box-shadow 60ms;
   }
+  :global(:root.big-text) .tabs {
+    gap: 2px;
+    padding-inline: 6px;
+  }
+  :global(:root.big-text) .tab {
+    color: #cfc6e4;
+    font-size: 10px;
+    letter-spacing: -0.02em;
+  }
   /* the fold key is only an arrow: it leaves the room to the named tabs */
   .tab.collapse {
     flex: 0 0 auto;
     padding: 6px 4px;
+  }
+  :global(:root.big-text) .tab.collapse {
+    padding-inline: 1px;
+  }
+  :global(:root.strong-contrast) .tab {
+    color: #fff;
   }
   .tab[aria-selected="true"] {
     transform: translateY(3px);
@@ -395,6 +419,10 @@
   }
   .tab[aria-selected="true"] svg {
     filter: drop-shadow(0 0 4px rgb(169 139 232 / 70%));
+  }
+  :global(:root.strong-contrast) .tab[aria-selected="true"] {
+    background: var(--accent);
+    color: #150a2e;
   }
   .tab:hover {
     color: var(--fg);
@@ -475,6 +503,9 @@
     font: 9px var(--font-pix);
     color: var(--muted);
   }
+  :global(:root.big-text) .ask {
+    font-size: 11px;
+  }
   .body {
     overflow: auto;
     /* room for a scrollbar, whether there is one or not (theme/scrollbars.ts) */
@@ -545,6 +576,9 @@
     border-left: 3px solid var(--frame);
     padding-left: 8px;
   }
+  :global(:root.big-text) .note {
+    font-size: 15px;
+  }
   .players {
     list-style: none;
     margin: 0 0 12px;
@@ -563,6 +597,13 @@
   .log li.trace {
     display: block;
     padding: 4px 0;
+  }
+  /* (a tag over its line, not beside it: the words get the whole width) */
+  :global(:root.big-text) .log {
+    --trace: 15.5px;
+    --trace-columns: 1fr;
+    --trace-gap: 3px;
+    --trace-tags: left;
   }
   .log li {
     display: grid;
@@ -587,6 +628,12 @@
     padding-top: 6px;
     font: 10px var(--font-pix);
     color: var(--star);
+  }
+  :global(:root.big-text) .log {
+    font-size: 21px;
+  }
+  :global(:root.big-text) .log li.round {
+    font-size: 12px;
   }
   .settings,
   fieldset {
@@ -613,6 +660,13 @@
     min-width: 0;
     width: 100%;
   }
+  :global(:root.big-text) .settings label {
+    font-size: 15px;
+  }
+  :global(:root.big-text) .settings :is(input, select) {
+    padding-block: 2px;
+    font-size: 23px;
+  }
   .settings :disabled {
     opacity: 0.55;
   }
@@ -635,9 +689,13 @@
   }
   .engrave {
     font: 8px var(--font-pix);
-    color: #8d83a8;
+    color: var(--print);
     letter-spacing: 0.08em;
     text-shadow: 0 1px 0 rgb(0 0 0 / 70%);
+  }
+  :global(:root.big-text) .engrave {
+    font-size: 11px;
+    letter-spacing: 0;
   }
   .console .row {
     display: grid;
@@ -663,6 +721,10 @@
   .lcd.small {
     font-size: 17px;
     color: #3d9c58;
+  }
+  :global(:root.big-text) .lcd.small {
+    color: var(--seg);
+    font-size: 20px;
   }
   /* the volume knobs and a built-in speaker, on one screwed-on plate */
   .speakerbox {
@@ -710,5 +772,8 @@
     grid-template-columns: auto 1fr;
     gap: 4px 10px;
     font-size: 13px;
+  }
+  :global(:root.big-text) .keys {
+    font-size: 15px;
   }
 </style>

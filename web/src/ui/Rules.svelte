@@ -91,6 +91,13 @@
     (drag.kind === "dragging" && drag.id === id && drag.from === from);
   /** how long the shredder takes to chew a card */
   const CHEW_MS = 1900;
+  /** and until it pulls in the next one of a pile (the server takes 40 messages a second at most) */
+  const NEXT_MS = 40;
+  /** cards of a pile that have yet to go in */
+  const pile: ReturnType<typeof setTimeout>[] = [];
+  $effect(() => () => {
+    for (const timer of pile) clearTimeout(timer);
+  });
 
   function select(id: number | null) {
     if (id === selectedId) return;
@@ -113,15 +120,27 @@
         return;
       case "chewing": {
         if (selectedId !== null && outcome.ids.includes(selectedId)) panel.rule = null;
-        const ms = session.settings.animations ? CHEW_MS : 0;
+        // (without animations they are gone at once: kept out of the rack until the server has answered)
+        const moving = session.settings.animations;
+        const ms = moving ? CHEW_MS : 400;
         session.sfx("shuffle");
-        if (ms > 0) setTimeout(() => session.sfx("shuffle"), ms * 0.5);
-        for (const id of outcome.ids) {
-          session.send({ RemoveRule: id });
-          setTimeout(() => {
-            shred({ type: "chewed", id });
-          }, ms);
-        }
+        const whole = ms + (outcome.ids.length - 1) * NEXT_MS;
+        if (moving)
+          for (let at = ms / 2; at < whole; at += ms / 2) setTimeout(() => session.sfx("shuffle"), at);
+        outcome.ids.forEach((id, turn) => {
+          const goIn = () => {
+            // (all the rules may have been reset meanwhile)
+            if (rules.some((r) => r.id === id)) session.send({ RemoveRule: id });
+            setTimeout(() => {
+              shred({ type: "chewed", id });
+            }, ms);
+          };
+          if (turn === 0) {
+            goIn();
+            return;
+          }
+          pile.push(setTimeout(goIn, turn * NEXT_MS));
+        });
         return;
       }
     }
@@ -441,9 +460,16 @@
         <span aria-hidden="true"></span>
       {/if}
       <div class="throat">
-        <!-- cards in the slot, side by side: only the part above the slot shows -->
+        <!-- cards in the slot, in layers, the newest in front: only the part above the slot shows -->
         {#each fed as { card, rule } (card.id)}
-          <div class="feeder" style:--spot={card.spot} aria-hidden="true">
+          <div
+            class="feeder"
+            style:--x={card.lie.x}
+            style:--lean="{card.lie.lean * 6}deg"
+            style:--sunk="{12 + card.lie.depth * 18}%"
+            style:--wait="{card.turn * NEXT_MS}ms"
+            aria-hidden="true"
+          >
             <div class="card rule-card fed-card" class:chewing={card.phase === "chewing"}>
               <RuleFace text={rule.criteria.english} side="criteria" />
             </div>
@@ -995,15 +1021,14 @@
     cursor: pointer;
     --card: 76px;
   }
-  /* three spots across the slot: left, middle, right */
+  /* anywhere along the slot; what is under its edge is inside the wall */
   .feeder {
     position: absolute;
-    left: calc(16% + var(--spot) * 34%);
+    left: calc(var(--x) * (100% - var(--card)));
     bottom: 50%;
     width: var(--card);
     height: var(--card);
-    transform: translateX(-50%);
-    overflow: hidden;
+    clip-path: inset(-40px -20px 0);
     pointer-events: none;
     z-index: 5;
   }
@@ -1011,25 +1036,22 @@
     inset: 0;
     font-size: 8px;
     cursor: default;
-    animation: offer 200ms steps(3) both;
-    transform: translateY(14%);
+    animation: offer 200ms steps(3) backwards;
+    transform: translateY(var(--sunk)) rotate(var(--lean));
   }
   @keyframes offer {
     from {
-      transform: translateY(-30%);
+      transform: translateY(-30%) rotate(var(--lean));
     }
   }
   .fed-card.chewing {
     animation:
-      chew 1900ms steps(16) forwards,
-      judder 120ms steps(2) infinite;
+      chew 1900ms var(--wait) steps(16) forwards,
+      judder 120ms var(--wait) steps(2) infinite;
   }
   @keyframes chew {
-    from {
-      transform: translateY(14%);
-    }
     to {
-      transform: translateY(100%);
+      transform: translateY(112%) rotate(var(--lean));
     }
   }
   @keyframes judder {

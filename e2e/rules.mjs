@@ -102,8 +102,9 @@ await wall.screenshot({ path: `${out}/8-chewing.png` });
 await page.waitForFunction((n) => globalThis.__session.model.lobby.game.rules.length === n, before, { timeout: 5000 }).catch(() => fail("shred did not remove the rule"));
 await page.waitForTimeout(500);
 
-// three cards fit in the slot side by side; one confirmation shreds them all
-for (let i = 0; i < 3; i++) {
+// any number of cards stand in the slot, in layers; one confirmation shreds them all
+const PILE = 7;
+for (let i = 0; i < PILE; i++) {
   await send(page, "AddNewRule");
   await page.waitForTimeout(300);
   await page.keyboard.press("Escape");
@@ -114,12 +115,12 @@ const three = await ruleCount();
 await page
   .waitForFunction((n) => document.querySelectorAll(".rack [data-rule]").length === n, three, { timeout: 15000 })
   .catch(() => fail("the new rules never landed in the rack"));
-for (let i = 0; i < 3; i++) {
+for (let i = 0; i < PILE; i++) {
   await dragTo(page.locator(".rack [data-rule]").last(), page.locator(".shredder"));
   await page.waitForTimeout(250);
 }
-if ((await page.locator(".shredder .feeder").count()) !== 3) fail("three cards should wait side by side");
-await wall.screenshot({ path: `${out}/10-three.png` });
+if ((await page.locator(".shredder .feeder").count()) !== PILE) fail("all of the cards should wait in the slot");
+await wall.screenshot({ path: `${out}/10-pile.png` });
 // a shredded card never shows up in the rack again, not even for a moment
 await page.evaluate(() => {
   const racked = () => [...document.querySelectorAll(".rack .cell[data-slot]")].map((c) => c.dataset.slot);
@@ -134,7 +135,7 @@ await page.evaluate(() => {
   look();
 });
 await page.locator(".shredder .key.yes").click();
-await page.waitForFunction((n) => globalThis.__session.model.lobby.game.rules.length === n - 3, three, { timeout: 6000 }).catch(() => fail("not all three were shredded"));
+await page.waitForFunction((n) => globalThis.__session.model.lobby.game.rules.length === n, three - PILE, { timeout: 6000 }).catch(() => fail("not all of them were shredded"));
 await page.waitForFunction(() => !document.querySelector(".shredder .feeder"), null, { timeout: 6000 }).catch(() => fail("cards stuck in the shredder"));
 await page.waitForTimeout(500);
 if (await page.evaluate(() => globalThis.__racked.back)) fail("a shredded card came back to the rack");

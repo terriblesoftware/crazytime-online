@@ -64,9 +64,9 @@ switched on with the rule's red effect card (text snapped to crisp pixels) while
 swapping cards keeps it on; it never changes size. Clicking a rule moves it into the reader (its rack slot stays empty); clicking the bare
 wall, the card itself or Esc ejects it; clicking another rule swaps it; hovering does nothing. Cards
 can be picked up and dragged (the card follows the pointer, `$input/cardDrag`) into the reader or the
-shredder: an open thin slot, wide enough for three cards side by side (host; the two built-in rules
+shredder: an open thin slot that takes any number of cards, in layers, each at a scattered place (host; the two built-in rules
 are refused). Clicking the shredder feeds it
-the card in the reader. Either way the card waits in the slot (up to three at once; one answer covers all waiting cards) while a green ✓ and a red ✗ key appear on
+the card in the reader. Either way the card waits in the slot (one answer covers all waiting cards, which then go in one after the other) while a green ✓ and a red ✗ key appear on
 the blank metal beside it, with an "Are you sure?" note popping out above them; on ✓ the card is
 pulled into the wall jerkily (nothing comes out: the shredder is inside the wall) and its rack slot
 goes at once, and so does the rule: a shredded card never comes back (`$input/shredder`). Then a cooling grille. ADD RULE pushes a card back out of the
@@ -599,7 +599,8 @@ most 0.3 table sizes out; the hands, the red warning and the confetti belong to 
 from its top, over the table as before (`lib/tableRoom`). A canvas that gets a new size is drawn again at once, and what is costly to fit to
 the window waits until its edge rests (`zoom.settled`), so dragging it neither flashes nor stutters · D126 (user, 2026-12-26)
 both hands: the right one stays where one hand is, and the left joins it on its left; the whole corner under and beside the
-ERROR button is the button's, so reaching for it never raises the hands · D81 performance switches
+ERROR button is the button's, so reaching for it never raises the hands · D127 (user, 2026-12-26) the shredder takes any number of cards:
+each stands at a quasi-random place along the slot, a little askew, the newest in front (`$input/shredder`) · D81 performance switches
 (background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also makes the background a still picture, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

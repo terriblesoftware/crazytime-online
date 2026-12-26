@@ -66,9 +66,10 @@ async function open(look) {
     );
     const m = await page.evaluate(() => {
       const box = (el) => el?.getBoundingClientRect();
-      // the table's square (its column may be wider: the table sits in the middle of it)
-      const stage = box(document.querySelector(".square"));
-      const canvas = document.querySelector(".stage canvas");
+      // the room between the panels: the canvas fills it, with the table's square in its middle
+      const stage = box(document.querySelector(".room"));
+      const square = box(document.querySelector(".square"));
+      const canvas = document.querySelector(".square .stage canvas");
       const c = box(canvas);
       const side = box(document.querySelector("aside.side"));
       const rack = box(document.querySelector(".rack"));
@@ -78,6 +79,7 @@ async function open(look) {
       const scrolls = rackEl ? rackEl.scrollHeight > rackEl.clientHeight + 1 : false;
       return {
         stage: stage && [stage.left, stage.right, stage.top, stage.bottom],
+        square: square && [square.left, square.right, square.top, square.bottom],
         canvas: c && [c.left, c.right, c.top, c.bottom, c.width, c.height],
         buffer: canvas && [canvas.width, canvas.height],
         side: side && side.left,
@@ -106,7 +108,11 @@ async function open(look) {
     const [cl, cr, ct, cb, cw, ch] = m.canvas;
     if (cr > m.side + 1) problems.push(`${at}: the table runs under the sidebar (${cr} > ${m.side})`);
     if (cl < m.stage[0] - 1 || cr > m.stage[1] + 1)
-      problems.push(`${at}: the table is wider than its square`);
+      problems.push(`${at}: the table is wider than its room`);
+    const [sl, sr, st, sb] = m.square;
+    if (Math.abs(sr - sl - (sb - st)) > 1) problems.push(`${at}: the table is not square`);
+    if (Math.abs(sl + sr - m.stage[0] - m.stage[1]) > 3 || Math.abs(st + sb - m.stage[2] - m.stage[3]) > 3)
+      problems.push(`${at}: the table is not in the middle of its room`);
     // the rules column: wide enough for two cards side by side, never so wide it squeezes the rack
     const rulesWidth = m.rulesWidth / m.zoom;
     if (rulesWidth < 335 || rulesWidth > 425)
@@ -116,7 +122,7 @@ async function open(look) {
     if (cb > m.viewport[1] + 1 || ct < -1) problems.push(`${at}: the table is cut off at the top or bottom`);
     if (Math.abs(cw - (m.stage[1] - m.stage[0])) > 2)
       problems.push(
-        `${at}: the table does not fill its square (${cw.toFixed(0)} of ${(m.stage[1] - m.stage[0]).toFixed(0)})`,
+        `${at}: the table does not fill its room (${cw.toFixed(0)} of ${(m.stage[1] - m.stage[0]).toFixed(0)})`,
       );
     // drawn at its real size: the buffer is the shown size times the screen density
     const expected = Math.round(cw * Math.min(2, m.dpr));
@@ -132,6 +138,38 @@ async function open(look) {
     }
     await page.screenshot({ path: `${out}/classic-${at}.png` });
   }
+  // while the window's edge is dragged, nothing is blank: a canvas that got a new size is drawn again
+  // before the browser shows it (the observers here come after the page's own, in the same frame)
+  await page.evaluate(() => {
+    globalThis.__blank = { seen: 0, blank: [] };
+    const small = document.createElement("canvas");
+    small.width = small.height = 24;
+    const ctx = small.getContext("2d", { willReadFrequently: true });
+    const look = new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        ctx.clearRect(0, 0, 24, 24);
+        ctx.drawImage(target, 0, 0, 24, 24);
+        const px = ctx.getImageData(0, 0, 24, 24).data;
+        let light = 0;
+        for (let i = 0; i < px.length; i += 4) light += px[i] + px[i + 1] + px[i + 2];
+        globalThis.__blank.seen++;
+        if (light < 24 * 24 * 6) globalThis.__blank.blank.push(target.className || "table");
+      }
+    });
+    // (each is reported once when it is first observed: that one does not count)
+    for (const c of document.querySelectorAll(".square .stage canvas, canvas.painted")) look.observe(c);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => (globalThis.__blank = { seen: 0, blank: [] })),
+    );
+  });
+  await page.waitForTimeout(300);
+  for (let i = 0; i < 20; i++) {
+    await page.setViewportSize({ width: 1440 - i * 13, height: 900 - (i % 5) * 17 });
+    await page.waitForTimeout(50);
+  }
+  const { seen, blank } = await page.evaluate(() => globalThis.__blank);
+  if (seen < 10) problems.push(`dragging the edge: only ${seen} new sizes were seen`);
+  if (blank.length) problems.push(`dragging the edge: blank ${blank.length} of ${seen} times (${[...new Set(blank)]})`);
   problems.push(...errors.map((e) => `classic: ${e}`));
   await browser.close();
 }

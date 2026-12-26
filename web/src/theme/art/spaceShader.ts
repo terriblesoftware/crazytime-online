@@ -185,17 +185,15 @@ export function startSpaceShader(
     const rect = canvas.getBoundingClientRect();
     const w = Math.max(1, Math.round(rect.width * scale));
     const h = Math.max(1, Math.round(rect.height * scale));
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-      gl.viewport(0, 0, w, h);
-    }
     gl.uniform2f(uRes, w, h);
+    if (canvas.width === w && canvas.height === h) return;
+    canvas.width = w;
+    canvas.height = h;
+    gl.viewport(0, 0, w, h);
+    // (a new size wipes the canvas: drawn again before the browser shows it)
+    draw();
   };
-  const observer = new ResizeObserver(() => {
-    resize();
-    if (options.still || options.time !== undefined) draw();
-  });
+  const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   resize();
 

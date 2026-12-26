@@ -7,6 +7,8 @@
  * wider one the sidebar is drawn larger into the room that is left over, up to ZOOM_MAX, and with
  * `larger` (ui/reading) always that large: then the table gives up the room (D123). Pure; tested.
  */
+import { TABLE_MARGIN } from "$lib/tableRoom";
+
 const RULES_MIN = 356;
 export const RULES_MAX = 420;
 export const SIDE_MAX = 300;
@@ -17,8 +19,6 @@ const SIDE_FOLDED = 62;
 /** the sidebar's margins: as wide however large it is drawn */
 const SIDE_MARGIN = 16;
 const ZOOM_MAX = 1.3;
-/** the table's */
-const TABLE_MARGIN = 16;
 const TABLE_MIN = 260;
 
 export interface SideLayout {

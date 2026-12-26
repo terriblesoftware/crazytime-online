@@ -36,7 +36,7 @@
   {#if burst}
     {#each bits as b, i (i)}
       <!-- sideways at one speed, and up and down as thrown: together an arc -->
-      <span class="aside" style:--x="{b.x}cqmin" style:--wait="{b.delay}ms">
+      <span class="aside" style:--x={b.x} style:--wait="{b.delay}ms">
         <span class="thrown" style:--up="{-b.up}cqmin">
           <svg
             viewBox="0 0 8 8"
@@ -53,16 +53,17 @@
 </div>
 
 <style>
+  /* all over the room (ui/Square); the rays round the plate only */
   .shower {
     position: absolute;
-    inset: 0;
+    inset: calc(-1 * var(--room-y)) calc(-1 * var(--room-x));
     z-index: 21;
     overflow: hidden;
     pointer-events: none;
   }
   .rays {
     position: absolute;
-    inset: 0;
+    inset: var(--room-y) var(--room-x);
     background: repeating-conic-gradient(rgb(160 120 255 / 24%) 0 9deg, transparent 9deg 24deg);
     mask: radial-gradient(#000 20%, transparent 62%);
     animation: spin 40s steps(240) infinite;
@@ -76,7 +77,7 @@
   .aside {
     position: absolute;
     left: 50%;
-    top: 33%;
+    top: calc(33cqmin + var(--room-y));
     /* (gone before and after, also with animations off) */
     visibility: hidden;
     --time: 1900ms;
@@ -99,7 +100,7 @@
     }
     to {
       visibility: visible;
-      transform: translateX(var(--x));
+      transform: translateX(calc(var(--x) * (1cqmin + var(--room-x) / 50)));
     }
   }
   @keyframes thrown {
@@ -111,7 +112,7 @@
       animation-timing-function: cubic-bezier(0.45, 0, 0.8, 0.7);
     }
     to {
-      transform: translateY(76cqmin);
+      transform: translateY(calc(76cqmin + var(--room-y)));
     }
   }
   @keyframes turn {

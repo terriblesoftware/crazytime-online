@@ -63,9 +63,6 @@
   .stage {
     /* (what is centred on the table hangs in here: ui/RuleReveal) */
     position: relative;
-    display: grid;
-    place-items: center;
     min-width: 0;
-    padding: 8px 0;
   }
 </style>

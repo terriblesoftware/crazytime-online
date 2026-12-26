@@ -24,7 +24,7 @@ const dom = async () => page.evaluate(() => ({
   between: !!document.querySelector(".between, .wait"),
   lcdSvg: !!document.querySelector(".lcd svg"),
   errorDisabled: document.querySelector(".error-button")?.disabled,
-  canvases: document.querySelectorAll(".stage canvas").length,
+  canvases: document.querySelectorAll(".square .stage canvas").length,
   active: document.activeElement?.tagName,
 }));
 console.log("before", JSON.stringify(await dom()));
@@ -40,7 +40,7 @@ for (let i = 0; i < 6; i++) {
 }
 await page.screenshot({ path: process.argv[2] ?? "probe.png" });
 const scene = await page.evaluate(() => {
-  const c = document.querySelector(".stage canvas");
+  const c = document.querySelector(".square .stage canvas");
   return c ? { w: c.width, h: c.height, cssW: c.clientWidth, cssH: c.clientHeight } : null;
 });
 console.log("canvas", JSON.stringify(scene));

@@ -60,7 +60,20 @@ const drawn = async () => {
           small.width = small.height = 50;
           const ctx = small.getContext("2d");
           globalThis.__table.render?.();
-          ctx.drawImage(c, 0, 0, 50, 50);
+          // (the canvas fills the room between the panels: only the square with the table in it)
+          const table = document.querySelector(".square").getBoundingClientRect();
+          const k = c.width / r.width;
+          ctx.drawImage(
+            c,
+            (table.left - r.left) * k,
+            (table.top - r.top) * k,
+            table.width * k,
+            table.height * k,
+            0,
+            0,
+            50,
+            50,
+          );
           const px = ctx.getImageData(0, 0, 50, 50).data;
           let full = 0;
           for (let i = 3; i < px.length; i += 4) if (px[i] > 200) full++;

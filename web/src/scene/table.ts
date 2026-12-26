@@ -1,4 +1,5 @@
 import { SHORTEST_FRAME_MS } from "$lib/frames";
+import { tableRoom, type TableRoom } from "$lib/tableRoom";
 import { t } from "$i18n/en";
 import {
   Application,
@@ -188,6 +189,8 @@ export class TableScene {
 
   #frames = 0;
   #size = 0;
+  /** the room it is in: the square lies in the middle of the canvas, which fills all of it */
+  #room: TableRoom = tableRoom(0, 0);
   #seats: SeatView[] = [];
   #geometry: Geometry = geometry(3);
   #lobby: LobbyModel | null = null;
@@ -281,8 +284,12 @@ export class TableScene {
           const p = this.#revealedPoint(this.#seatIndex(player));
           const rect = this.#app.canvas.getBoundingClientRect();
           // table units to client px (the page may be zoomed: the canvas shows bigger than its size)
-          const k = (this.#size / 100) * this.#zoom(rect);
-          return { x: rect.left + p.x * k, y: rect.top + p.y * k };
+          const zoom = this.#zoom(rect);
+          const k = (this.#size / 100) * zoom;
+          return {
+            x: rect.left + this.#room.left * zoom + p.x * k,
+            y: rect.top + this.#room.top * zoom + p.y * k,
+          };
         },
         lifted: () => this.#peek?.player ?? null,
         holding: (player: PlayerId) => this.#overRevealedPile(player),
@@ -393,16 +400,22 @@ export class TableScene {
         Math.abs(app.renderer.resolution - resolution) > 0.01;
       // through resize(), so the pointer events learn the resolution too (setting
       // renderer.resolution alone left them mapping pointers at the old one)
-      if (stale) app.renderer.resize(width, height, resolution);
+      if (!stale) return;
+      app.renderer.resize(width, height, resolution);
       scene.#layout();
+      // a new size wipes the canvas: drawn again at once, before the browser shows it, or the table
+      // would be gone for a frame (and while the window is dragged, all the time)
+      app.render();
     };
     const observer = new ResizeObserver(fit);
     observer.observe(host);
-    // after the layout has caught up with a window resize
+    // a frame later: by then the layout has caught up, and mostly the observer has seen to it already
     let pending = 0;
     const onWindow = () => {
       cancelAnimationFrame(pending);
-      pending = requestAnimationFrame(fit);
+      pending = requestAnimationFrame(() => {
+        pending = requestAnimationFrame(fit);
+      });
     };
     addEventListener("resize", onWindow);
     const stopArt = onCardArt((name) => {
@@ -460,13 +473,14 @@ export class TableScene {
   }
 
   /**
-   * a client point (pointer events) in the canvas's own pixels: the page may be zoomed to fit the
-   * screen (ui/zoom), so the canvas can show bigger or smaller than its size
+   * a client point (pointer events) in the square's own pixels, from its top left corner: the page may
+   * be zoomed to fit the screen (ui/zoom), so the canvas can show bigger or smaller than its size
    */
   #local(clientX: number, clientY: number): { x: number; y: number } {
     const rect = this.#app.canvas.getBoundingClientRect();
     const zoom = this.#zoom(rect);
-    return { x: (clientX - rect.left) / zoom, y: (clientY - rect.top) / zoom };
+    const { left, top } = this.#room;
+    return { x: (clientX - rect.left) / zoom - left, y: (clientY - rect.top) / zoom - top };
   }
 
   /** client px per canvas px (the canvas is not square: compare like with like, its widths) */
@@ -492,14 +506,14 @@ export class TableScene {
     return Math.abs(x / k - 50) <= half && Math.abs(y / k - 50) <= half;
   }
 
-  /** top edge of your own hidden pile as a fraction of the canvas height (0 = top), if seated */
+  /** top edge of your own hidden pile as a fraction of the square's height (0 = top), if seated */
   ownPileTop(): number | null {
     const b = this.#ownPileBounds;
     return b && this.#size > 0 ? b.y / this.#size : null;
   }
 
   /**
-   * where the things on the table lie, in the canvas's own pixels, for the tutorial: the stop card,
+   * where the things on the table lie, in the square's own pixels, for the tutorial: the stop card,
    * and of each seat its pile (yours: "pile"), the cards it has laid and the time it is saying
    */
   spots(): Spot[] {
@@ -604,12 +618,16 @@ export class TableScene {
   // ---------------------------------------------------------------- layout & static drawing
 
   #layout(): void {
-    const size = Math.min(this.#app.screen.width, this.#app.screen.height);
+    const room = tableRoom(this.#app.screen.width, this.#app.screen.height);
+    const { size, out } = room;
     if (size <= 0) return;
+    this.#room = room;
     this.#size = size;
     this.#world.scale.set(size / 100);
+    this.#world.position.set(room.left, room.top);
+    this.#overlay.position.set(room.left, room.top);
     // the clock's ring spans 74 of the canvas's 96 pixels
-    this.#portal.position.set(size * 0.005, size * 0.005);
+    this.#portal.position.set(size * 0.005 - out.x, size * 0.005 - out.y);
     this.#portal.width = size * 0.2;
     this.#portal.height = (size * 0.2 * PORTAL_H) / PORTAL_W;
     this.#drawFelt();
@@ -1031,7 +1049,9 @@ export class TableScene {
 
   #poolPoint(): Point {
     const c = this.#geometry.card;
-    return { x: 100 - 3.5 - c / 2, y: 3.5 + c / 2 };
+    const { size, out } = this.#room;
+    const k = size > 0 ? 100 / size : 0;
+    return { x: 100 - 3.5 - c / 2 + out.x * k, y: 3.5 + c / 2 - out.y * k };
   }
 
   // ---------------------------------------------------------------- textures

@@ -63,8 +63,9 @@
 <style>
   .unit {
     position: absolute;
-    left: 2cqmin;
-    bottom: 2cqmin;
+    /* in the corner of the whole room, not of the square (ui/Square) */
+    left: calc(2cqmin - var(--out-x));
+    bottom: calc(2cqmin - var(--out-y));
     z-index: 8;
     width: 18cqmin;
     aspect-ratio: 1;

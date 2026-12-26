@@ -70,7 +70,8 @@
 <style>
   .hands {
     position: absolute;
-    inset: auto 0 0 0;
+    /* they rise from the bottom of the whole room (ui/Square) */
+    inset: auto 0 calc(-1 * var(--room-y)) 0;
     height: 0;
     /* above the clock: palm-up wins over clock clicks (D65) */
     z-index: 9;
@@ -83,18 +84,13 @@
     transform: translate(-50%, 115%);
     transition: transform 200ms cubic-bezier(0.2, 1.35, 0.4, 1);
   }
-  /* one hand hits in the middle; both hands spread around it */
+  /* one hand hits in the middle and stays there; the other joins it on the left, with room to the
+     ERROR button beyond (it ends at 20%) */
   .slot.left {
-    left: 39%;
+    left: 33%;
   }
   .slot.right {
     left: 50%;
-    transition:
-      transform 200ms cubic-bezier(0.2, 1.35, 0.4, 1),
-      left 200ms;
-  }
-  .double .slot.right {
-    left: 61%;
   }
   .open .slot.right,
   .double .slot.left {
@@ -141,9 +137,6 @@
   }
   .open .label {
     opacity: 1;
-  }
-  .double .label {
-    left: 69%;
   }
   .palm .label {
     left: 67%;

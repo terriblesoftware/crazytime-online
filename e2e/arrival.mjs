@@ -34,7 +34,7 @@ await host("space", [
   [".arrival.opening", "3-opening"],
   [".arrival", "4-lobby", "detached"],
 ]);
-if ((await page.locator(".square .space-canvas").count()) !== 1) fail("3D: the lobby should show the 3D space");
+if ((await page.locator(".room .space-canvas").count()) !== 1) fail("3D: the lobby should show the 3D space");
 
 await host("painted", [
   [".arrival .door canvas", "1-door"],

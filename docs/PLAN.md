@@ -86,6 +86,7 @@ these. Esc, the × or a click outside goes back. Classic look only.
   you at the bottom, next player to your left. Per seat: hidden pile (edges stepped toward owner) and
   revealed pile in front (only top face visible). No names/counts at seats. Card size shrinks above 8.
 - **Centre target** same size as cards, no icon; hover raises your right hand; click = Single hit (D55).
+- The corners are those of the whole room between the panels, not of the square (D125).
 - **Portal clock** top-left: decorative; speeds up and pulses in the last 4 s (D17, D37). It gives
   nothing away about the counting (D101).
 - **Card pool** top-right. **ERROR** button bottom-left (D20). **Count clock** bottom-right (D47, D50).
@@ -99,12 +100,12 @@ unrepresentable values (e.g. 15:50, 20:00) shown red and never sent. `N` or `T` 
 Enter / card button = say + lay; Shift+Enter / megaphone = say only; empty + lay = lay only; Esc = off.
 
 ### Hit gesture (D16, D48, D56, D65, D66)
-Hidden by default. Cursor enters the bottom trigger strip (~6.5 % of the square) → hands rise at fixed
+Hidden by default. Cursor enters the trigger strip along the bottom of the room (~6.5 % of the square) → hands rise at fixed
 positions. Zones by x: left (to the edge) = **both hands**, middle = **one hand**, right = **palm up**
 (right hand rolls 180° around its pinky edge, ending one hand-width further right). The hands only open in
 the left/middle zones; palm up is reached only by sliding right from an open hand, so reaching down for the
 clock never raises them (user feedback, 2026-12-05). Click = hit; rising above the top of your own pile
-closes. Priorities: ERROR button always wins (hands step aside over it); palm-up wins over the clock once
+closes. Priorities: ERROR button always wins (hands step aside over it, and in all of its corner, D126); palm-up wins over the clock once
 open; clicking your own pile wins over a hit. In-game, LEAVE LOBBY (with confirm) sits at the bottom of the
 sidebar.
 
@@ -591,12 +592,19 @@ panel (the table gives the room), plain letters (Inter, sized to stand in for ea
 the messages on the table are larger, and on a screen with room to spare beside the table the side panel is drawn up to 1.3
 times as large (`ui/sideLayout`; only the screen's shape decides, never the state) · D124
 (user, 2026-12-26) the background switch has two positions, 3D and ART; its third, the still painting, is what animations off
-shows, and the switch is locked then (it keeps what was picked). Who had picked the still one gets the moving painting · D81 performance switches
+shows, and the switch is locked then (it keeps what was picked). Who had picked the still one gets the moving painting · D125
+(user, 2026-12-26) the game view stays a square of the same size, but space goes on past it and fills everything between the
+panels. What hung in the square's corners (portal clock, card pool, ERROR, count clock) hangs in the corners of that room, at
+most 0.3 table sizes out; the hands, the red warning and the confetti belong to the room's edges too, and the round sign hangs
+from its top, over the table as before (`lib/tableRoom`). A canvas that gets a new size is drawn again at once, and what is costly to fit to
+the window waits until its edge rests (`zoom.settled`), so dragging it neither flashes nor stutters · D126 (user, 2026-12-26)
+both hands: the right one stays where one hand is, and the left joins it on its left; the whole corner under and beside the
+ERROR button is the button's, so reaching for it never raises the hands · D81 performance switches
 (background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also makes the background a still picture, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long
-as with animations; checked by e2e/stillplay.mjs and the suite with STILL=1). The 3D space is drawn at the size it is shown (at a table only the square
-game view), with only the ships in the air in its scene; space and the portal clock are drawn at most
+as with animations; checked by e2e/stillplay.mjs and the suite with STILL=1). The 3D space is drawn at the size it is shown (at a table only the room
+between the panels), with only the ships in the air in its scene; space and the portal clock are drawn at most
 about 60 times a second, also on faster screens (lib/frames.ts) · D74 hand sprites from inspiration/hand.png + upside_down_hand.png; palm side paler.
 
 ## Appendix B — Sources

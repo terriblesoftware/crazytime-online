@@ -2,6 +2,7 @@
   import { session } from "$app/session.svelte";
   import { mountTable, type TableHandle } from "$app/table.svelte";
   import { isSpectating, mySeat, playerName, type LobbyModel } from "$model/model";
+  import { tableRoom } from "$lib/tableRoom";
   import { CLOCK_OFF, type ClockEvent } from "$input/clock";
   import { HANDS_CLOSED, handsOnClick, handsOnMove, type HandMenu as HandMenuState } from "$input/hands";
   import type { HitType } from "$protocol/generated/HitType";
@@ -26,6 +27,10 @@
   let { lobby }: { lobby: LobbyModel } = $props();
 
   let square: HTMLElement | undefined = $state();
+  /** all there is between the panels: space fills it, the square lies in the middle of it (D125) */
+  let width = $state(0);
+  let height = $state(0);
+  const room = $derived(tableRoom(width, height));
   let stage: HTMLElement | undefined = $state();
   let errorButton: HTMLElement | undefined = $state();
   let slams = $state(0);
@@ -148,19 +153,16 @@
     const overError = (() => {
       const b = errorButton?.getBoundingClientRect();
       if (!b) return false;
-      const pad = 8;
-      return (
-        event.clientX >= b.left - pad &&
-        event.clientX <= b.right + pad &&
-        event.clientY >= b.top - pad &&
-        event.clientY <= b.bottom + pad
-      );
+      // the whole corner is the button's, also under and beside it: reaching for one never raises the other
+      const pad = 12;
+      return event.clientX <= b.right + pad && event.clientY >= b.top - pad;
     })();
     hands = handsOnMove(
       hands,
       {
         x: (event.clientX - rect.left) / rect.width,
         y: (event.clientY - rect.top) / rect.height,
+        bottom: room.size > 0 ? 1 + room.top / room.size : 1,
         overErrorButton: overError,
         closeAt: table?.ownPileTop() ?? undefined,
       },
@@ -216,109 +218,123 @@
 {/snippet}
 
 <div
-  class="square"
-  data-tutorial="table"
-  class:late={play.urgency > 0}
-  class:pulse={play.pulse % 2 === 1}
-  class:pulse2={play.pulse > 0 && play.pulse % 2 === 0}
-  bind:this={square}
-  onpointermove={pointer}
-  onpointerleave={() => (hands = viaTarget ? hands : HANDS_CLOSED)}
-  onpointerdown={click}
-  role="application"
-  aria-label={t.game.table}
+  class="room"
+  bind:clientWidth={width}
+  bind:clientHeight={height}
+  style:--room-x="{room.left}px"
+  style:--room-y="{room.top}px"
+  style:--out-x="{room.out.x}px"
+  style:--out-y="{room.out.y}px"
 >
   <SpaceBackdrop vignette={false} />
-  <div class="stage" bind:this={stage}></div>
-  {#each spots as { name, x, y, w, h, turn, round } (name)}
-    <span
-      class="spot"
-      data-tutorial={name}
-      data-turn={turn}
-      data-round={round}
-      style:left="{x - w / 2}px"
-      style:top="{y - h / 2}px"
-      style:width="{w}px"
-      style:height="{h}px"
-      style:rotate="{turn}rad"
-      aria-hidden="true"
-    ></span>
-  {/each}
+  <div
+    class="square"
+    style:left="{room.left}px"
+    style:top="{room.top}px"
+    style:width="{room.size}px"
+    style:height="{room.size}px"
+    data-tutorial="table"
+    class:late={play.urgency > 0}
+    class:pulse={play.pulse % 2 === 1}
+    class:pulse2={play.pulse > 0 && play.pulse % 2 === 0}
+    bind:this={square}
+    onpointermove={pointer}
+    onpointerleave={() => (hands = viaTarget ? hands : HANDS_CLOSED)}
+    onpointerdown={click}
+    role="application"
+    aria-label={t.game.table}
+  >
+    <div class="stage" bind:this={stage}></div>
+    {#each spots as { name, x, y, w, h, turn, round } (name)}
+      <span
+        class="spot"
+        data-tutorial={name}
+        data-turn={turn}
+        data-round={round}
+        style:left="{x - w / 2}px"
+        style:top="{y - h / 2}px"
+        style:width="{w}px"
+        style:height="{h}px"
+        style:rotate="{turn}rad"
+        aria-hidden="true"
+      ></span>
+    {/each}
 
-  {#if seat}
-    <ErrorButton bind:root={errorButton} disabled={!canAct} press={report} {slams} />
-    <Clock
-      clock={play.clock}
-      shake={play.shake}
-      turnOn={() => apply({ type: "toggle-on" })}
-      submit={(lay: boolean) => apply({ type: "submit", lay })}
-      behind={hands.kind === "open"}
-      won={play.canWin ? () => play.declareWin() : undefined}
-    />
-    <HandMenu menu={hands} skin={mySkin} />
-  {:else if match || watching}
-    <!-- watching (by choice, or dealt in from the next match): no error button, no clock -->
-    <div class="banner pix">{watching ? t.game.watching : t.game.spectating}</div>
-  {:else}
-    <!-- in the lobby the same controls are already there, just inert, so nothing pops up later -->
-    <ErrorButton bind:root={errorButton} disabled={true} press={report} {slams} />
-    <Clock clock={CLOCK_OFF} shake={0} disabled turnOn={() => {}} submit={() => {}} />
-  {/if}
+    {#if seat}
+      <ErrorButton bind:root={errorButton} disabled={!canAct} press={report} {slams} />
+      <Clock
+        clock={play.clock}
+        shake={play.shake}
+        turnOn={() => apply({ type: "toggle-on" })}
+        submit={(lay: boolean) => apply({ type: "submit", lay })}
+        behind={hands.kind === "open"}
+        won={play.canWin ? () => play.declareWin() : undefined}
+      />
+      <HandMenu menu={hands} skin={mySkin} />
+    {:else if match || watching}
+      <!-- watching (by choice, or dealt in from the next match): no error button, no clock -->
+      <div class="banner pix">{watching ? t.game.watching : t.game.spectating}</div>
+    {:else}
+      <!-- in the lobby the same controls are already there, just inert, so nothing pops up later -->
+      <ErrorButton bind:root={errorButton} disabled={true} press={report} {slams} />
+      <Clock clock={CLOCK_OFF} shake={0} disabled turnOn={() => {}} submit={() => {}} />
+    {/if}
 
-  {#if play.bannerUp}
-    {#key play.roundBanner}
-      <RoundSign ms={BANNER_MS} />
-    {/key}
-  {/if}
+    {#if play.bannerUp}
+      {#key play.roundBanner}
+        <RoundSign ms={BANNER_MS} />
+      {/key}
+    {/if}
 
-  {#if splash}
-    {#key splash.key}
-      <ErrorStamp by={name(splash.reporter)} ms={SPLASH_MS} />
-    {/key}
-  {/if}
+    {#if splash}
+      {#key splash.key}
+        <ErrorStamp by={name(splash.reporter)} ms={SPLASH_MS} />
+      {/key}
+    {/if}
 
-  {#if play.showVerdict && match?.lastRoundEnd}
-    <Verdict end={match.lastRoundEnd} {name}>
-      {#if !round}{@render nextRoundControls()}{/if}
-    </Verdict>
-  {/if}
+    {#if play.showVerdict && match?.lastRoundEnd}
+      <Verdict end={match.lastRoundEnd} {name}>
+        {#if !round}{@render nextRoundControls()}{/if}
+      </Verdict>
+    {/if}
 
-  {#if winnerSays}
-    <!-- nothing yet: "I won!" over the cards as they lie -->
-  {:else if !match}
-    {@const m = play.matchState(lobby)}
-    {#if m.won}<WinShower />{/if}
-    <div class="overlay">
-      <div class="box pix" class:won={m.won} class:fresh={play.winnerFirst}>
-        {#if m.won}<WinCup />{/if}
-        <h2 class:winner={m.won}>{m.title}</h2>
-        <p class:count={m.counting}>{m.text}</p>
-        <div class="row">
-          <button
-            class="pbtn primary"
-            data-tutorial="start"
-            disabled={!m.canStart}
-            onclick={() => session.send("StartMatch")}
-          >
-            {t.game.startMatch}
-          </button>
-          {#if m.pause}
-            <button class="pbtn" onclick={() => session.send({ SetAutoStartPaused: !m.paused })}>
-              <OneOf text={m.paused ? t.game.play : t.game.pause} room={[t.game.play, t.game.pause]} />
+    {#if winnerSays}
+      <!-- nothing yet: "I won!" over the cards as they lie -->
+    {:else if !match}
+      {@const m = play.matchState(lobby)}
+      {#if m.won}<WinShower />{/if}
+      <div class="overlay">
+        <div class="box pix" class:won={m.won} class:fresh={play.winnerFirst}>
+          {#if m.won}<WinCup />{/if}
+          <h2 class:winner={m.won}>{m.title}</h2>
+          <p class:count={m.counting}>{m.text}</p>
+          <div class="row">
+            <button
+              class="pbtn primary"
+              data-tutorial="start"
+              disabled={!m.canStart}
+              onclick={() => session.send("StartMatch")}
+            >
+              {t.game.startMatch}
             </button>
-          {/if}
-        </div>
-        {#if !m.host}<span class="hint">{t.game.hostOnly}</span>{/if}
-        <!-- invite people while waiting for the match -->
-        <div class="invite-here">
-          <span class="label">{t.sidebar.invite}</span>
-          <Invite code={lobby.code} centred />
+            {#if m.pause}
+              <button class="pbtn" onclick={() => session.send({ SetAutoStartPaused: !m.paused })}>
+                <OneOf text={m.paused ? t.game.play : t.game.pause} room={[t.game.play, t.game.pause]} />
+              </button>
+            {/if}
+          </div>
+          {#if !m.host}<span class="hint">{t.game.hostOnly}</span>{/if}
+          <!-- invite people while waiting for the match -->
+          <div class="invite-here">
+            <span class="label">{t.sidebar.invite}</span>
+            <Invite code={lobby.code} centred />
+          </div>
         </div>
       </div>
-    </div>
-  {:else if !round && !splash && !(play.showVerdict && match.lastRoundEnd)}
-    <div class="between">{@render nextRoundControls()}</div>
-  {/if}
+    {:else if !round && !splash && !(play.showVerdict && match.lastRoundEnd)}
+      <div class="between">{@render nextRoundControls()}</div>
+    {/if}
+  </div>
 </div>
 
 {#if play.reveals[0] && !play.winnerFirst}
@@ -340,28 +356,32 @@
     padding-top: 10px;
     border-top: 2px solid #07050c;
   }
-  .square {
-    position: relative;
-    /* the size the game gives it (ui/Game.svelte): its column may be wider, the table centred */
-    width: var(--square, 100%);
-    aspect-ratio: 1;
-    container-type: size;
-    overflow: hidden;
-    user-select: none;
-    background: #0a0714;
-    touch-action: none;
-  }
-  .stage {
+  .room {
     position: absolute;
     inset: 0;
+    overflow: hidden;
+    background: #0a0714;
+  }
+  /* everything is measured by the square; what belongs to the room's edges reaches out of it */
+  .square {
+    position: absolute;
+    container-type: size;
+    user-select: none;
+    touch-action: none;
+  }
+  /* the table's canvas: the whole room */
+  .stage {
+    position: absolute;
+    inset: calc(-1 * var(--room-y)) calc(-1 * var(--room-x));
   }
   .stage :global(canvas) {
     display: block;
   }
+  /* (round the whole room) */
   .square::after {
     content: "";
     position: absolute;
-    inset: 0;
+    inset: calc(-1 * var(--room-y)) calc(-1 * var(--room-x));
     pointer-events: none;
     z-index: 30;
   }
@@ -388,7 +408,7 @@
   .banner {
     position: absolute;
     left: 50%;
-    bottom: 3cqmin;
+    bottom: calc(3cqmin - var(--out-y));
     transform: translateX(-50%);
     z-index: 8;
     padding: 1cqmin 2cqmin;

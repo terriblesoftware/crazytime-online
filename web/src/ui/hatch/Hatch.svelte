@@ -34,7 +34,7 @@
     const watch = new ResizeObserver(() => {
       w = plate.offsetWidth;
       h = plate.offsetHeight;
-      untrack(measure);
+      untrack(follow);
     });
     watch.observe(plate);
     return () => {
@@ -54,6 +54,16 @@
     size = { w: innerWidth, h: innerHeight };
     screen.style.transform = kept;
   }
+  /**
+   * the window's size changed: in there, the view follows at once. While it is shut nothing shows, so
+   * measuring (a layout of the whole page) and drawing the model ahead wait until the size has settled
+   */
+  function follow() {
+    if (T > 0) measure();
+  }
+  $effect(() => {
+    if (model && zoom.settled > 0) untrack(measure);
+  });
   /** the camera: every step the same factor, so it moves in evenly */
   const shot = $derived.by(() => {
     const k = zoom.value;
@@ -116,12 +126,16 @@
     plate.style.visibility = T === 0 ? "" : "hidden";
     if (!model || size.w === 0) return;
     model.canvas.style.visibility = T === 0 ? "hidden" : "visible";
+    // (shut: drawn again only when it was measured, not on every step of the window's edge)
+    const from = home;
+    const { s, x, y } = T === 0 ? untrack(() => shot) : shot;
+    const k = T === 0 ? untrack(() => zoom.value) : zoom.value;
     const view = {
       width: size.w,
       height: size.h,
-      x: shot.x + shot.s * home.x,
-      y: shot.y + shot.s * home.y,
-      scale: shot.s * zoom.value,
+      x: x + s * from.x,
+      y: y + s * from.y,
+      scale: s * k,
     };
     model.draw(view, { insert, turn, open });
   });
@@ -190,12 +204,12 @@
     };
     addEventListener("click", click, true);
     addEventListener("keydown", key, true);
-    addEventListener("resize", measure);
+    addEventListener("resize", follow);
     const app = screen;
     return () => {
       removeEventListener("click", click, true);
       removeEventListener("keydown", key, true);
-      removeEventListener("resize", measure);
+      removeEventListener("resize", follow);
       if (app) app.style.transform = app.style.willChange = "";
       hatch.reset();
     };

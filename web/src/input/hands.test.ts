@@ -15,6 +15,12 @@ describe("hand menu", () => {
     expect(handsOnMove(HANDS_CLOSED, at(0.5, 0.97), true)).toEqual({ kind: "open", hit: "Single" });
   });
 
+  it("opens from the bottom of the room, where that goes on below the square", () => {
+    const low = (y: number) => ({ ...at(0.5, y), bottom: 1.07 });
+    expect(handsOnMove(HANDS_CLOSED, low(0.97), true)).toEqual(HANDS_CLOSED);
+    expect(handsOnMove(HANDS_CLOSED, low(1.03), true)).toEqual({ kind: "open", hit: "Single" });
+  });
+
   it("follows the pointer and closes when it rises", () => {
     const open = handsOnMove(HANDS_CLOSED, at(0.5, 0.97), true);
     expect(handsOnMove(open, at(0.1, 0.8), true)).toEqual({ kind: "open", hit: "Double" });

@@ -648,7 +648,7 @@ export class Space {
     return out;
   }
 
-  /** drawn as big as it is shown: the whole window on the start screen, the square game view at a table */
+  /** drawn as big as it is shown: the whole window on the start screen, the room between the panels at a table */
   readonly #resize = (): void => {
     const pixel = this.#pixel ?? PIXEL;
     const box = this.#hosts.at(-1)?.el.getBoundingClientRect();
@@ -662,7 +662,8 @@ export class Space {
     this.#post.setSize(w, h);
     this.#camera.aspect = w / h;
     this.#camera.updateProjectionMatrix();
-    if (!this.#running) this.#step(0);
+    // (a new size wipes the canvas: drawn again before the browser shows it)
+    this.#step(0);
   };
 
   /** `dt`: seconds the ship flies on; `gap`: ms since the last frame, however long that took */

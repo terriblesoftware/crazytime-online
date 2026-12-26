@@ -82,8 +82,8 @@
     const content = inner;
     const { top, bottom } = panel;
     const large = big;
-    // (and when the page is drawn at another size: letters round differently, and a line may break)
-    const drawn = zoom.value.toFixed(2);
+    // (and once the page is drawn at another size: letters round differently, and a line may break)
+    const drawn = zoom.settled.toFixed(2);
     const maxFit = large ? BIG.fit : MAX_FIT;
     const minFit = large ? BIG.minFit : MIN_FIT;
     if (!b || !content || words === 0) return;
@@ -100,6 +100,8 @@
     };
     const fit = (width: number): Trial | null => {
       if (width === 0 || Math.abs(width - measuredAt) < 2) return null;
+      // while the window is dragged the text keeps its size on the card: fitted when that rests
+      if (measuredAt > 0 && zoom.moving) return null;
       measuredAt = width;
       // size classes: tiny (rack), small, large
       const key = `${large ? "big" : ""}|${drawn}|${side}|${text}|${String(width < 60 ? 0 : width < 140 ? 1 : 2)}`;

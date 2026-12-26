@@ -11,14 +11,30 @@ import { session } from "$app/session.svelte";
  */
 export const REFERENCE = { width: 1600, height: 1000 } as const;
 
+/** ms without a change after which the window's size counts as settled */
+const RESTS_MS = 250;
+
 class Zoom {
   #width = $state(innerWidth);
   #height = $state(innerHeight);
 
+  /** the window's size is changing right now (its edge is being dragged) */
+  #moving = false;
+  /** its size when it last came to rest (a new object each time) */
+  #rest = $state.raw({ width: innerWidth, height: innerHeight });
+
   constructor() {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const measure = () => {
+      if (this.#width === innerWidth && this.#height === innerHeight) return;
       this.#width = innerWidth;
       this.#height = innerHeight;
+      this.#moving = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        this.#moving = false;
+        this.#rest = { width: innerWidth, height: innerHeight };
+      }, RESTS_MS);
     };
     addEventListener("resize", measure);
     // a phone's address bar sliding in or out, or the phone turned: not every browser tells the
@@ -27,11 +43,23 @@ class Zoom {
     addEventListener("pageshow", measure);
   }
 
+  /** the window's size is changing: what is costly to fit to it can wait for `settled` */
+  get moving(): boolean {
+    return this.#moving;
+  }
+  /** how much the UI is scaled, once the window rests; whoever reads it runs again at every rest */
+  get settled(): number {
+    return this.#scale(this.#rest);
+  }
+
   /** how much the UI is scaled */
   get value(): number {
-    const fit = Math.min(this.#width / REFERENCE.width, this.#height / REFERENCE.height);
+    return this.#scale({ width: this.#width, height: this.#height });
+  }
+  #scale({ width, height }: { width: number; height: number }): number {
+    const fit = Math.min(width / REFERENCE.width, height / REFERENCE.height);
     if (session.settings.look === "classic") return fit;
-    if (this.#height > this.#width) return 1;
+    if (height > width) return 1;
     return Math.max(1, fit);
   }
   /**

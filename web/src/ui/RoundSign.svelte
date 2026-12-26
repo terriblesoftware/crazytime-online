@@ -19,9 +19,10 @@
   .round-banner {
     position: absolute;
     left: 50%;
-    top: 0;
+    /* from the top of the whole room (ui/Square), on chains as long as that takes */
+    top: calc(-1 * var(--room-y));
     z-index: 20;
-    padding-top: 7cqmin;
+    padding-top: calc(7cqmin + var(--room-y));
     transform: translate(-50%, 0);
     transform-origin: 50% -8cqmin;
     pointer-events: none;
@@ -51,7 +52,7 @@
     position: absolute;
     top: -6cqmin;
     width: 0.9cqmin;
-    height: 13.4cqmin;
+    height: calc(13.4cqmin + var(--room-y));
     background: repeating-linear-gradient(
       #07050c 0 0.25cqmin,
       #a9a4c2 0.25cqmin 0.6cqmin,

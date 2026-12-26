@@ -16,7 +16,7 @@ export type HandMenu =
 
 export const HANDS_CLOSED: HandMenu = { kind: "closed" };
 
-/** fraction of the square's height (from the bottom) that opens the menu */
+/** the strip along the bottom edge that opens the menu, as a fraction of the square's height */
 export const TRIGGER_STRIP = 0.065;
 /** rising above this fraction (from the bottom) closes it, when the pile position is unknown */
 export const CLOSE_HEIGHT = 0.3;
@@ -28,6 +28,8 @@ export interface Pointer {
   readonly x: number;
   /** 0 = top, 1 = bottom */
   readonly y: number;
+  /** where the edge the hands rise from is: 1, or below the square where space goes on there */
+  readonly bottom?: number;
   readonly overErrorButton: boolean;
   /** rising above this y (0 = top, usually the top of your own pile) closes the hands */
   readonly closeAt?: number;
@@ -41,7 +43,8 @@ export function handsOnMove(menu: HandMenu, pointer: Pointer, canHit: boolean): 
   if (!canHit) return HANDS_CLOSED;
   const hit = zoneAt(pointer.x);
   if (menu.kind === "closed") {
-    const opens = pointer.y > 1 - TRIGGER_STRIP && !pointer.overErrorButton && hit !== "UpsideDown";
+    const edge = pointer.bottom ?? 1;
+    const opens = pointer.y > edge - TRIGGER_STRIP && !pointer.overErrorButton && hit !== "UpsideDown";
     return opens ? { kind: "open", hit } : menu;
   }
   if (pointer.y < (pointer.closeAt ?? 1 - CLOSE_HEIGHT)) return HANDS_CLOSED;

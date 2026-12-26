@@ -183,8 +183,9 @@
   /* a chunky handheld device: riveted dark steel, a recessed LCD behind glass, two keys */
   .clock {
     position: absolute;
-    right: 2cqmin;
-    bottom: 2cqmin;
+    /* in the corner of the whole room, not of the square (ui/Square) */
+    right: calc(2cqmin - var(--out-x));
+    bottom: calc(2cqmin - var(--out-y));
     z-index: 8;
     display: grid;
     grid-template-columns: auto auto;

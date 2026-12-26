@@ -227,6 +227,23 @@ just web             # run the client dev server (it finds the server on :1212)
 
 After changing any server wire type run `just gen` and commit the regenerated files.
 
+### Releasing
+
+Every change that is rolled out on the server gets a version of its own; the first public one is
+0.1.0. Players see it on the wall of the side panel.
+
+```sh
+just release 0.1.1                 # on main, with everything committed
+git push origin main v0.1.1
+```
+
+It sets the number (`server/Cargo.toml`, `server/Cargo.lock`, `web/package.json`; the Nix packages
+read it from there), runs `just check` and `just nix-build`, commits, and tags the commit `v0.1.1`. If
+anything fails, nothing is changed. A server can be held at a version:
+`github:terriblesoftware/crazytime-online/v0.1.1`.
+
+Raise the last number for fixes and small changes, the middle one for new features and changed rules.
+
 ### Updating the Nix build
 
 `nix/web.nix` pins the client's dependencies by hash. After changing web dependencies, run

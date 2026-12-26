@@ -600,7 +600,8 @@ from its top, over the table as before (`lib/tableRoom`). A canvas that gets a n
 the window waits until its edge rests (`zoom.settled`), so dragging it neither flashes nor stutters · D126 (user, 2026-12-26)
 both hands: the right one stays where one hand is, and the left joins it on its left; the whole corner under and beside the
 ERROR button is the button's, so reaching for it never raises the hands · D127 (user, 2026-12-26) the shredder takes any number of cards:
-each stands at a quasi-random place along the slot, a little askew, the newest in front (`$input/shredder`) · D81 performance switches
+each stands at a quasi-random place along the slot, a little askew, the newest in front (`$input/shredder`) · D128 (user, 2026-12-26) the first public release is 0.1.0; from then on
+every change rolled out on the server gets a new version, tagged `vX.Y.Z` by `just release` · D81 performance switches
 (background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also makes the background a still picture, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

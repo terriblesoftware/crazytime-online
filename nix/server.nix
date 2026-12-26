@@ -3,7 +3,7 @@
 
 rustPlatform.buildRustPackage {
   pname = "crazytime-server";
-  version = "0.1.0";
+  version = (lib.importTOML ../server/Cargo.toml).package.version;
 
   src = lib.cleanSourceWith {
     src = ../server;

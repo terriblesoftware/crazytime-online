@@ -41,3 +41,35 @@ replay *args:
 
 web:
     cd web && pnpm dev
+
+# A new version, before it is rolled out on the server: `just release 0.2.0` sets the number, checks
+# and builds everything, commits and tags it. Pushes nothing. (README, "Releasing")
+release version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    new="{{version}}"
+    stop() { echo "release: $1" >&2; exit 1; }
+    files=(server/Cargo.toml server/Cargo.lock web/package.json)
+
+    [[ $new =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || stop "a version looks like 0.2.0, not '$new'"
+    [[ $(git branch --show-current) == main ]] || stop "not on main"
+    [[ -z $(git status --porcelain) ]] || stop "there are uncommitted changes"
+    now=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' web/package.json)
+    last=$(git tag --list 'v[0-9]*' --sort=-v:refname | sed -n '1s/^v//p')
+    newest=$(printf '%s\n' "$now" "$last" "$new" | sort -V | tail -n 1)
+    [[ $newest == "$new" ]] || stop "$new is older than $newest"
+    [[ $new != "$last" ]] || stop "$new is already released"
+
+    # whatever goes wrong before the commit: the number goes back to what it was
+    trap 'git checkout --quiet HEAD -- "${files[@]}"' EXIT
+    sed -i "0,/^version = \".*\"$/s//version = \"$new\"/" server/Cargo.toml
+    sed -i "/^name = \"crazytime-server\"$/{n;s/^version = \".*\"$/version = \"$new\"/}" server/Cargo.lock
+    sed -i "s/^  \"version\": \".*\",$/  \"version\": \"$new\",/" web/package.json
+    just check
+    just nix-build
+
+    git add -- "${files[@]}"
+    git diff --cached --quiet || git commit --quiet -m "Version $new"
+    git tag --annotate "v$new" -m "Version $new"
+    trap - EXIT
+    echo "v$new is ready. To publish it: git push origin main v$new"

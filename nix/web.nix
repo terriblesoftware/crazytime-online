@@ -15,7 +15,7 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "crazytime-online-web";
-  version = "0.1.0";
+  version = (lib.importJSON ../web/package.json).version;
 
   src = lib.cleanSourceWith {
     src = ../web;

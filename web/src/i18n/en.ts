@@ -421,7 +421,7 @@ export const en = {
     /** one paragraph each */
     about: [
       "Did the server judge something in this round wrong, or in a way that seems odd? Report it, so whoever looks after the rules can check.",
-      "The round is already written down: the cards, the rules, what everyone did and how each move was judged. No names. Your report puts a flag on it.",
+      "The round is already written down: the cards, the rules, what everyone did and how each move was judged. The names in the lobby are saved with the match. Your report puts a flag on it.",
       "It doesn't change how the round ended, and the other players aren't told.",
     ],
     note: "What seemed odd? (you can leave this empty)",

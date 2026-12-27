@@ -615,8 +615,14 @@ except the one they should say") turn round what all other rules together ask fo
 rule) stays the only right one · D135 (user, 2026-12-27) besides the game's version two whole numbers:
 `RULES_VERSION` (2 with the chaos change; noted in every written round, 1 where it is missing) and `API_VERSION`, sent with every
 packet: a page made for another one stops and offers to reload. Additions don't raise it, since a page passes over what it does
-not know. Later, maybe: a page to look at written rounds
-as they were played (cards, active rules) with what each version of the rules thinks at every step, to judge rule changes by · D81 performance switches
+not know · D136 (user, 2026-12-27) `just judge`: a page of its own (web/judge.html, src/judge; dev only, served by
+server/examples/judge.rs) to judge written rounds by eye, step by step, as they were judged when played beside how the rules judge
+them now. What the user decides is kept in server/tests/games/judged.jsonl and is a test from then on. Older versions of the rules
+are not run again: "then" is the verdict written down at the time · D137 (user, 2026-12-27) the log also knows
+matches and lobbies (for replays, stats and accounts, maybe later): lobby → match → round, each naming only what it is part of; the
+lobby by a random id, since codes are used again. A match says who plays: number in the lobby, name, hands, bot skill, and a
+fingerprint made from the browser's token and the lobby's id, so nobody can be followed from lobby to lobby, but whoever has the token
+can claim their matches later. Rounds stay without names; judged ones kept with the code also lose which match they were part of · D81 performance switches
 (background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also makes the background a still picture, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

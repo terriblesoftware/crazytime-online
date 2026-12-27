@@ -1,6 +1,6 @@
 //! Where the rounds are kept: one file a day, one entry a line (JSON). Files are only added to.
 
-use super::Entry;
+use super::{Case, Entry};
 use chrono::{DateTime, Utc};
 use std::{
     fs::{self, File, OpenOptions},
@@ -88,16 +88,58 @@ pub fn read(folder: &Path) -> io::Result<Games> {
     files.sort();
     let mut games = Games::default();
     for path in files {
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        for (number, line) in (1..).zip(BufReader::new(File::open(&path)?).lines()) {
-            let place = format!("{name}:{number}");
-            match serde_json::from_str(&line?) {
-                Ok(entry) => games.entries.push((place, entry)),
-                Err(error) => games.unreadable.push(format!("{place}: {error}")),
-            }
-        }
+        read_file(&path, &mut games)?;
     }
     Ok(games)
+}
+
+/// adds everything written in one file
+pub fn read_file(path: &Path, games: &mut Games) -> io::Result<()> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    for (number, line) in (1..).zip(BufReader::new(File::open(path)?).lines()) {
+        let place = format!("{name}:{number}");
+        match serde_json::from_str(&line?) {
+            Ok(entry) => games.entries.push((place, entry)),
+            Err(error) => games.unreadable.push(format!("{place}: {error}")),
+        }
+    }
+    Ok(())
+}
+
+/// what people have decided about rounds (none yet: no file)
+pub fn cases(file: &Path) -> io::Result<Vec<Case>> {
+    let mut games = Games::default();
+    match read_file(file, &mut games) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        read => read?,
+    }
+    // (it is written anew with every decision, so nothing in it may be passed over)
+    if let Some(line) = games.unreadable.first() {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, line.clone()));
+    }
+    let cases = games
+        .entries
+        .into_iter()
+        .filter_map(|(_, entry)| match entry {
+            Entry::Case(case) => Some(*case),
+            _ => None,
+        });
+    Ok(cases.collect())
+}
+
+/// writes them all, in the order they were played
+pub fn keep_cases(file: &Path, cases: &[Case]) -> io::Result<()> {
+    let mut cases: Vec<&Case> = cases.iter().collect();
+    cases.sort_by_key(|case| case.round.started_at);
+    let mut text = String::new();
+    for case in cases {
+        text += &serde_json::to_string(&Entry::Case(Box::new(case.clone())))?;
+        text.push('\n');
+    }
+    // in one piece: never half a file
+    let new = file.with_extension("new");
+    fs::write(&new, text)?;
+    fs::rename(new, file)
 }
 
 impl Games {

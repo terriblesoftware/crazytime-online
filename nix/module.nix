@@ -84,8 +84,9 @@ in
       type = types.bool;
       default = true;
       description = ''
-        Write every round played down in /var/lib/crazytime-online/games (moves and judgements, no
-        names), so a later version can judge the same rounds again, and players can report anomalies.
+        Write every match played down in /var/lib/crazytime-online/games (who played, by the names
+        they chose, moves and judgements), so a later version can judge the same rounds again, and
+        players can report anomalies.
       '';
     };
 

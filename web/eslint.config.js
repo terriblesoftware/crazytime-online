@@ -26,6 +26,8 @@ const ALLOWED = {
   // the 3D space the game happens in (backdrop, arrival): three.js lives only here
   space: ["theme", "lib"],
   ui: ["app", "model", "director", "input", "protocol", "theme", "space", "i18n", "audio", "lib"],
+  // rounds for a person to judge (`just judge`): a page of its own, not part of the game
+  judge: ["model", "protocol", "theme", "ui", "i18n", "lib"],
   app: [
     "protocol",
     "net",

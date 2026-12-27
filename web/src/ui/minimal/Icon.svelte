@@ -18,7 +18,9 @@
     | "exit"
     | "pause"
     | "eye"
-    | "play";
+    | "play"
+    /** the same as above: --||-- */
+    | "same";
 </script>
 
 <script lang="ts">
@@ -52,6 +54,8 @@
     /><path
       d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"
     />
+  {:else if name === "same"}
+    <path d="M1.5 12h6" /><path d="M10.3 8.5v7" /><path d="M13.7 8.5v7" /><path d="M16.5 12h6" />
   {:else if name === "menu"}
     <path d="M4 7h16" /><path d="M4 12h16" /><path d="M4 17h16" />
   {:else if name === "close"}

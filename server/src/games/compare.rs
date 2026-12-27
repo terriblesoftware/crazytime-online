@@ -318,7 +318,7 @@ fn replay_all(games: &Games) -> Replayed<'_> {
         .iter()
         .filter_map(|(_, entry)| match entry {
             Entry::Accepted { round, verdict } => Some((*round, verdict)),
-            Entry::Round(_) | Entry::Report(_) => None,
+            _ => None,
         })
         .collect();
     let mut replayed = Replayed {
@@ -426,7 +426,7 @@ fn overview(games: &Games) -> String {
 fn reports(games: &Games) -> impl Iterator<Item = &Report> {
     games.entries.iter().filter_map(|(_, entry)| match entry {
         Entry::Report(report) => Some(report),
-        Entry::Round(_) | Entry::Accepted { .. } => None,
+        _ => None,
     })
 }
 

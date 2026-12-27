@@ -3,33 +3,45 @@
 //! A round is written down as what it started with (hands, rules, settings), what happened when,
 //! and how each action was judged. [`replay()`] puts the same round through the game as it is now;
 //! where the two differ, a rule has changed: on purpose or not is for a person to decide.
-//! There are no names in it, only seat numbers.
+//! Rounds know the match they belong to, and matches their lobby. Names, and what else there is to say
+//! about the players, are in the matches only: rounds have just seat numbers, so they can be kept with
+//! the code (`Case`).
 //!
 //! These types are a file format: rounds written years ago should still read. Renaming something
 //! in them (or in `ErrorReason`, `ExpectedAction`, ...) needs a `#[serde(alias = "...")]`.
 
 use crate::{
+    SessionId,
+    bots::BotSkill,
     card::Card,
     game::{
         ActiveGameSettings, GameState, LobbySettings,
         r#match::{MatchPlayers, MatchState},
         round::{ErrorReason, ExpectedAction, InputPlayerAction, RoundTerminationType},
     },
-    lobby::{Ctx, LobbyBroadcaster, PlayerId},
+    lobby::{Ctx, HandSkin, LobbyBroadcaster, PlayerId},
     rules::{ChosenRule, RULES_VERSION, RuleCardUnavailable, RuleManager},
     timers::{TimerKey, Timers},
 };
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Utc};
 use rand::{SeedableRng, rngs::StdRng};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tokio::sync::mpsc::{self, UnboundedSender};
+use ts_rs::TS;
+use uuid::Uuid;
 
 pub mod compare;
 pub mod files;
+pub mod judge;
 
 /// one line of a log file
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Entry {
+    Lobby(LobbyOpened),
+    Match(MatchStarted),
+    MatchEnd(MatchEnded),
     Round(Box<Round>),
     /// a player found something odd about a round
     Report(Report),
@@ -38,6 +50,95 @@ pub enum Entry {
         round: DateTime<Utc>,
         verdict: Verdict,
     },
+    Case(Box<Case>),
+}
+
+/// written with the first match of a lobby
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LobbyOpened {
+    /// drawn for this log: lobby codes are used again, and let people in
+    pub id: Uuid,
+    pub at: DateTime<Utc>,
+    /// the version of the game it is played with
+    pub version: String,
+}
+
+/// Which match it is: they are numbered in their lobby, from 1. One without an end was broken off
+/// when everyone had left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MatchId {
+    pub lobby: Uuid,
+    pub number: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatchStarted {
+    pub id: MatchId,
+    pub at: DateTime<Utc>,
+    /// in seat order
+    pub seats: Vec<Seat>,
+}
+
+/// a player as they were when the match began
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Seat {
+    /// their number in the lobby: nobody else there ever gets the same
+    pub player: PlayerId,
+    pub name: String,
+    pub skin: HandSkin,
+    pub bot: Option<BotSkill>,
+    /// of a human (see [`fingerprint()`])
+    pub fingerprint: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatchEnded {
+    pub id: MatchId,
+    pub at: DateTime<Utc>,
+    pub how: MatchEnd,
+    /// how many cards everyone still there had in hand
+    pub cards: Vec<(PlayerId, usize)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MatchEnd {
+    Won(PlayerId),
+    /// by the host
+    Cancelled,
+    /// not enough players were left
+    TooFewPlayers,
+}
+
+/// where a round belongs
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoundOf {
+    pub r#match: MatchId,
+    /// in the match, from 1
+    pub number: u32,
+}
+
+/// What a browser is known by in one lobby: the same whenever it is there (also when it left and came
+/// back), another in every other lobby. The session id cannot be found out from it, but whoever has
+/// that can show later that they were this player.
+pub fn fingerprint(session: &SessionId, lobby: Uuid) -> String {
+    let hash = Sha256::new()
+        .chain_update(b"chaoz time seat")
+        .chain_update(lobby.as_bytes())
+        .chain_update(session.as_bytes())
+        .finalize();
+    URL_SAFE_NO_PAD.encode(hash)
+}
+
+/// A round, as far as it matters, with the verdict a person found right (`just judge`). Kept with the
+/// code (`tests/games/judged.jsonl`): the tests see to it that it stays judged like that.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Case {
+    pub round: Round,
+    /// the action it is about (`None`: the end of the round)
+    pub action: Option<usize>,
+    /// neither verdict was right, and the note says why: nothing to test until the rules change
+    pub open: bool,
+    pub note: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -47,6 +148,9 @@ pub struct Round {
     /// the `RULES_VERSION` it was judged by (rounds before 2 did not note it)
     #[serde(default = "first_rules")]
     pub rules_version: u32,
+    /// (rounds before 2026-12-28 did not note it)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_of: Option<RoundOf>,
     /// in seat order, the top card last
     pub hands: Vec<(PlayerId, Vec<Card>)>,
     pub pool: Vec<Card>,
@@ -91,14 +195,16 @@ pub struct Verdict {
     pub end: Option<End>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "judge/")]
 pub struct Judged {
     /// what would have been right
     pub expected: ExpectedAction,
     pub mistake: Option<ErrorReason>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "judge/")]
 pub struct End {
     pub how: How,
     /// who picks up the cards
@@ -109,7 +215,8 @@ pub struct End {
     pub starts_next: Vec<PlayerId>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "judge/")]
 pub enum How {
     ErrorReported,
     FaultyErrorReport,
@@ -144,29 +251,44 @@ pub struct Report {
 impl Report {
     pub const MAX_NOTE: usize = 300;
 
-    /// (a note is read in a terminal: no control characters)
     pub fn new(round: DateTime<Utc>, player: PlayerId, note: &str) -> Self {
-        let note: String = note
-            .chars()
-            .map(|c| if c.is_control() { ' ' } else { c })
-            .take(Self::MAX_NOTE)
-            .collect();
         Self {
             round,
             player,
-            note: note.trim().to_owned(),
+            note: clean_note(note),
         }
     }
+}
+
+/// (a note is read in a terminal: no control characters)
+fn clean_note(note: &str) -> String {
+    let note: String = note
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(Report::MAX_NOTE)
+        .collect();
+    note.trim().to_owned()
+}
+
+fn cards_left(players: &MatchPlayers) -> Vec<(PlayerId, usize)> {
+    let hands = players.hands().into_iter();
+    hands.map(|(player, cards)| (player, cards.len())).collect()
 }
 
 /// how many rounds back a player can report one
 const REPORTABLE: usize = 100;
 
-/// Writes down the rounds of one table as they are played. Does nothing without anywhere to
-/// send them.
+/// Writes down the matches and rounds of one table as they are played. Does nothing without anywhere
+/// to send them.
 #[derive(Debug, Default)]
 pub struct Recorder {
     out: Option<UnboundedSender<Entry>>,
+    lobby: Uuid,
+    opened_at: Option<DateTime<Utc>>,
+    /// matches so far, the running one included
+    matches: u32,
+    /// the running match, and how many rounds of it there have been
+    current: Option<(MatchId, u32)>,
     round: Option<Round>,
     /// the latest rounds of this table, and who reported them
     rounds: Vec<(DateTime<Utc>, Vec<PlayerId>)>,
@@ -176,8 +298,59 @@ impl Recorder {
     pub fn new(out: Option<UnboundedSender<Entry>>) -> Self {
         Self {
             out,
+            lobby: Uuid::new_v4(),
+            opened_at: None,
+            matches: 0,
+            current: None,
             round: None,
             rounds: Vec::new(),
+        }
+    }
+
+    /// what the lobby is known by in the log
+    pub fn lobby(&self) -> Uuid {
+        self.lobby
+    }
+
+    /// the lobby is there (only the first time counts)
+    pub fn opened(&mut self, now: DateTime<Utc>) {
+        self.opened_at.get_or_insert(now);
+    }
+
+    /// (a lobby where nobody ever plays leaves nothing behind)
+    pub fn match_started(&mut self, now: DateTime<Utc>, seats: Vec<Seat>) {
+        let (Some(out), None) = (&self.out, self.current) else {
+            return;
+        };
+        if self.matches == 0 {
+            out.send(Entry::Lobby(LobbyOpened {
+                id: self.lobby,
+                at: self.opened_at.unwrap_or(now),
+                version: env!("CARGO_PKG_VERSION").into(),
+            }))
+            .ok();
+        }
+        self.matches += 1;
+        let id = MatchId {
+            lobby: self.lobby,
+            number: self.matches,
+        };
+        self.current = Some((id, 0));
+        out.send(Entry::Match(MatchStarted { id, at: now, seats }))
+            .ok();
+    }
+
+    /// after its last round
+    pub fn match_ended(&mut self, now: DateTime<Utc>, how: MatchEnd, players: &MatchPlayers) {
+        self.finish();
+        if let (Some(out), Some((id, _))) = (&self.out, self.current.take()) {
+            out.send(Entry::MatchEnd(MatchEnded {
+                id,
+                at: now,
+                how,
+                cards: cards_left(players),
+            }))
+            .ok();
         }
     }
 
@@ -203,9 +376,17 @@ impl Recorder {
             self.rounds.remove(0);
         }
         self.rounds.push((now, Vec::new()));
+        let part_of = self.current.as_mut().map(|(id, rounds)| {
+            *rounds += 1;
+            RoundOf {
+                r#match: *id,
+                number: *rounds,
+            }
+        });
         self.round = Some(Round {
             started_at: now,
             rules_version: RULES_VERSION,
+            part_of,
             hands: table.players.hands(),
             pool: table.card_pool.cards(),
             starter,
@@ -260,11 +441,7 @@ impl Recorder {
             round.verdict.end = Some(End {
                 how: How::from(termination),
                 losers: termination.losers(),
-                cards: players
-                    .hands()
-                    .into_iter()
-                    .map(|(player, cards)| (player, cards.len()))
-                    .collect(),
+                cards: cards_left(players),
                 starts_next,
             });
         }
@@ -301,6 +478,14 @@ impl Drop for Recorder {
 /// The same round once more, judged by the game as it is now. Actions after it is over are left
 /// out. `Err` if one of its rules does not exist anymore.
 pub fn replay(round: &Round) -> Result<Round, RuleCardUnavailable> {
+    replay_watched(round, |_| {})
+}
+
+/// `replay`, looking at the game once the round has started and after each event
+fn replay_watched(
+    round: &Round,
+    mut look: impl FnMut(&GameState),
+) -> Result<Round, RuleCardUnavailable> {
     let mut rng = StdRng::seed_from_u64(0);
     let mut timers = Timers::default();
     let out = LobbyBroadcaster::new();
@@ -323,6 +508,7 @@ pub fn replay(round: &Round) -> Result<Round, RuleCardUnavailable> {
     };
     // (fails only at a table without players, which has no rounds)
     game.start_round(&mut ctx).ok();
+    look(&game);
     for Event { at, what } in &round.events {
         ctx.now = *at;
         match what {
@@ -334,10 +520,14 @@ pub fn replay(round: &Round) -> Result<Round, RuleCardUnavailable> {
             What::Settings(settings) => game.settings = settings.clone(),
             What::Rules(rules) => game.rule_manager.set_added_rules(rules)?,
         }
+        look(&game);
     }
     drop(game);
     match rx.try_recv() {
-        Ok(Entry::Round(replayed)) => Ok(*replayed),
+        Ok(Entry::Round(replayed)) => Ok(Round {
+            part_of: round.part_of,
+            ..*replayed
+        }),
         _ => Ok(Round {
             verdict: Verdict::default(),
             events: Vec::new(),

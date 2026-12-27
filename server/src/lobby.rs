@@ -11,7 +11,7 @@ use crate::{
         GameInfo, GameState, LobbySettings, after,
         round::{Expectation, InputPlayerAction},
     },
-    games::{Entry, Recorder, Report},
+    games::{Entry, Recorder, Report, Seat, fingerprint},
     rules::ChosenRule,
     timers::{TimerCommand, TimerKey, Timers},
 };
@@ -29,6 +29,7 @@ use tokio::{
 };
 use tokio_util::task::JoinMap;
 use ts_rs::TS;
+use uuid::Uuid;
 
 pub type ConnectionTx = UnboundedSender<ServerMessage>;
 
@@ -207,6 +208,7 @@ impl Lobby {
 
     pub fn handle(&mut self, now: DateTime<Utc>, event: LobbyEvent) -> LobbyStatus {
         self.game.bots_playing = self.players.autopilots().next().is_some();
+        self.game.recorder.opened(now);
         let status = match event {
             LobbyEvent::SessionConnected {
                 session_id,
@@ -422,6 +424,7 @@ impl Lobby {
             HostMessage::StartMatch => {
                 let (mut ctx, game, players) = self.ctx(now);
                 game.start_match(&mut ctx, players.seat_order())?;
+                self.write_match(now);
             }
             HostMessage::StartRound => {
                 let (mut ctx, game, _) = self.ctx(now);
@@ -548,8 +551,19 @@ impl Lobby {
             TimerKey::ActionTimeout | TimerKey::AutoStartRound | TimerKey::AutoStartMatch => {
                 let (mut ctx, game, players) = self.ctx(now);
                 game.handle_timer(&mut ctx, key, players.seat_order());
+                if key == TimerKey::AutoStartMatch && self.game.current_match.is_some() {
+                    self.write_match(now);
+                }
                 LobbyStatus::Open
             }
+        }
+    }
+
+    /// a match has just started: writes down who plays (its first round starts later)
+    fn write_match(&mut self, now: DateTime<Utc>) {
+        if self.game.recorder.is_on() {
+            let seats = self.players.seats(self.game.recorder.lobby());
+            self.game.recorder.match_started(now, seats);
         }
     }
 
@@ -1052,6 +1066,20 @@ impl LobbyPlayers {
             .iter()
             .filter(|(_, entry)| !entry.spectating)
             .map(|(id, _)| *id)
+            .collect()
+    }
+
+    /// everyone in `seat_order`, for the log
+    fn seats(&self, lobby: Uuid) -> Vec<Seat> {
+        let playing = self.players.iter().filter(|(_, entry)| !entry.spectating);
+        playing
+            .map(|(id, entry)| Seat {
+                player: *id,
+                name: entry.name.clone(),
+                skin: entry.skin,
+                bot: entry.bot,
+                fingerprint: (entry.bot.is_none()).then(|| fingerprint(&entry.session, lobby)),
+            })
             .collect()
     }
 

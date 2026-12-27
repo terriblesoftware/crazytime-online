@@ -30,7 +30,8 @@ Read `docs/PLAN.md` first. It is the approved spec; decision IDs (Dn) refer to i
 - Web dependencies changed? `just nix-build`; on a hash mismatch put the new hash in `nix/web.nix`.
 - Releasing: only when the user says so, with `just release X.Y.Z` (README, "Releasing"); never change
   the version by hand. The first public release is 0.1.0.
-- `RULES_VERSION` goes up in the commit that makes the server judge any round differently (`just replay`),
+- `RULES_VERSION` goes up in the commit that makes the server judge any round differently (`just replay`; the user judges the
+  differing rounds with `just judge`, which makes them tests in `server/tests/games/judged.jsonl`),
   `API_VERSION` when an older page could no longer be played with (README, "Versions"). Additions don't
   raise it: a page must pass over messages, skins etc. it does not know.
 - Durations on the wire are integer milliseconds (`server/src/wire.rs`).

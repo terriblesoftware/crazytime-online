@@ -20,7 +20,7 @@ use crate::{
             RoundTerminationType, RuleActivation, RuleCause,
         },
     },
-    games::{Recorder, What},
+    games::{MatchEnd, Recorder, What},
     lobby::{Ctx, PlayerId},
     rules::{Activation, RuleCards, RuleEffect, RuleInfo, RuleManager},
     timers::TimerKey,
@@ -320,10 +320,11 @@ impl GameState {
     }
 
     pub fn cancel_match(&mut self, ctx: &mut Ctx) -> Result<(), ErrorMessage> {
-        if self.current_match.take().is_none() {
+        let Some(cancelled) = self.current_match.take() else {
             return Err(ErrorMessage::NotInMatch);
-        }
-        self.recorder.finish();
+        };
+        self.recorder
+            .match_ended(ctx.now, MatchEnd::Cancelled, &cancelled.players);
         for key in [TimerKey::ActionTimeout, TimerKey::AutoStartRound] {
             ctx.timers.cancel(key);
         }
@@ -449,6 +450,8 @@ impl GameState {
             }
             RoundOutcome::MatchWon(winner) => {
                 self.recorder.end(&termination, players, vec![winner]);
+                self.recorder
+                    .match_ended(ctx.now, MatchEnd::Won(winner), players);
                 self.current_match = None;
                 self.last_match_winner = Some(winner);
                 self.matches_played += 1;
@@ -488,6 +491,8 @@ impl GameState {
             ctx.timers.cancel(TimerKey::ActionTimeout);
         }
         if current_match.players.n_players() < 3 {
+            self.recorder
+                .match_ended(ctx.now, MatchEnd::TooFewPlayers, &current_match.players);
             self.current_match = None;
             ctx.timers.cancel(TimerKey::AutoStartRound);
             ctx.out.broadcast(ServerMessage::MatchEnded(

@@ -198,9 +198,22 @@ A setting that does not read (a mistyped port or address) stops it too, naming t
 
 ### Written games
 
-The server writes every round down: the cards, the rules, what everyone did when, and how it was judged. No
-names, only seat numbers, and whatever players write when they report an anomaly (the flag at the end of a round
-in the log). It adds one file a day to `~/.local/state/crazytime-online/games` (as a service:
+The server writes every match down. In the file, a line is one of:
+
+- `Lobby`: a random id (not its code), when it opened, and the version of the game. Written with its first match.
+- `Match`: which one of that lobby it is, and who plays: their number in the lobby, name, hands, a bot's skill, and
+  a fingerprint of a human's browser.
+- `Round`: which one of that match it is, the cards, the rules, what everyone did when, and how it was judged. No
+  names, only the players' numbers.
+- `MatchEnd`: who won, or why it ended, and how many cards everyone had left. (A match without one was broken off
+  when everyone left.)
+- `Report`: what a player wrote about a round they found odd (the flag at the end of a round in the log).
+
+The fingerprint is made from the browser's secret session token and the lobby's id. It is the same in all matches of a
+lobby, and another one in every other lobby, so the files don't show who else a player has been. Whoever has the token
+can still show which matches were theirs.
+
+The server adds one file a day to `~/.local/state/crazytime-online/games` (as a service:
 `/var/lib/crazytime-online/games`), about 5 KB a round, and never deletes any.
 
 After a change to the rules, let the new version judge all those rounds again:
@@ -212,7 +225,17 @@ just replay anomalies      # the rounds players reported, with their notes
 ```
 
 `CRAZYTIME_GAMES_DIR=<folder>` reads another folder, for example a copy from a server. An installed server does
-the same with `crazytime-server replay`. A few rounds are kept with the code in `server/tests/games` and judged
+the same with `crazytime-server replay`.
+
+To judge by eye, `just judge` opens a page with all those rounds (or `just judge <folder or file>...`). It shows a
+round step by step: the table, the rules with those at work lit, and what was expected and how each step was judged
+when it was played and by the rules now. Rounds the two disagree on come first, at the step where they part. There
+you say which is right. The round is then kept in `server/tests/games/judged.jsonl`, up to that step, and the tests
+fail whenever it is judged otherwise: commit that file with the change. If neither is right, your note is kept,
+and nothing is tested until you judge it again. Only `just judge` serves this page: it is not in the game that is
+rolled out.
+
+A few rounds are kept with the code in `server/tests/games` and judged
 again by the tests; files with real rounds can be added there.
 
 ## Development

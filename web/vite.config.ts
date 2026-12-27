@@ -29,6 +29,8 @@ export default defineConfig({
       ]),
     ),
   },
+  // judge.html (dev only: a build has only index.html) asks `just judge`'s own server
+  server: { proxy: { "/judge/api": "http://127.0.0.1:1299" } },
   test: {
     globals: true,
     include: ["src/**/*.test.ts"],

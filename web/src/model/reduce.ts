@@ -16,6 +16,9 @@ export function reduce(model: Model, message: ServerMessage): Model {
     // the connection's own (net/connection)
     case "Pong":
       return model;
+    // (the lobby will be there again; if not, this is why)
+    case "ServerRestarting":
+      return { ...model, leftReason: "ServerClosed" };
     case "ServerClosed":
       return { ...model, lobby: null, leftReason: "ServerClosed" };
     case "ConnectedToLobby": {
@@ -29,7 +32,7 @@ export function reduce(model: Model, message: ServerMessage): Model {
     case "Error":
       // the lobby is gone (it closed, or gave our seat away, while we were disconnected)
       if (msg.value === "NotInLobby" && model.lobby)
-        return { ...model, lobby: null, leftReason: "Disconnected" };
+        return { ...model, lobby: null, leftReason: model.leftReason ?? "Disconnected" };
       return { ...model, lastError: { error: msg.value, seq: (model.lastError?.seq ?? 0) + 1 } };
 
     case "LobbySettingsUpdated":

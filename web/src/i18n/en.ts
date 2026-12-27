@@ -497,6 +497,19 @@ export const en = {
     oldPage: "There is a new version of the game.",
     reload: "Reload",
     oldServer: "This server is older than this page.",
+    /** the server stopped while you were in a lobby */
+    restart: {
+      title: "Server update",
+      text: "The server is restarting. You will be back at this table in a moment.",
+      long: "The server is restarting. This takes longer than usual, still trying…",
+    },
+    gone: {
+      title: "The server was restarted",
+      text: "This lobby is gone. You can export its rules and import them in a new one.",
+      noRules: "This lobby is gone. You can host a new one.",
+      close: "OK",
+    },
+    exportRules: "Export rules",
   },
   /** the first start's choice of look, and switching later (D89) */
   looks: {

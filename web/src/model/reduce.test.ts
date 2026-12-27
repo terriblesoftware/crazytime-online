@@ -290,4 +290,12 @@ describe("a newer server", () => {
       expect(reduce(seated, news as unknown as ServerMessage)).toBe(seated);
     }
   });
+
+  it("keeps the lobby while the server restarts, and does not blame you if it is gone then", () => {
+    const waiting = run({ ConnectedToLobby: snapshot() }, "ServerRestarting");
+    expect(waiting.lobby?.code).toBe("K9H3MX");
+    expect(reduce(waiting, { ConnectedToLobby: snapshot() }).leftReason).toBeNull();
+    const gone = reduce(waiting, { Error: "NotInLobby" });
+    expect([gone.lobby, gone.leftReason]).toEqual([null, "ServerClosed"]);
+  });
 });

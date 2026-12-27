@@ -356,10 +356,14 @@ impl GameState {
     }
 
     /// starts the auto-start-round countdown, if enabled and not paused
-    fn schedule_round(&mut self, ctx: &mut Ctx) {
-        let (Some(current_match), Some(delay)) =
-            (self.current_match.as_mut(), self.settings.auto_start_round)
-        else {
+    pub fn schedule_round(&mut self, ctx: &mut Ctx) {
+        if let Some(delay) = self.settings.auto_start_round {
+            self.schedule_round_in(ctx, delay);
+        }
+    }
+
+    fn schedule_round_in(&mut self, ctx: &mut Ctx, delay: std::time::Duration) {
+        let Some(current_match) = self.current_match.as_mut() else {
             return;
         };
         if self.auto_start_paused || current_match.current_round.is_some() {
@@ -370,6 +374,16 @@ impl GameState {
         ctx.timers.set(TimerKey::AutoStartRound, delay);
         ctx.out
             .broadcast(ServerMessage::RoundScheduled { starts_at });
+    }
+
+    /// after a restart: what starts by itself does so `within` this time, however many are back by then
+    pub fn go_on(&mut self, ctx: &mut Ctx, within: std::time::Duration, match_scheduled: bool) {
+        if self.settings.auto_start_round.is_some() {
+            self.schedule_round_in(ctx, within);
+        }
+        if match_scheduled {
+            self.schedule_match(ctx);
+        }
     }
 
     /// starts the auto-start-match countdown, if enabled and not paused

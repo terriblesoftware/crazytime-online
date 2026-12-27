@@ -5,19 +5,26 @@
 //! told `ConnectedElsewhere`. Events from connections that are no longer current are ignored, which
 //! removes the reconnect races entirely.
 
+use chrono::Utc;
 use std::{
     collections::{HashMap, hash_map::Entry},
+    path::PathBuf,
     time::Duration,
 };
 
 use tokio::{
     select,
-    sync::mpsc::{self, UnboundedReceiver, UnboundedSender},
+    sync::{
+        mpsc::{self, UnboundedReceiver, UnboundedSender},
+        oneshot,
+    },
+    time::timeout,
 };
 use tokio_util::task::JoinMap;
 
 use crate::{
     ClientMessage, ErrorMessage, ServerMessage, SessionId, games,
+    keep::{self, KeptLobby},
     lobby::{
         ConnectionTx, HostMessage, Lobby, LobbyCode, LobbyConfig, LobbyEvent, LobbyMessage,
         lobby_task,
@@ -59,7 +66,23 @@ pub struct CoordinatorConfig {
     pub autopilot: bool,
     /// see [`LobbyConfig`]
     pub games: Option<UnboundedSender<games::Entry>>,
+    /// the file the lobbies wait in while the server restarts, if they do
+    pub kept: Option<PathBuf>,
 }
+
+impl CoordinatorConfig {
+    fn lobby(&self) -> LobbyConfig {
+        LobbyConfig {
+            bots: self.bots,
+            autopilot: self.autopilot,
+            seed: None,
+            games: self.games.clone(),
+        }
+    }
+}
+
+/// a lobby that takes longer than this to say something about itself is passed over
+const ANSWER_WAIT: Duration = Duration::from_secs(1);
 
 struct Connection {
     id: ConnectionId,
@@ -83,6 +106,28 @@ pub async fn lobby_coordinator_task(
             sender.send(event).ok();
         }
     };
+
+    // the lobbies of the server before this one: their players are on their way back
+    let now = Utc::now();
+    let kept = config.kept.as_ref().map(|file| keep::take(file, now));
+    for kept in kept.unwrap_or_default() {
+        let code = kept.code.clone();
+        let people = kept.players.iter().filter(|player| player.bot.is_none());
+        session_lobby.extend(people.map(|player| (player.session, code.clone())));
+        let lobby = Lobby::reopened(now, kept, config.lobby());
+        let (lobby_tx, lobby_rx) = mpsc::unbounded_channel();
+        lobbies.spawn(
+            code.clone(),
+            lobby_task(lobby, lobby_rx, released_tx.clone()),
+        );
+        lobby_senders.insert(code, lobby_tx);
+    }
+    if !lobby_senders.is_empty() {
+        tracing::info!(
+            lobbies = lobby_senders.len(),
+            "opened again after a restart"
+        );
+    }
 
     loop {
         select! {
@@ -166,7 +211,7 @@ pub async fn lobby_coordinator_task(
                                 let code = std::iter::repeat_with(LobbyCode::new)
                                     .find(|code| !lobby_senders.contains_key(code))
                                     .unwrap_or_default();
-                                let lobby = Lobby::new(code.clone(), session_id, LobbyConfig { bots: config.bots, autopilot: config.autopilot, seed: None, games: config.games.clone() });
+                                let lobby = Lobby::new(code.clone(), session_id, config.lobby());
                                 let (lobby_tx, lobby_rx) = mpsc::unbounded_channel();
                                 // queued before the task starts, so it is the lobby's first event
                                 lobby_tx.send(LobbyEvent::SessionConnected { session_id, connection_tx: tx.clone() }).ok();
@@ -188,13 +233,64 @@ pub async fn lobby_coordinator_task(
                         }
                     }
                     LobbyCoordinatorMessage::ServerShutdown => {
+                        let kept = match &config.kept {
+                            Some(file) => keep_lobbies(file, lobby_senders.values()).await,
+                            None => false,
+                        };
+                        let goodbye = if kept { ServerMessage::ServerRestarting } else { ServerMessage::ServerClosed };
                         for connection in connections.values() {
-                            connection.tx.send(ServerMessage::ServerClosed).ok();
+                            connection.tx.send(goodbye.clone()).ok();
                         }
                         break;
                     }
                 }
             }
+        }
+    }
+}
+
+/// asks all lobbies the same, at once
+fn ask<'a, T>(
+    lobbies: impl Iterator<Item = &'a UnboundedSender<LobbyEvent>>,
+    question: impl Fn(oneshot::Sender<T>) -> LobbyEvent,
+) -> Vec<oneshot::Receiver<T>> {
+    lobbies
+        .map(|lobby| {
+            let (tx, rx) = oneshot::channel();
+            lobby.send(question(tx)).ok();
+            rx
+        })
+        .collect()
+}
+
+/// what they say; those that do not answer are passed over
+async fn answers<T>(asked: Vec<oneshot::Receiver<T>>) -> Vec<T> {
+    let mut answers = Vec::new();
+    for answer in asked {
+        if let Ok(Ok(answer)) = timeout(ANSWER_WAIT, answer).await {
+            answers.push(answer);
+        }
+    }
+    answers
+}
+
+/// closes all lobbies and writes them down for the next server; false if that did not work
+async fn keep_lobbies(
+    file: &std::path::Path,
+    lobbies: impl Iterator<Item = &UnboundedSender<LobbyEvent>>,
+) -> bool {
+    let kept: Vec<KeptLobby> = answers(ask(lobbies, LobbyEvent::ServerStops)).await;
+    if kept.is_empty() {
+        return true;
+    }
+    match keep::write(file, &kept, Utc::now()) {
+        Ok(()) => {
+            tracing::info!(lobbies = kept.len(), "kept for after the restart");
+            true
+        }
+        Err(error) => {
+            tracing::warn!(%error, file = %file.display(), "cannot keep the lobbies");
+            false
         }
     }
 }

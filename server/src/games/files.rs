@@ -26,6 +26,11 @@ pub fn judged() -> Option<PathBuf> {
     state().map(|state| state.join("judged.jsonl"))
 }
 
+/// where the lobbies wait while the server restarts (every server on a computer has its own port)
+pub fn lobbies(port: u16) -> Option<PathBuf> {
+    state().map(|state| state.join(format!("lobbies-{port}.json")))
+}
+
 fn state() -> Option<PathBuf> {
     path("STATE_DIRECTORY")
         .or_else(|| path("XDG_STATE_HOME").map(|state| state.join("crazytime-online")))

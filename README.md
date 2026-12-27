@@ -191,10 +191,21 @@ The server reads environment variables (the NixOS module sets them from its opti
 | `CRAZYTIME_GAMES_DIR` | see below | Where the rounds played are written down; `off` for nowhere. |
 | `RUST_LOG`            | unset     | Log filter, e.g. `info` or `debug`.                          |
 
-Lobbies are in memory: one ends when its last player leaves, and a restart ends all games.
+Lobbies are in memory: one ends when its last player leaves. They outlive a restart (below).
 If the port is taken (another server, or a second copy of this one), the server says so on start
 and stops: pick another port, e.g. `CRAZYTIME_PORT=1313 nix run github:terriblesoftware/crazytime-online`.
 A setting that does not read (a mistyped port or address) stops it too, naming the variable.
+
+### Updating a running server
+
+Restart it whenever you like (`nixos-rebuild switch`, `systemctl restart`): players see that the server is being
+updated, and are back at their table by themselves, with the same code, seats, rules and cards. Only the round that was
+being played starts over. Whoever is not back after 90 seconds loses their seat.
+
+When the server is told to stop (SIGTERM or Ctrl+C), it writes the open lobbies to `lobbies-<port>.json` beside the
+written games' folder. The next server on that port reads the file once and deletes it; after 15 minutes it is too old
+and the lobbies are gone. Players can export their rules meanwhile, and afterwards if their lobby is gone. The file
+holds the players' secret session tokens, so only the server's own user can read it. A crash saves nothing.
 
 ### Written games
 

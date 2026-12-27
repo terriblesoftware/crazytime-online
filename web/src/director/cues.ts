@@ -96,6 +96,7 @@ export function cuesFor(prev: Model, message: ServerMessage, next: Model): Cue[]
       return next.lobby ? [{ kind: "player-left", player: msg.value.player_id }] : [];
     case "Pong":
     case "ServerClosed":
+    case "ServerRestarting":
     case "LeftLobby":
     case "Error":
     case "LobbySettingsUpdated":

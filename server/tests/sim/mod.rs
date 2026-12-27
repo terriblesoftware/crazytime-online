@@ -18,7 +18,10 @@ use crazytime_server::{
     timers::{TimerCommand, TimerKey},
 };
 use std::collections::HashMap;
-use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
+use tokio::sync::{
+    mpsc::{self, UnboundedReceiver, UnboundedSender},
+    oneshot,
+};
 
 pub struct Client {
     pub session: SessionId,
@@ -153,6 +156,13 @@ impl Sim {
     fn handle(&mut self, event: LobbyEvent) {
         self.status = self.lobby.handle(self.now, event);
         self.events += 1;
+        self.set_timers();
+        self.lobby.drain_released_sessions();
+        self.collect();
+        self.check_invariants();
+    }
+
+    fn set_timers(&mut self) {
         for command in self.lobby.drain_timer_commands() {
             match command {
                 TimerCommand::Set {
@@ -169,8 +179,29 @@ impl Sim {
                 TimerCommand::Cancel(key) => self.pending.retain(|(_, _, k, _)| *k != key),
             }
         }
-        self.lobby.drain_released_sessions();
-        self.collect();
+    }
+
+    /// The server is stopped and another one started, after what is kept has been through its file. Nobody
+    /// is connected then.
+    pub fn restart(&mut self, games: Option<UnboundedSender<Entry>>) {
+        let (tx, mut rx) = oneshot::channel();
+        self.handle(LobbyEvent::ServerStops(tx));
+        assert_eq!(self.status, LobbyStatus::Closed);
+        let kept = serde_json::to_string(&rx.try_recv().unwrap()).unwrap();
+        self.now += chrono::Duration::seconds(5);
+        self.pending.clear();
+        self.status = LobbyStatus::Open;
+        self.lobby = Lobby::reopened(
+            self.now,
+            serde_json::from_str(&kept).unwrap(),
+            LobbyConfig {
+                bots: true,
+                autopilot: true,
+                seed: Some(1),
+                games,
+            },
+        );
+        self.set_timers();
         self.check_invariants();
     }
 

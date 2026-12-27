@@ -634,7 +634,11 @@ be easy to cheat. Messages are sent at once (TCP_NODELAY): the second of two qui
 2026-12-27) bots have levels from 1.0 to 5.0 in halves (the server knows tenths), and ∞ as a stop of its own, for accuracy and speed alike, on a fader (classic)
 or a slider (minimal) with the level beside it; a new bot starts at 2.5. 1.8, 2.7, 3.6 and 4.5 are the former levels 1-4, unchanged; 1.0 is clumsier, 5.0
 quicker and surer than any before; in between everything changes by even factors (`bots.rs`, SPEED and ACCURACY). On the wire a number or
-"Infinite"; the old names are still understood (written games, pages from 0.1.0), so the API version stays 1 · D81 performance switches
+"Infinite"; the old names are still understood (written games, pages from 0.1.0), so the API version stays 1 · D141 (user, 2026-12-27) an update does not end
+the games: a server told to stop writes its lobbies down (`keep.rs`; readable by its user only, read once, 15 minutes at most) and
+the next one opens them again with the same code, seats, rules and hands. Only the running round starts over. The match goes on when
+everybody is back, or after 20 seconds; a seat is kept for 90. Players get a popup in place of "Reconnecting", with their rules to
+export, also when the lobby is gone for good. New message `ServerRestarting`, an addition: the API version stays 1 · D81 performance switches
 (background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also makes the background a still picture, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

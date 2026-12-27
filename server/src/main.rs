@@ -132,6 +132,18 @@ enum Keepalive {
     AwaitingPong,
 }
 
+/// a port from the environment, if there is one. A value that does not read stops the server rather than
+/// quietly using the default.
+fn port_from(name: &str) -> color_eyre::Result<Option<u16>> {
+    let Ok(value) = std::env::var(name) else {
+        return Ok(None);
+    };
+    match value.trim().parse() {
+        Ok(port) if port != 0 => Ok(Some(port)),
+        _ => Err(eyre!("{name}={value:?} is not a port number (1-65535)")),
+    }
+}
+
 /// an on/off setting from the environment: 1 or 0
 fn switch(name: &str, default: bool) -> color_eyre::Result<bool> {
     match std::env::var(name) {
@@ -183,10 +195,32 @@ async fn main() -> color_eyre::Result<()> {
         None => (None, None),
     };
 
+    let port = port_from("CRAZYTIME_PORT")?.unwrap_or(1212);
+
+    // the address to listen on: all interfaces by default, or e.g. 127.0.0.1 behind a reverse proxy
+    let ip: std::net::IpAddr = match std::env::var("CRAZYTIME_ADDRESS") {
+        Ok(value) => value.trim().parse().map_err(|_| {
+            eyre!("CRAZYTIME_ADDRESS={value:?} is not an IP address (e.g. 0.0.0.0 or 127.0.0.1)")
+        })?,
+        Err(_) => std::net::IpAddr::from([0, 0, 0, 0]),
+    };
+    let addr = SocketAddr::new(ip, port);
+    // every message is sent at once: by default a small one waits until the one before it has arrived,
+    // so the second of two quick hits would be seen a whole ping late
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .map_err(|error| eyre!(bind_failure(addr, &error)))?
+        .tap_io(|stream| {
+            if let Err(error) = stream.set_nodelay(true) {
+                tracing::warn!(%error, "messages on a connection may be held back");
+            }
+        });
+
     let config = CoordinatorConfig {
         bots: switch("CRAZYTIME_BOTS", true)?,
         autopilot: switch("CRAZYTIME_DEV_AUTOPILOT", false)?,
         games,
+        kept: files::lobbies(port),
     };
     if config.autopilot {
         tracing::warn!(
@@ -195,7 +229,6 @@ async fn main() -> color_eyre::Result<()> {
     }
 
     let (lobby_coordinator_tx, lobby_coordinator_rx) = mpsc::unbounded_channel();
-    let lobby_coordinator = tokio::spawn(lobby_coordinator_task(lobby_coordinator_rx, config));
 
     // optionally the web client too (a built web/dist), so one process serves the whole game
     let web_dir = std::env::var_os("CRAZYTIME_WEB_DIR").map(PathBuf::from);
@@ -223,42 +256,18 @@ async fn main() -> color_eyre::Result<()> {
     }
     let app = app.layer(CorsLayer::permissive()).with_state(state);
 
-    // a value that does not read stops the server rather than quietly using the default
-    let port: u16 = match std::env::var("CRAZYTIME_PORT") {
-        Ok(value) => value
-            .trim()
-            .parse()
-            .ok()
-            .filter(|port: &u16| *port != 0)
-            .ok_or_else(|| eyre!("CRAZYTIME_PORT={value:?} is not a port number (1-65535)"))?,
-        Err(_) => 1212,
-    };
-    // the address to listen on: all interfaces by default, or e.g. 127.0.0.1 behind a reverse proxy
-    let ip: std::net::IpAddr = match std::env::var("CRAZYTIME_ADDRESS") {
-        Ok(value) => value.trim().parse().map_err(|_| {
-            eyre!("CRAZYTIME_ADDRESS={value:?} is not an IP address (e.g. 0.0.0.0 or 127.0.0.1)")
-        })?,
-        Err(_) => std::net::IpAddr::from([0, 0, 0, 0]),
-    };
-    let addr = SocketAddr::new(ip, port);
-    // every message is sent at once: by default a small one waits until the one before it has arrived,
-    // so the second of two quick hits would be seen a whole ping late
-    let listener = tokio::net::TcpListener::bind(addr)
-        .await
-        .map_err(|error| eyre!(bind_failure(addr, &error)))?
-        .tap_io(|stream| {
-            if let Err(error) = stream.set_nodelay(true) {
-                tracing::warn!(%error, "messages on a connection may be held back");
-            }
-        });
+    // (last, when nothing can go wrong any more: it takes over the lobbies the server before left)
+    let lobby_coordinator = tokio::spawn(lobby_coordinator_task(lobby_coordinator_rx, config));
     tracing::info!(%addr, "listening");
     axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(async move {
+            shutdown_signal().await;
+            lobby_coordinator_tx
+                .send(LobbyCoordinatorMessage::ServerShutdown)
+                .ok();
+        })
         .await
         .inspect_err(|e| tracing::error!(error = %e, "server error"))
-        .ok();
-    lobby_coordinator_tx
-        .send(LobbyCoordinatorMessage::ServerShutdown)
         .ok();
     lobby_coordinator.await?;
     if let Some(written) = games_written {
@@ -463,7 +472,7 @@ async fn ws_endpoint(
                             true
                         }
                     };
-                    if let ServerMessage::Error(ErrorMessage::ConnectedElsewhere) | ServerMessage::ServerClosed = message {
+                    if let ServerMessage::Error(ErrorMessage::ConnectedElsewhere) | ServerMessage::ServerClosed | ServerMessage::ServerRestarting = message {
                         deliver(&mut socket, ws::Message::Close(None)).await;
                         break;
                     }

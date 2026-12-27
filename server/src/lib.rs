@@ -23,6 +23,7 @@ pub mod bots;
 pub mod card;
 pub mod game;
 pub mod games;
+pub mod keep;
 pub mod lobby;
 pub mod rules;
 pub mod session;
@@ -53,8 +54,11 @@ pub struct ServerPacket<'a> {
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub enum ServerMessage {
-    /// only sent on server termination (like ctrl+C)
+    /// the server stops, and its lobbies are gone
     ServerClosed,
+    /// the server stops, but has written its lobbies down: whoever comes back once it runs again is in
+    /// theirs, on the same seat
+    ServerRestarting,
     /// the answer to `Ping`
     Pong,
 

@@ -119,8 +119,8 @@ in
         Restart = "on-failure";
         RestartSec = 2;
         DynamicUser = true;
-        # lobbies live in memory; only the rounds played are written down
-        StateDirectory = lib.mkIf cfg.writeGames "crazytime-online";
+        # the rounds played, and the lobbies while the service restarts
+        StateDirectory = "crazytime-online";
         ProtectSystem = "strict";
         ProtectHome = true;
         PrivateTmp = true;

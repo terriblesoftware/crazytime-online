@@ -72,11 +72,11 @@ impl MatchState {
         })
     }
 
-    /// a match as it was dealt before, in seat order (to replay a round)
+    /// a match as it was dealt before, in seat order (to replay a round, or after a restart)
     pub fn resume(
         hands: Vec<(PlayerId, Vec<Card>)>,
         pool: Vec<Card>,
-        next_starter: PlayerId,
+        next_starter: impl Into<Option<PlayerId>>,
     ) -> Self {
         Self {
             card_pool: pool.into(),
@@ -85,7 +85,7 @@ impl MatchState {
                 hands: hands.into_iter().collect(),
             },
             current_round: None,
-            next_starter: Some(next_starter),
+            next_starter: next_starter.into(),
             next_round_at: None,
         }
     }
@@ -229,6 +229,18 @@ impl MatchState {
         broadcaster.broadcast(ServerMessage::RoundEnded(RoundTerminationType::Voided {
             player_left: *player,
         }));
+    }
+
+    /// Breaks the running round off, as if it had not been played: everyone's revealed cards go back to
+    /// the bottom of their own pile, and whoever started it will start again.
+    pub fn undo_round(&mut self) {
+        let Some(round) = self.current_round.take() else {
+            return;
+        };
+        for (owner, stack) in round.revealed_card_stacks {
+            self.players.add_cards_to_bottom(&owner, stack);
+        }
+        self.next_starter = Some(round.starting_player);
     }
 
     /// every card is always somewhere: hands, revealed stacks or the pool

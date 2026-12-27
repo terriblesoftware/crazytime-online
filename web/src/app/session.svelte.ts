@@ -8,6 +8,7 @@ import { formatCount } from "$protocol/counts";
 import { tag } from "$protocol/tagged";
 import { Connection, type ConnectionStatus } from "$net/connection";
 import { activityAt, fallbackName, initialModel, playerName, type Model } from "$model/model";
+import { interruption, type Interruption } from "$model/interruption";
 import { reduce } from "$model/reduce";
 import { cuesFor, type Cue } from "$director/cues";
 import { mistakesOf, type ReportedError } from "$director/presentation";
@@ -163,6 +164,8 @@ export class Session {
   log: readonly LogEntry[] = $state.raw([]);
   /** rounds you reported an anomaly in (RoundModel.key) */
   reported: readonly string[] = $state.raw([]);
+  /** the server stopped while you were in a lobby */
+  interrupted: Interruption | null = $state.raw(null);
   /** set when you host or join: the lobby you enter next is greeted with the arrival cutscene */
   arriving = $state(false);
 
@@ -456,6 +459,7 @@ export class Session {
     const prev = this.model;
     const next = reduce(prev, message);
     this.model = next;
+    this.interrupted = interruption(this.interrupted, message, prev.lobby);
     this.#bookkeeping(prev, message, next);
     for (const cue of cuesFor(prev, message, next)) {
       const sound = CUE_SOUNDS[cue.kind];
@@ -561,6 +565,7 @@ export class Session {
       case "LeftLobby":
       case "Pong":
       case "ServerClosed":
+      case "ServerRestarting":
       case "LobbySettingsUpdated":
       case "PlayerRenamed":
       case "PlayerOffline":

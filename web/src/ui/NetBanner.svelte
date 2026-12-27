@@ -1,11 +1,49 @@
 <script lang="ts">
   import { session } from "$app/session.svelte";
   import { t } from "$i18n/en";
+  import { isBuiltInRule } from "$ui/panel.svelte";
+  import { exportRules } from "$ui/ruleFiles";
 
   const status = $derived(session.status);
+  /** the server stopped: a page that is too old for the new one has to be loaded again first */
+  const interrupted = $derived(status.kind === "outdated" ? null : session.interrupted);
+  const hasRules = $derived(interrupted?.lobby.game.rules.some((rule) => !isBuiltInRule(rule)) ?? false);
+  const button = $derived(session.settings.look === "minimal" ? "m-btn" : "pbtn");
 </script>
 
-{#if status.kind === "reconnecting"}
+{#if interrupted}
+  <div class="blocker">
+    <div class="box pix" role="alertdialog" aria-labelledby="stopped-title" aria-describedby="stopped-text">
+      <h2 id="stopped-title">{t.net[interrupted.kind === "gone" ? "gone" : "restart"].title}</h2>
+      <p id="stopped-text" class="news">
+        {#if interrupted.kind === "gone"}
+          {hasRules ? t.net.gone.text : t.net.gone.noRules}
+        {:else}
+          {status.kind === "lost" ? t.net.restart.long : t.net.restart.text}
+        {/if}
+      </p>
+      <div class="actions">
+        {#if hasRules}
+          <button
+            class={button}
+            onclick={() => {
+              exportRules(interrupted.lobby);
+            }}
+          >
+            {t.net.exportRules}
+          </button>
+        {/if}
+        {#if interrupted.kind === "gone"}
+          <button class="{button} primary" onclick={() => (session.interrupted = null)}>
+            {t.net.gone.close}
+          </button>
+        {:else}
+          <span class="dot" class:round={button === "m-btn"} aria-hidden="true"></span>
+        {/if}
+      </div>
+    </div>
+  </div>
+{:else if status.kind === "reconnecting"}
   <div class="banner pix" role="status"><span class="dot"></span>{t.net.reconnecting}</div>
 {:else if status.kind === "outdated" && status.older === "server"}
   <div class="banner pix" role="status">{t.net.oldServer}</div>
@@ -54,6 +92,9 @@
     background: var(--star);
     animation: blink 800ms steps(2) infinite;
   }
+  .dot.round {
+    border-radius: 50%;
+  }
   @keyframes blink {
     50% {
       opacity: 0.2;
@@ -77,6 +118,21 @@
   }
   p {
     margin: 0;
+  }
+  h2 {
+    margin: 0;
+    font-size: 15px;
+  }
+  /* (as high whichever it says) */
+  .news {
+    min-height: 4.5em;
+    line-height: 1.5;
+  }
+  .actions {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    min-height: 40px;
   }
   .pbtn {
     text-transform: uppercase;

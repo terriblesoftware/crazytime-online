@@ -9,9 +9,11 @@ use crate::{
     bots::{self, BotLevel, BotPlan, BotPolicy, BotSkill, BotView},
     game::{
         GameInfo, GameState, LobbySettings, after,
+        r#match::MatchState,
         round::{Expectation, InputPlayerAction},
     },
-    games::{Entry, Recorder, Report, Seat, fingerprint},
+    games::{Entry, MatchEnd, Recorder, Report, Seat, fingerprint},
+    keep::{KeptLobby, KeptMatch, KeptPlayer},
     rules::ChosenRule,
     timers::{TimerCommand, TimerKey, Timers},
 };
@@ -24,7 +26,10 @@ use std::{
 };
 use tokio::{
     select,
-    sync::mpsc::{UnboundedReceiver, UnboundedSender},
+    sync::{
+        mpsc::{UnboundedReceiver, UnboundedSender},
+        oneshot,
+    },
     time::sleep,
 };
 use tokio_util::task::JoinMap;
@@ -35,6 +40,10 @@ pub type ConnectionTx = UnboundedSender<ServerMessage>;
 
 /// how long a disconnected player keeps their seat
 pub const DISCONNECT_GRACE: Duration = Duration::from_secs(15);
+/// how long everyone's seat is kept after a restart (a page in the background is slow to come back)
+pub const RESTART_GRACE: Duration = Duration::from_secs(90);
+/// and how long a running match waits at most for everyone to be back
+pub const RESTART_WAIT: Duration = Duration::from_secs(20);
 /// bots wait for the ping of the slowest player at the table, but no longer than this: one bad
 /// connection does not make them sluggish for everyone
 pub const MAX_BOT_LAG: Duration = Duration::from_millis(300);
@@ -77,6 +86,8 @@ pub enum LobbyEvent {
         key: TimerKey,
         generation: u64,
     },
+    /// the server stops: says what the next one needs to open this lobby again, and closes
+    ServerStops(oneshot::Sender<KeptLobby>),
 }
 
 #[derive(Debug)]
@@ -158,6 +169,8 @@ pub struct Lobby {
     bot_plans: HashMap<PlayerId, (BotPlan, DateTime<Utc>)>,
     /// moves made this round when the bots last looked, to spot a fresh move
     bot_moves_seen: Option<usize>,
+    /// opened again after a restart, and not everyone is back yet
+    returning: bool,
 }
 
 impl Lobby {
@@ -182,6 +195,78 @@ impl Lobby {
             released_sessions: Vec::new(),
             bot_plans: HashMap::new(),
             bot_moves_seen: None,
+            returning: false,
+        }
+    }
+
+    /// The lobby as the server before this one left it. Everybody has yet to come back; a match goes on
+    /// when they have, or after a while without those who have not.
+    pub fn reopened(now: DateTime<Utc>, kept: KeptLobby, config: LobbyConfig) -> Self {
+        let mut lobby = Self::new(kept.code, SessionId::new(), config);
+        lobby.returning = true;
+        lobby.players = LobbyPlayers::reopened(kept.host, kept.next_id, kept.players);
+        for (session, id) in &lobby.players.sessions {
+            if lobby.players.is_human(id) {
+                let key = TimerKey::Disconnect(*session);
+                lobby.timers.set(key, RESTART_GRACE);
+            }
+        }
+        // (what this version no longer knows or allows is left out)
+        if kept.settings.validate().is_ok() {
+            lobby.game.lobby_settings_updated(&kept.settings);
+            lobby.settings = kept.settings;
+        }
+        for ChosenRule { criteria, rule } in &kept.rules {
+            let added = lobby.game.rule_manager.add_chosen_rule(criteria, rule);
+            if added.is_err() {
+                tracing::warn!(criteria, rule, "a rule is no more, and was left out");
+            }
+        }
+        lobby.game.auto_start_paused = kept.auto_start_paused;
+        lobby.game.last_match_winner = kept.last_match_winner;
+        lobby.game.matches_played = kept.matches_played;
+        lobby.game.current_match = kept.current_match.and_then(|kept| {
+            let resumed = MatchState::resume(kept.hands, kept.pool, kept.next_starter);
+            let whole = resumed.total_cards() == crate::card::TOTAL_CARDS;
+            let seated = resumed.players.get_player_vec();
+            let known = seated.iter().all(|player| lobby.players.contains(player));
+            (whole && known && seated.len() >= 3).then_some(resumed)
+        });
+        lobby.game.recorder.opened(now);
+        if lobby.game.current_match.is_some() {
+            lobby.write_match(now);
+        }
+        let (mut ctx, game, _) = lobby.ctx(now);
+        game.go_on(&mut ctx, RESTART_WAIT, kept.match_scheduled);
+        lobby
+    }
+
+    /// what [`Lobby::reopened`] needs
+    fn keep(&mut self, now: DateTime<Utc>) -> KeptLobby {
+        let game = &mut self.game;
+        let current_match = game.current_match.as_mut().map(|current_match| {
+            let ended = MatchEnd::ServerStopped;
+            current_match.undo_round();
+            game.recorder
+                .match_ended(now, ended, &current_match.players);
+            KeptMatch {
+                hands: current_match.players.hands(),
+                pool: current_match.card_pool.cards(),
+                next_starter: current_match.next_starter,
+            }
+        });
+        KeptLobby {
+            code: self.code.clone(),
+            host: self.players.host,
+            next_id: self.players.next_id,
+            players: self.players.kept(),
+            settings: self.settings.clone(),
+            rules: game.rule_manager.added(),
+            auto_start_paused: game.auto_start_paused,
+            match_scheduled: game.next_match_at.is_some(),
+            last_match_winner: game.last_match_winner,
+            matches_played: game.matches_played,
+            current_match,
         }
     }
 
@@ -223,6 +308,10 @@ impl Lobby {
         self.game.bots_playing = self.players.autopilots().next().is_some();
         self.game.recorder.opened(now);
         let status = match event {
+            LobbyEvent::ServerStops(kept) => {
+                kept.send(self.keep(now)).ok();
+                LobbyStatus::Closed
+            }
             LobbyEvent::SessionConnected {
                 session_id,
                 connection_tx,
@@ -265,6 +354,12 @@ impl Lobby {
             }
         };
         if status == LobbyStatus::Open {
+            // everyone is back after a restart: on with it
+            if self.returning && self.players.all_online() {
+                self.returning = false;
+                let (mut ctx, game, _) = self.ctx(now);
+                game.schedule_round(&mut ctx);
+            }
             self.drive_bots(now);
         }
         status
@@ -713,18 +808,9 @@ pub async fn lobby_task(
     released_tx: UnboundedSender<(SessionId, LobbyCode)>,
 ) {
     let mut timers: JoinMap<TimerKey, u64> = JoinMap::new();
+    let mut status = LobbyStatus::Open;
     loop {
-        let status = select! {
-            Some((key, fired)) = timers.join_next(), if !timers.is_empty() => match fired {
-                Ok(generation) => lobby.handle(Utc::now(), LobbyEvent::TimerFired { key, generation }),
-                // aborted (superseded or cancelled)
-                Err(_) => LobbyStatus::Open,
-            },
-            event = lobby_rx.recv() => match event {
-                Some(event) => lobby.handle(Utc::now(), event),
-                None => LobbyStatus::Closed,
-            },
-        };
+        // (first of all: a lobby opened again after a restart has timers from the start)
         for command in lobby.drain_timer_commands() {
             match command {
                 TimerCommand::Set {
@@ -749,6 +835,17 @@ pub async fn lobby_task(
         if status == LobbyStatus::Closed {
             break;
         }
+        status = select! {
+            Some((key, fired)) = timers.join_next(), if !timers.is_empty() => match fired {
+                Ok(generation) => lobby.handle(Utc::now(), LobbyEvent::TimerFired { key, generation }),
+                // aborted (superseded or cancelled)
+                Err(_) => LobbyStatus::Open,
+            },
+            event = lobby_rx.recv() => match event {
+                Some(event) => lobby.handle(Utc::now(), event),
+                None => LobbyStatus::Closed,
+            },
+        };
     }
 }
 
@@ -941,6 +1038,50 @@ impl LobbyPlayers {
         let host = players.add(host_session, None);
         players.set_online(&host, false);
         players
+    }
+
+    /// as they were before a restart; the people among them have yet to come back
+    fn reopened(host: PlayerId, next_id: usize, kept: Vec<KeptPlayer>) -> Self {
+        let sessions = kept.iter().map(|player| (player.session, player.id));
+        Self {
+            host,
+            next_id,
+            sessions: sessions.collect(),
+            players: kept
+                .into_iter()
+                .map(|player| {
+                    let entry = LobbyPlayer {
+                        session: player.session,
+                        name: player.name,
+                        skin: player.skin,
+                        online: player.bot.is_some(),
+                        ping: Duration::ZERO,
+                        bot: player.bot,
+                        spectating: player.spectating,
+                        autopilot: player.bot.map(BotPolicy::new),
+                    };
+                    (player.id, entry)
+                })
+                .collect(),
+        }
+    }
+
+    fn kept(&self) -> Vec<KeptPlayer> {
+        self.players
+            .iter()
+            .map(|(id, entry)| KeptPlayer {
+                id: *id,
+                session: entry.session,
+                name: entry.name.clone(),
+                skin: entry.skin,
+                bot: entry.bot,
+                spectating: entry.spectating,
+            })
+            .collect()
+    }
+
+    fn all_online(&self) -> bool {
+        self.players.values().all(|entry| entry.online)
     }
 
     pub fn len(&self) -> usize {

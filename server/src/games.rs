@@ -106,6 +106,8 @@ pub enum MatchEnd {
     Cancelled,
     /// not enough players were left
     TooFewPlayers,
+    /// the server was stopped; the next one goes on with it as a match of its own
+    ServerStopped,
 }
 
 /// where a round belongs

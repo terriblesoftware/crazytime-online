@@ -74,6 +74,17 @@ in
       description = "The web client to serve with `serveWeb` (built to talk to the server it came from).";
     };
 
+    adminPort = mkOption {
+      type = types.nullOr types.port;
+      default = null;
+      example = 1213;
+      description = ''
+        Show a page on http://localhost:<port> of this machine (and nowhere else) with the open
+        lobbies, whether somebody is playing, and how much was played (CRAZYTIME_ADMIN_PORT).
+        From another machine: ssh -L <port>:localhost:<port> <this machine>.
+      '';
+    };
+
     bots = mkOption {
       type = types.bool;
       default = true;
@@ -112,6 +123,7 @@ in
         RUST_LOG = cfg.logLevel;
       }
       // lib.optionalAttrs (!cfg.writeGames) { CRAZYTIME_GAMES_DIR = "off"; }
+      // lib.optionalAttrs (cfg.adminPort != null) { CRAZYTIME_ADMIN_PORT = toString cfg.adminPort; }
       // lib.optionalAttrs cfg.serveWeb { CRAZYTIME_WEB_DIR = "${cfg.webPackage}"; };
 
       serviceConfig = {

@@ -12,7 +12,7 @@ use axum::{
 use chrono::Utc;
 use color_eyre::eyre::eyre;
 use crazytime_server::{
-    API_VERSION, ClientMessage, ErrorMessage, ServerMessage, ServerPacket, SessionId,
+    API_VERSION, ClientMessage, ErrorMessage, ServerMessage, ServerPacket, SessionId, admin,
     games::{compare, files},
     session::{CoordinatorConfig, LobbyCoordinatorMessage, lobby_coordinator_task},
     web,
@@ -182,6 +182,7 @@ async fn main() -> color_eyre::Result<()> {
         }
     }
 
+    let games_folder = games_dir.clone();
     // every round played is written down (a server without a place for it runs as well)
     let (games, games_written) = match games_dir.map(|dir| (files::write(dir.clone()), dir)) {
         Some((Ok((games, written)), dir)) => {
@@ -256,6 +257,19 @@ async fn main() -> color_eyre::Result<()> {
     }
     let app = app.layer(CorsLayer::permissive()).with_state(state);
 
+    // the admin's page: for this computer only, whatever address the game has
+    if let Some(port) = port_from("CRAZYTIME_ADMIN_PORT")? {
+        let addr = SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, port));
+        // (the game is more important: it runs without the page as well)
+        match tokio::net::TcpListener::bind(addr).await {
+            Ok(listener) => {
+                let page = admin::router(lobby_coordinator_tx.clone(), games_folder);
+                tokio::spawn(async move { axum::serve(listener, page).await });
+                tracing::info!("the admin's page is on http://localhost:{port}");
+            }
+            Err(error) => tracing::warn!(%error, %addr, "cannot show the admin's page"),
+        }
+    }
     // (last, when nothing can go wrong any more: it takes over the lobbies the server before left)
     let lobby_coordinator = tokio::spawn(lobby_coordinator_task(lobby_coordinator_rx, config));
     tracing::info!(%addr, "listening");

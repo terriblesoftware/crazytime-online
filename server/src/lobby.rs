@@ -86,6 +86,8 @@ pub enum LobbyEvent {
         key: TimerKey,
         generation: u64,
     },
+    /// how things stand, for the admin's page
+    Report(oneshot::Sender<LobbyReport>),
     /// the server stops: says what the next one needs to open this lobby again, and closes
     ServerStops(oneshot::Sender<KeptLobby>),
 }
@@ -241,6 +243,34 @@ impl Lobby {
         lobby
     }
 
+    fn report(&self) -> LobbyReport {
+        let game = &self.game;
+        let people = self.players.players.values();
+        let people = people.filter(|entry| entry.bot.is_none());
+        let pings = self.players.pings().map(|(_, ping)| ping);
+        LobbyReport {
+            code: self.code.clone(),
+            opened_at: game.recorder.opened_at(),
+            people: people.clone().count(),
+            people_online: people.filter(|entry| entry.online).count(),
+            bots: self.players.autopilots().count(),
+            rules: game.rule_manager.added().len(),
+            matches_played: game.matches_played,
+            in_match: game.current_match.is_some(),
+            in_round: game.expectation().is_some(),
+            last_move: game
+                .last_lay
+                .values()
+                .chain(game.last_hit.values())
+                .max()
+                .copied(),
+            slowest_ping_ms: pings
+                .filter(|ping| !ping.is_zero())
+                .max()
+                .map(|ping| ping.as_millis()),
+        }
+    }
+
     /// what [`Lobby::reopened`] needs
     fn keep(&mut self, now: DateTime<Utc>) -> KeptLobby {
         let game = &mut self.game;
@@ -301,10 +331,17 @@ impl Lobby {
 
     pub fn handle(&mut self, now: DateTime<Utc>, event: LobbyEvent) -> LobbyStatus {
         // (nothing has happened at the table: the bots do not look at it again)
-        if let LobbyEvent::PingMeasured { session_id, ping } = event {
-            self.players.set_ping(&session_id, ping);
-            return LobbyStatus::Open;
-        }
+        let event = match event {
+            LobbyEvent::PingMeasured { session_id, ping } => {
+                self.players.set_ping(&session_id, ping);
+                return LobbyStatus::Open;
+            }
+            LobbyEvent::Report(report) => {
+                report.send(self.report()).ok();
+                return LobbyStatus::Open;
+            }
+            event => event,
+        };
         self.game.bots_playing = self.players.autopilots().next().is_some();
         self.game.recorder.opened(now);
         let status = match event {
@@ -336,7 +373,7 @@ impl Lobby {
                 self.session_offline(session_id);
                 LobbyStatus::Open
             }
-            LobbyEvent::PingMeasured { .. } => LobbyStatus::Open,
+            LobbyEvent::PingMeasured { .. } | LobbyEvent::Report(_) => LobbyStatus::Open,
             LobbyEvent::Message {
                 session_id,
                 message,
@@ -846,6 +883,30 @@ pub async fn lobby_task(
                 None => LobbyStatus::Closed,
             },
         };
+    }
+}
+
+/// how a lobby stands, for the admin's page (no names: they are nobody else's business)
+#[derive(Debug, Clone, Serialize)]
+pub struct LobbyReport {
+    code: LobbyCode,
+    opened_at: Option<DateTime<Utc>>,
+    people: usize,
+    people_online: usize,
+    bots: usize,
+    /// added ones
+    rules: usize,
+    matches_played: usize,
+    in_match: bool,
+    in_round: bool,
+    /// when a card was laid or a hand hit
+    last_move: Option<DateTime<Utc>>,
+    slowest_ping_ms: Option<u128>,
+}
+
+impl LobbyReport {
+    pub fn opened_at(&self) -> Option<DateTime<Utc>> {
+        self.opened_at
     }
 }
 

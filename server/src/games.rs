@@ -313,6 +313,10 @@ impl Recorder {
         self.lobby
     }
 
+    pub fn opened_at(&self) -> Option<DateTime<Utc>> {
+        self.opened_at
+    }
+
     /// the lobby is there (only the first time counts)
     pub fn opened(&mut self, now: DateTime<Utc>) {
         self.opened_at.get_or_insert(now);

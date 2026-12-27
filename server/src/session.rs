@@ -6,6 +6,7 @@
 //! removes the reconnect races entirely.
 
 use chrono::Utc;
+use serde::Serialize;
 use std::{
     collections::{HashMap, hash_map::Entry},
     path::PathBuf,
@@ -27,7 +28,7 @@ use crate::{
     keep::{self, KeptLobby},
     lobby::{
         ConnectionTx, HostMessage, Lobby, LobbyCode, LobbyConfig, LobbyEvent, LobbyMessage,
-        lobby_task,
+        LobbyReport, lobby_task,
     },
 };
 
@@ -55,7 +56,17 @@ pub enum LobbyCoordinatorMessage {
         connection_id: ConnectionId,
         ping: Duration,
     },
+    /// how things stand, for the admin's page
+    Report(oneshot::Sender<CoordinatorReport>),
     ServerShutdown,
+}
+
+/// see [`crate::admin`]
+#[derive(Debug, Serialize)]
+pub struct CoordinatorReport {
+    /// pages connected, in a lobby or not
+    connections: usize,
+    pub lobbies: Vec<LobbyReport>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -231,6 +242,14 @@ pub async fn lobby_coordinator_task(
                         {
                             send_to_lobby(&lobby_senders, code, LobbyEvent::PingMeasured { session_id, ping });
                         }
+                    }
+                    LobbyCoordinatorMessage::Report(report) => {
+                        let asked = ask(lobby_senders.values(), LobbyEvent::Report);
+                        let connections = connections.len();
+                        // (nobody else waits for the answers)
+                        tokio::spawn(async move {
+                            report.send(CoordinatorReport { connections, lobbies: answers(asked).await }).ok();
+                        });
                     }
                     LobbyCoordinatorMessage::ServerShutdown => {
                         let kept = match &config.kept {

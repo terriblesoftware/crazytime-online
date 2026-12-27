@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Chaoz Time server</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --back: light-dark(#f3f2f8, #100d1b);
+      --panel: light-dark(#fff, #1b172b);
+      --text: light-dark(#1d1930, #eceaf6);
+      --quiet: light-dark(#66617c, #9a94b5);
+      --line: light-dark(#dedbea, #2e2846);
+      --free: light-dark(#0b7a53, #5fd3a4);
+      --busy: light-dark(#a24a06, #ffb070);
+    }
+    body {
+      margin: 0;
+      padding: 32px 20px;
+      background: var(--back);
+      color: var(--text);
+      font: 15px/1.5 system-ui, sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 28px;
+      max-width: 900px;
+      margin: auto;
+    }
+    h1 {
+      margin: 0;
+      font-size: 28px;
+      line-height: 1.25;
+    }
+    h1.free {
+      color: var(--free);
+    }
+    h1.busy {
+      color: var(--busy);
+    }
+    h2 {
+      margin: 0 0 8px;
+      font-size: 16px;
+    }
+    p {
+      margin: 4px 0 0;
+      color: var(--quiet);
+    }
+    .scroll {
+      overflow-x: auto;
+      border-radius: 10px;
+      background: var(--panel);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th,
+    td {
+      padding: 9px 14px;
+      text-align: right;
+      white-space: nowrap;
+    }
+    th {
+      color: var(--quiet);
+      font-weight: 500;
+    }
+    th:first-child,
+    td:first-child {
+      text-align: left;
+    }
+    tbody tr {
+      border-top: 1px solid var(--line);
+    }
+    .none {
+      color: var(--quiet);
+    }
+  </style>
+  <main>
+    <header>
+      <h1 id="headline">Asking the server…</h1>
+      <p id="facts"></p>
+    </header>
+    <section>
+      <h2>Lobbies</h2>
+      <div class="scroll"><table id="lobbies"></table></div>
+    </section>
+    <section>
+      <h2>Played per day (UTC)</h2>
+      <div class="scroll"><table id="days"></table></div>
+    </section>
+  </main>
+  <script>
+    const at = (id) => document.getElementById(id);
+    const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+    /** how long from `then` to `now` */
+    function since(then, now) {
+      if (then === null) return "–";
+      const minutes = Math.max(0, Math.floor((Date.parse(now) - Date.parse(then)) / 60000));
+      if (minutes < 1) return "< 1 min";
+      if (minutes < 60) return `${minutes} min`;
+      if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+      return `${Math.floor(minutes / 1440)} days`;
+    }
+    /** (only ever as text: nothing here is taken for HTML) */
+    function table(id, head, rows, empty) {
+      const row = (cells, kind) => {
+        const tr = document.createElement("tr");
+        for (const cell of cells) tr.appendChild(document.createElement(kind)).textContent = cell;
+        return tr;
+      };
+      const thead = document.createElement("thead");
+      const tbody = document.createElement("tbody");
+      thead.append(row(head, "th"));
+      tbody.append(...rows.map((cells) => row(cells, "td")));
+      if (rows.length === 0) {
+        tbody.append(row([empty], "td"));
+        tbody.querySelector("td").colSpan = head.length;
+        tbody.querySelector("td").className = "none";
+      }
+      at(id).replaceChildren(thead, tbody);
+    }
+    function show(s) {
+      const lobbies = s.lobbies;
+      const playing = lobbies.filter((l) => l.in_match);
+      const people = playing.reduce((sum, l) => sum + l.people_online, 0);
+      const busy = people > 0;
+      at("headline").className = busy ? "busy" : "free";
+      at("headline").textContent = busy
+        ? `${many(people, "person is", "people are")} playing in ${many(playing.length, "match", "matches")}`
+        : "Nobody is playing";
+      const memory = s.memory_bytes === null ? "" : `, ${Math.round(s.memory_bytes / 2 ** 20)} MB of memory`;
+      at("facts").textContent =
+        `Version ${s.version} (rules ${s.rules_version}, API ${s.api_version}), running for ${since(s.started_at, s.now)}, ` +
+        `${many(s.connections, "page")} connected${memory}`;
+      document.title = busy ? `(${people}) Chaoz Time server` : "Chaoz Time server";
+      table(
+        "lobbies",
+        ["Code", "People", "Bots", "Added rules", "Matches", "Right now", "Last move", "Slowest ping", "Open for"],
+        lobbies.map((l) => [
+          l.code,
+          l.people_online === l.people ? l.people : `${l.people_online} of ${l.people}`,
+          l.bots,
+          l.rules,
+          l.matches_played,
+          l.in_round ? "In a round" : l.in_match ? "Between rounds" : "In the lobby",
+          since(l.last_move, s.now),
+          l.slowest_ping_ms === null ? "–" : `${l.slowest_ping_ms} ms`,
+          since(l.opened_at, s.now),
+        ]),
+        "There are no lobbies.",
+      );
+      table(
+        "days",
+        ["Day", "Lobbies that played", "Matches", "Rounds", "Reported rounds"],
+        (s.days ?? []).map((d) => [d.date, d.lobbies, d.matches, d.rounds, d.reports]),
+        "The games are not written down on this server.",
+      );
+    }
+    async function refresh() {
+      try {
+        const answer = await fetch("status", { signal: AbortSignal.timeout(4000) });
+        if (!answer.ok) throw new Error();
+        show(await answer.json());
+      } catch {
+        at("headline").className = "busy";
+        at("headline").textContent = "The server does not answer";
+      }
+      setTimeout(refresh, 2000);
+    }
+    refresh();
+  </script>
+</html>

@@ -638,7 +638,10 @@ quicker and surer than any before; in between everything changes by even factors
 the games: a server told to stop writes its lobbies down (`keep.rs`; readable by its user only, read once, 15 minutes at most) and
 the next one opens them again with the same code, seats, rules and hands. Only the running round starts over. The match goes on when
 everybody is back, or after 20 seconds; a seat is kept for 90. Players get a popup in place of "Reconnecting", with their rules to
-export, also when the lobby is gone for good. New message `ServerRestarting`, an addition: the API version stays 1 · D81 performance switches
+export, also when the lobby is gone for good. New message `ServerRestarting`, an addition: the API version stays 1 · D142 (user,
+2026-12-27) an admin's page on a port of its own, off unless set, that listens on 127.0.0.1 only and answers only to that computer's
+own names (behind a reverse proxy everybody seems to come from there, so the game's port could not tell). It shows, without names, who is
+playing right now and what was played in 14 days; it changes nothing (`admin.rs`) · D81 performance switches
 (background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also makes the background a still picture, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

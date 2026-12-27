@@ -19,6 +19,7 @@ use crate::{
     rules::{ChosenRule, RuleInfo},
 };
 
+pub mod admin;
 pub mod bots;
 pub mod card;
 pub mod game;

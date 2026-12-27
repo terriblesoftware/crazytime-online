@@ -111,6 +111,7 @@ inputs.crazytime-online.url = "github:terriblesoftware/crazytime-online";
     serveWeb = true;         # serve the web client too: one address for the whole game
     # bots = false;          # don't let hosts add computer players
     # port = 1212;
+    # adminPort = 1213;      # who is playing right now, on http://localhost:1213 of the server only
     # address = "127.0.0.1"; # the default: for a reverse proxy on the same machine (below)
     # address = "0.0.0.0"; openFirewall = true;   # or serve it directly
   };
@@ -189,6 +190,7 @@ The server reads environment variables (the NixOS module sets them from its opti
 | `CRAZYTIME_WEB_DIR`   | unset     | A built client (`web/dist`) to serve on the same address.    |
 | `CRAZYTIME_BOTS`      | `1`       | `0` stops hosts from adding computer players.                |
 | `CRAZYTIME_GAMES_DIR` | see below | Where the rounds played are written down; `off` for nowhere. |
+| `CRAZYTIME_ADMIN_PORT` | unset    | Port for the admin's page (below), on this computer only.    |
 | `RUST_LOG`            | unset     | Log filter, e.g. `info` or `debug`.                          |
 
 Lobbies are in memory: one ends when its last player leaves. They outlive a restart (below).
@@ -206,6 +208,19 @@ When the server is told to stop (SIGTERM or Ctrl+C), it writes the open lobbies 
 written games' folder. The next server on that port reads the file once and deletes it; after 15 minutes it is too old
 and the lobbies are gone. Players can export their rules meanwhile, and afterwards if their lobby is gone. The file
 holds the players' secret session tokens, so only the server's own user can read it. A crash saves nothing.
+
+### The admin's page
+
+With `CRAZYTIME_ADMIN_PORT=1213` (NixOS: `adminPort = 1213`), `http://localhost:1213` shows whether somebody is playing
+right now, the open lobbies, and what was played on the last 14 days. It shows no names and changes nothing. It listens
+on the server's own computer only, whatever `CRAZYTIME_ADDRESS` is; do not put it behind the reverse proxy. To see it
+from yours:
+
+```sh
+ssh -L 1213:localhost:1213 your-server   # then open http://localhost:1213
+```
+
+`http://localhost:1213/status` has the same as JSON.
 
 ### Written games
 

@@ -13,7 +13,7 @@ await page.waitForTimeout(1200);
 await page.getByRole("button", { name: /HOST GAME/i }).click();
 // in a lobby: its code is shown (the server answered over the WebSocket of this same address)
 await page.locator("[role=tab]", { hasText: "LOBBY" }).first().click();
-const add = page.getByRole("button", { name: "Add", exact: true });
+const add = page.getByRole("button", { name: "Add a bot" });
 await add.waitFor({ timeout: 10000 }).catch(() => fail("never got into a lobby"));
 for (let i = 0; i < 2; i++) {
   await add.click();

@@ -322,10 +322,11 @@ fn the_kept_rounds_are_judged_as_before() {
     assert!(!shown.contains("does not exist anymore"), "{shown}");
 }
 
-/// Rounds a person has judged (`just judge`) stay judged like that.
+/// Rounds a person has judged (`just judge`) stay judged like that. Only on the computer they did it on:
+/// their decisions are not part of the repo.
 #[test]
 fn judged_rounds_stay_as_they_were_judged() {
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/games/judged.jsonl");
+    let Some(file) = files::judged() else { return };
     let mut wrong = String::new();
     for case in files::cases(&file).unwrap() {
         let id = case.round.started_at;
@@ -402,9 +403,6 @@ fn what_a_person_decides_is_kept_and_tested() {
         .unwrap();
     assert_eq!(against.round.verdict.judged.len(), open[1].1 + 1);
     assert_eq!(against.note, "because");
-    // (kept with the code: nothing leads back to who played it)
-    assert!(rounds.iter().all(|round| round.part_of.is_some()));
-    assert!(cases.iter().all(|case| case.round.part_of.is_none()));
     assert_eq!(against.difference().unwrap().action, Some(open[1].1));
     let later = Bench::new(Vec::new(), file.clone()).unwrap();
     let list = later.list().unwrap();

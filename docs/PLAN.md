@@ -617,12 +617,13 @@ rule) stays the only right one · D135 (user, 2026-12-27) besides the game's ver
 packet: a page made for another one stops and offers to reload. Additions don't raise it, since a page passes over what it does
 not know · D136 (user, 2026-12-27) `just judge`: a page of its own (web/judge.html, src/judge; dev only, served by
 server/examples/judge.rs) to judge written rounds by eye, step by step, as they were judged when played beside how the rules judge
-them now. What the user decides is kept in server/tests/games/judged.jsonl and is a test from then on. Older versions of the rules
+them now. What the user decides is a test from then on, on their computer: it is kept beside the written games
+(~/.local/state/crazytime-online/judged.jsonl), not in the repo. Older versions of the rules
 are not run again: "then" is the verdict written down at the time · D137 (user, 2026-12-27) the log also knows
 matches and lobbies (for replays, stats and accounts, maybe later): lobby → match → round, each naming only what it is part of; the
 lobby by a random id, since codes are used again. A match says who plays: number in the lobby, name, hands, bot skill, and a
 fingerprint made from the browser's token and the lobby's id, so nobody can be followed from lobby to lobby, but whoever has the token
-can claim their matches later. Rounds stay without names; judged ones kept with the code also lose which match they were part of · D138 (user,
+can claim their matches later. Rounds stay without names · D138 (user,
 2026-12-27) the server says how long the client's files keep (server/src/web.rs): the page is always sent anew (in a Nix package
 every file is from 1970, so an updated page looked unchanged and "Reload" gave the old one), hashed files are kept for good, pictures and
 sounds for a day; code is sent compressed. Playing takes about 1 MB in 40 minutes, the first visit a few MB · D81 performance switches

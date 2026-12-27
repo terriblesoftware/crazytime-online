@@ -1,7 +1,7 @@
 //! `just judge`: serves the page for judging rounds (web/judge.html) with the written ones, on this
 //! computer only. Not part of the server that is rolled out.
 //!
-//! usage: judge <file for the decisions> <folder or file with rounds>...
+//! usage: judge <folder or file with rounds>...
 
 use axum::{
     Json, Router,
@@ -45,10 +45,10 @@ fn read(path: &Path, all: &mut Vec<Games>) -> std::io::Result<()> {
 
 #[tokio::main]
 async fn main() -> color_eyre::Result<()> {
-    let mut args = std::env::args_os().skip(1).map(PathBuf::from);
-    let Some(cases) = args.next() else {
-        bail!("usage: judge <file for the decisions> <folder or file with rounds>...");
+    let Some(cases) = files::judged() else {
+        bail!("nowhere to keep decisions: HOME is not set");
     };
+    let args = std::env::args_os().skip(1).map(PathBuf::from);
     let mut games = Vec::new();
     for path in args {
         read(&path, &mut games).wrap_err_with(|| format!("cannot read {}", path.display()))?;

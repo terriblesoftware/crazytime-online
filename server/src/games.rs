@@ -4,8 +4,7 @@
 //! and how each action was judged. [`replay()`] puts the same round through the game as it is now;
 //! where the two differ, a rule has changed: on purpose or not is for a person to decide.
 //! Rounds know the match they belong to, and matches their lobby. Names, and what else there is to say
-//! about the players, are in the matches only: rounds have just seat numbers, so they can be kept with
-//! the code (`Case`).
+//! about the players, are in the matches only: rounds have just seat numbers.
 //!
 //! These types are a file format: rounds written years ago should still read. Renaming something
 //! in them (or in `ErrorReason`, `ExpectedAction`, ...) needs a `#[serde(alias = "...")]`.
@@ -129,8 +128,8 @@ pub fn fingerprint(session: &SessionId, lobby: Uuid) -> String {
     URL_SAFE_NO_PAD.encode(hash)
 }
 
-/// A round, as far as it matters, with the verdict a person found right (`just judge`). Kept with the
-/// code (`tests/games/judged.jsonl`): the tests see to it that it stays judged like that.
+/// A round, as far as it matters, with the verdict a person found right (`just judge`). Kept
+/// beside the written games (`files::judged`): the tests see to it that it stays judged like that.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Case {
     pub round: Round,

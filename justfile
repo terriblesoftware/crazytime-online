@@ -45,7 +45,7 @@ judge *paths:
     #!/usr/bin/env bash
     set -euo pipefail
     cd server && cargo build --release --example judge && cd ..
-    server/target/release/examples/judge server/tests/games/judged.jsonl {{ if paths == "" { "~/.local/state/crazytime-online" } else { paths } }} &
+    server/target/release/examples/judge {{ if paths == "" { "~/.local/state/crazytime-online" } else { paths } }} &
     trap 'kill $! 2>/dev/null' EXIT
     cd web && pnpm exec vite --port 5199 --strictPort --open /judge.html
 

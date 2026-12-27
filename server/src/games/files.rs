@@ -15,18 +15,28 @@ const ACCEPTED: &str = "accepted.jsonl";
 /// The folder from `CRAZYTIME_GAMES_DIR` (`off`: none), else the service's own state folder, else
 /// the user's.
 pub fn folder() -> Option<PathBuf> {
-    let path = |name: &str| {
-        std::env::var_os(name)
-            .filter(|value| !value.is_empty())
-            .map(PathBuf::from)
-    };
     if let Some(chosen) = path("CRAZYTIME_GAMES_DIR") {
         return (chosen.as_os_str() != "off").then_some(chosen);
     }
+    state().map(|state| state.join("games"))
+}
+
+/// what a person has decided about rounds (`just judge`)
+pub fn judged() -> Option<PathBuf> {
+    state().map(|state| state.join("judged.jsonl"))
+}
+
+fn state() -> Option<PathBuf> {
     path("STATE_DIRECTORY")
         .or_else(|| path("XDG_STATE_HOME").map(|state| state.join("crazytime-online")))
         .or_else(|| path("HOME").map(|home| home.join(".local/state/crazytime-online")))
-        .map(|state| state.join("games"))
+}
+
+/// a path from the environment
+fn path(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
 }
 
 /// Writes down what comes in, on a thread of its own, until every sender is gone; the receiver
@@ -135,6 +145,9 @@ pub fn keep_cases(file: &Path, cases: &[Case]) -> io::Result<()> {
     for case in cases {
         text += &serde_json::to_string(&Entry::Case(Box::new(case.clone())))?;
         text.push('\n');
+    }
+    if let Some(folder) = file.parent() {
+        fs::create_dir_all(folder)?;
     }
     // in one piece: never half a file
     let new = file.with_extension("new");

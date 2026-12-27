@@ -1,5 +1,5 @@
 //! Rounds for a person to judge (`just judge`): each step of them, how it was judged when it was
-//! played and how it is judged now. What the person decides is kept with the code as a `Case`,
+//! played and how it is judged now. What the person decides is kept as a `Case`,
 //! which the tests judge again from then on.
 
 use super::{
@@ -376,8 +376,6 @@ impl Known {
     /// the round up to that action, with the verdict that is right
     fn case(&self, action: Option<usize>, request: &JudgeRequest) -> Option<Case> {
         let mut round = self.round.clone();
-        // (kept with the code, so without a way back to who played it)
-        round.part_of = None;
         if let Some(action) = action {
             let mut actions = 0;
             let last = round.events.iter().position(|event| {

@@ -230,8 +230,8 @@ the same with `crazytime-server replay`.
 To judge by eye, `just judge` opens a page with all those rounds (or `just judge <folder or file>...`). It shows a
 round step by step: the table, the rules with those at work lit, and what was expected and how each step was judged
 when it was played and by the rules now. Rounds the two disagree on come first, at the step where they part. There
-you say which is right. The round is then kept in `server/tests/games/judged.jsonl`, up to that step, and the tests
-fail whenever it is judged otherwise: commit that file with the change. If neither is right, your note is kept,
+you say which is right. The round is then kept in `~/.local/state/crazytime-online/judged.jsonl`, up to that step, and
+on your computer the tests fail whenever it is judged otherwise. (The file is yours: it is not part of the repo.) If neither is right, your note is kept,
 and nothing is tested until you judge it again. Only `just judge` serves this page: it is not in the game that is
 rolled out.
 

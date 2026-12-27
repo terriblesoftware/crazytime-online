@@ -42,18 +42,10 @@ const box = (sel) =>
     .first()
     .evaluate((e) => JSON.stringify(e.getBoundingClientRect()));
 
-/** two steps; each waits for the server's answer, like a person would */
-const twice = async (key) => {
-  for (let i = 0; i < 2; i++) {
-    await page.keyboard.press(key);
-    await page.waitForTimeout(150);
-  }
-};
-
 // ---- classic
 const add = page.getByRole("button", { name: "ADD BOT" });
 await add.click();
-await is("classic: a new bot", ["Level2 Level2"]);
+await is("classic: a new bot", ["2.5 2.5"]);
 const row = page.locator(".players li").nth(1);
 check(
   (await row.locator("[role=slider]").count()) === 1,
@@ -61,7 +53,7 @@ check(
 );
 await row.locator("[role=slider]").focus();
 await page.keyboard.press("ArrowRight");
-await is("classic: one switch sets both", ["Level3 Level3"]);
+await is("classic: one switch sets both", ["3 3"]);
 await page.screenshot({ path: `${out}/classic-1.png` });
 const before = [
   await box(".addbot"),
@@ -83,15 +75,29 @@ check(
   (await row.locator("[role=slider]").count()) === 2,
   "classic: advanced does not show two switches",
 );
-await row.locator("[role=slider]").nth(0).focus();
-await twice("ArrowRight");
+// dragged past the 5, and a click on the lowest mark
+const slot = await row.locator(".slot").nth(0).boundingBox();
+await page.mouse.move(slot.x + slot.width * 0.3, slot.y + slot.height / 2);
+await page.mouse.down();
+await page.mouse.move(slot.x + slot.width * 0.6, slot.y + slot.height / 2, {
+  steps: 5,
+});
+check(
+  JSON.stringify(await skills()) === '["3 3"]',
+  "classic: sent while it is still being dragged",
+);
+await page.mouse.move(slot.x + slot.width + 20, slot.y + slot.height / 2, {
+  steps: 5,
+});
+await page.mouse.up();
+await page.waitForTimeout(150);
 await row.locator("[role=slider]").nth(1).focus();
-await twice("ArrowLeft");
-await is("classic: set apart", ["Infinite Level1"]);
+await page.keyboard.press("Home");
+await is("classic: set apart", ["Infinite 1"]);
 await page.locator(".addbot [role=slider]").nth(1).focus();
 await page.keyboard.press("ArrowRight");
 await add.click();
-await is("classic: a new bot set apart", ["Infinite Level1", "Level2 Level3"]);
+await is("classic: a new bot set apart", ["Infinite 1", "2.5 3"]);
 await page.waitForTimeout(300);
 await page.screenshot({ path: `${out}/classic-2.png` });
 await advanced.click();
@@ -101,9 +107,9 @@ check(
 );
 await add.click();
 await is("classic: the next bot is even again", [
-  "Infinite Level1",
-  "Level2 Level3",
-  "Level2 Level2",
+  "Infinite 1",
+  "2.5 3",
+  "2.5 2.5",
 ]);
 await page.screenshot({ path: `${out}/classic-3.png` });
 
@@ -112,26 +118,20 @@ await settings({ look: "minimal" });
 await page.waitForTimeout(500);
 const last = page.locator(".player").nth(3);
 await last.locator("button.line").click();
-await last.getByRole("radio", { name: "4" }).click();
-await is("minimal: one level sets both", [
-  "Infinite Level1",
-  "Level2 Level3",
-  "Level4 Level4",
-]);
+const range = (i) => last.locator("input[type=range]").nth(i);
+const slide = async (i, to) => {
+  await range(i).fill(String(to));
+  await range(i).dispatchEvent("change");
+};
+await slide(0, 4.5);
+await is("minimal: one level sets both", ["Infinite 1", "2.5 3", "4.5 4.5"]);
 await page.screenshot({ path: `${out}/minimal-1.png` });
 await last.getByRole("checkbox").check();
-await last
-  .locator("[role=radiogroup]")
-  .nth(1)
-  .getByRole("radio", { name: "1" })
-  .click();
-await is("minimal: set apart", [
-  "Infinite Level1",
-  "Level2 Level3",
-  "Level4 Level1",
-]);
+await range(1).focus();
+await page.keyboard.press("Home");
+await is("minimal: set apart", ["Infinite 1", "2.5 3", "4.5 1"]);
 check(
-  (await last.innerText()).includes("accuracy 4, speed 1"),
+  (await last.innerText()).includes("accuracy 4.5, speed 1.0"),
   "minimal: the bot does not say its levels",
 );
 await page.screenshot({ path: `${out}/minimal-2.png` });
@@ -153,7 +153,7 @@ check(
   (await page.locator(".plays:has([aria-label='∞'])").innerText()).replace(
     /\s+/g,
     " ",
-  ) === "ACCURACY SPEED 1",
+  ) === "ACCURACY SPEED 1.0",
   "classic: the match tab does not say the levels",
 );
 await page.screenshot({ path: `${out}/classic-match.png` });

@@ -626,7 +626,15 @@ fingerprint made from the browser's token and the lobby's id, so nobody can be f
 can claim their matches later. Rounds stay without names · D138 (user,
 2026-12-27) the server says how long the client's files keep (server/src/web.rs): the page is always sent anew (in a Nix package
 every file is from 1970, so an updated page looked unchanged and "Reload" gave the old one), hashed files are kept for good, pictures and
-sounds for a day; code is sent compressed. Playing takes about 1 MB in 40 minutes, the first visit a few MB · D81 performance switches
+sounds for a day; code is sent compressed. Playing takes about 1 MB in 40 minutes, the first visit a few MB · D139 (user, 2026-12-27) bots
+at levels 1-4 react later by the ping of the slowest player in the match, at most 300 ms (they used to see a card before it had reached
+anybody, and their hands came down without any delay). The server measures it with the WebSocket's own pings, every 5 seconds, the middle
+one of the last five. Between people a better ping stays a small advantage: judging a hit by when it was made would change the rules and
+be easy to cheat. Messages are sent at once (TCP_NODELAY): the second of two quick ones used to arrive a whole ping late · D140 (user,
+2026-12-27) bots have levels from 1.0 to 5.0 in halves (the server knows tenths), and ∞ as a stop of its own, for accuracy and speed alike, on a fader (classic)
+or a slider (minimal) with the level beside it; a new bot starts at 2.5. 1.8, 2.7, 3.6 and 4.5 are the former levels 1-4, unchanged; 1.0 is clumsier, 5.0
+quicker and surer than any before; in between everything changes by even factors (`bots.rs`, SPEED and ACCURACY). On the wire a number or
+"Infinite"; the old names are still understood (written games, pages from 0.1.0), so the API version stays 1 · D81 performance switches
 (background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also makes the background a still picture, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

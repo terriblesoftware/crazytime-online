@@ -8,7 +8,6 @@
   import { t } from "$i18n/en";
   import ErrorTrace from "$ui/ErrorTrace.svelte";
   import {
-    BOT_LEVELS,
     TABS,
     lobbySettings,
     panel,
@@ -18,7 +17,6 @@
     type Tab,
     spectate,
     BOT_SKILLS,
-    botLevel,
     botWords,
     showApart,
   } from "$ui/panel.svelte";
@@ -29,6 +27,7 @@
   import Icon, { type IconName } from "$ui/minimal/Icon.svelte";
   import MinAbout from "$ui/minimal/MinAbout.svelte";
   import MinInvite from "$ui/minimal/MinInvite.svelte";
+  import MinLevel from "$ui/minimal/MinLevel.svelte";
   import MinClientSettings from "$ui/minimal/MinClientSettings.svelte";
   import MinRename from "$ui/minimal/MinRename.svelte";
   import MinSetup from "$ui/minimal/MinSetup.svelte";
@@ -144,22 +143,6 @@
   </div>
 {/snippet}
 
-{#snippet levels(label: string, now: BotLevel, set: (level: BotLevel) => void)}
-  <div class="m-seg" role="radiogroup" aria-label={label}>
-    {#each BOT_LEVELS as level (level)}
-      <button
-        role="radio"
-        aria-checked={now === level}
-        onclick={() => {
-          set(level);
-        }}
-      >
-        {botLevel(level)}
-      </button>
-    {/each}
-  </div>
-{/snippet}
-
 <div class="panels" class:below={tabsBelow}>
   {#if !tabsBelow}{@render tabs()}{/if}
 
@@ -247,19 +230,28 @@
                   {@const bot = player.bot}
                   {#if showApart(bot)}
                     {#each BOT_SKILLS as side (side)}
-                      <span class="side">{M.skills[side]}</span>
-                      {@render levels(
-                        `${t.lobby.botLevel(player.name)}, ${M.skills[side]}`,
-                        bot[side],
-                        (level) => {
-                          setBot(player.id, { ...bot, [side]: level });
-                        },
-                      )}
+                      <div class="level">
+                        <MinLevel
+                          label={M.skills[side]}
+                          name={`${t.lobby.botLevel(player.name)}, ${M.skills[side]}`}
+                          level={bot[side]}
+                          pick={(level: BotLevel) => {
+                            setBot(player.id, { ...bot, [side]: level });
+                          }}
+                        />
+                      </div>
                     {/each}
                   {:else}
-                    {@render levels(t.lobby.botLevel(player.name), bot.speed, (level) => {
-                      setBot(player.id, { accuracy: level, speed: level });
-                    })}
+                    <div class="level">
+                      <MinLevel
+                        label={M.level}
+                        name={t.lobby.botLevel(player.name)}
+                        level={bot.speed}
+                        pick={(level: BotLevel) => {
+                          setBot(player.id, { accuracy: level, speed: level });
+                        }}
+                      />
+                    </div>
                   {/if}
                   <label class="apart">
                     <span>{M.botsApart}</span>
@@ -492,17 +484,8 @@
     gap: 12px;
     padding: 2px 14px 14px 69px;
   }
-  .more .m-seg {
-    flex: 1 1 150px;
-  }
-  /* a bot's accuracy and speed, each on a line of its own */
-  .side {
-    flex: 0 0 72px;
-    font-size: 14px;
-    font-weight: 600;
-  }
-  .side + .m-seg {
-    flex-basis: calc(100% - 84px);
+  .level {
+    flex: 1 0 100%;
   }
   .apart {
     display: flex;

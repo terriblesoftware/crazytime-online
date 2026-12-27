@@ -102,7 +102,7 @@ fn longest_staying_player_becomes_host() {
 #[test]
 fn last_human_leaving_closes_the_lobby() {
     let mut sim = Sim::new(2);
-    sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Level2)));
+    sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Tenths(27))));
     sim.send("host", LobbyMessage::LeaveLobby);
     assert_eq!(sim.status, LobbyStatus::Closed);
     assert!(has(sim.log("host"), |m| matches!(
@@ -384,10 +384,10 @@ fn soak(seed: u64, matches: usize, players: usize, all_rules: bool, level: BotLe
 #[test]
 fn soak_100_matches_with_bots() {
     let levels = [
-        BotLevel::Level1,
-        BotLevel::Level2,
-        BotLevel::Level3,
-        BotLevel::Level4,
+        BotLevel::Tenths(18),
+        BotLevel::Tenths(27),
+        BotLevel::Tenths(36),
+        BotLevel::Tenths(45),
     ];
     for seed in 0..5 {
         soak(seed, 20, 6, false, levels[seed as usize % levels.len()]);
@@ -397,23 +397,26 @@ fn soak_100_matches_with_bots() {
 #[test]
 fn soak_with_every_rule_active() {
     for seed in 10..13 {
-        soak(seed, 5, 5, true, BotLevel::Level3);
+        soak(seed, 5, 5, true, BotLevel::Tenths(36));
     }
 }
 
 #[test]
 fn soak_small_and_large_tables() {
-    soak(20, 5, 3, false, BotLevel::Level1);
-    soak(21, 5, 9, false, BotLevel::Level4);
+    soak(20, 5, 3, false, BotLevel::Tenths(18));
+    soak(21, 5, 9, false, BotLevel::Tenths(45));
 }
 
 #[test]
 fn autopilot_plays_a_seat_on_dev_servers() {
     let mut sim = Sim::new(30);
     for _ in 0..3 {
-        sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Level4)));
+        sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Tenths(45))));
     }
-    sim.send("host", LobbyMessage::SetAutopilot(Some(BotLevel::Level4)));
+    sim.send(
+        "host",
+        LobbyMessage::SetAutopilot(Some(BotLevel::Tenths(45))),
+    );
     sim.host(HostMessage::SetSettings(LobbySettings {
         auto_start_round: Some(Duration::from_secs(1)),
         auto_start_match: None,
@@ -574,7 +577,7 @@ fn the_host_can_reset_added_rules() {
 #[test]
 fn the_host_can_change_how_well_a_bot_plays() {
     let mut sim = Sim::new(3);
-    sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Level1)));
+    sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Tenths(18))));
     let bot = sim
         .log("host")
         .iter()
@@ -587,7 +590,7 @@ fn the_host_can_change_how_well_a_bot_plays() {
     // both levels, set apart: slow, and never wrong
     let skill = BotSkill {
         accuracy: BotLevel::Infinite,
-        speed: BotLevel::Level1,
+        speed: BotLevel::Tenths(18),
     };
     sim.host(HostMessage::SetBotSkill(id, skill));
     assert!(has(sim.log("host"), |m| matches!(
@@ -678,12 +681,15 @@ fn a_mistake_after_another_says_what_was_really_expected() {
 /// a lobby full of bots plays `seed`'s matches; everything the host saw
 fn bot_matches(seed: u64) -> String {
     let mut sim = Sim::new(seed);
-    sim.send("host", LobbyMessage::SetAutopilot(Some(BotLevel::Level1)));
+    sim.send(
+        "host",
+        LobbyMessage::SetAutopilot(Some(BotLevel::Tenths(18))),
+    );
     for level in [
-        BotLevel::Level1,
-        BotLevel::Level2,
-        BotLevel::Level3,
-        BotLevel::Level4,
+        BotLevel::Tenths(18),
+        BotLevel::Tenths(27),
+        BotLevel::Tenths(36),
+        BotLevel::Tenths(45),
     ] {
         sim.host(HostMessage::AddBot(BotSkill::even(level)));
     }
@@ -801,9 +807,9 @@ fn bots_are_bot_n_and_people_are_player_n() {
         names
     };
     // each kind counts on its own, whatever order they come in
-    sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Level2)));
+    sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Tenths(27))));
     sim.join("bea");
-    sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Level3)));
+    sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Tenths(36))));
     sim.send("host", LobbyMessage::FetchLobbyInfo);
     assert_eq!(names(&sim), ["Bot #1", "Bot #2", "Player #1", "Player #2"]);
     // a leaver's number is given to the next one of their kind
@@ -825,7 +831,7 @@ fn bots_are_bot_n_and_people_are_player_n() {
         })
         .expect("Bot #1 is here");
     sim.host(HostMessage::KickPlayer(PlayerId::from(first_bot as usize)));
-    sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Level1)));
+    sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Tenths(18))));
     sim.send("host", LobbyMessage::FetchLobbyInfo);
     assert_eq!(names(&sim), ["Bot #1", "Bot #2", "Player #1", "Player #2"]);
     // nobody can pass for a bot
@@ -1179,4 +1185,42 @@ fn only_a_faultless_reporter_throws_cards_away() {
     assert!(!rewarded(&[1], 1), "their own mistake");
     assert!(!rewarded(&[1, 2], 1), "a mistake before the loser's");
     assert!(rewarded(&[1, 2], 0));
+}
+
+/// a bot sees a card when the slowest player at the table does, up to a limit
+#[test]
+fn bots_react_as_late_as_the_slowest_player() {
+    // how long the bot thinks about its hit after a card everybody must hit on: the same seed, so
+    // only the ping differs
+    let first_bot_act = |level: BotLevel, pings: &[(&'static str, u64)]| {
+        let mut sim = three_players();
+        sim.join("dan");
+        sim.send("dan", LobbyMessage::SetSpectating(true));
+        sim.host(HostMessage::AddBot(BotSkill::even(level)));
+        for (name, ms) in pings {
+            sim.ping(name, Duration::from_millis(*ms));
+        }
+        start_round(&mut sim);
+        let bot = sim.pending_bot();
+        for name in ["host", "bea", "cid"] {
+            if bot.is_none() && sim.pending_bot().is_none() && starter(&sim) == sim.id(name) {
+                sim.act(
+                    name,
+                    InputPlayerAction::Move(InputPlayerMove::CountAndLayCard(Count::One)),
+                );
+            }
+        }
+        sim.pending_bot()
+    };
+    let level = BotLevel::Tenths(45);
+    let near = first_bot_act(level, &[]).expect("a bot is about to act");
+    let with = |pings: &[(&'static str, u64)]| first_bot_act(level, pings).unwrap() - near;
+    assert_eq!(with(&[("bea", 80), ("cid", 40)]), Duration::from_millis(80));
+    assert_eq!(with(&[("bea", 5000)]), Duration::from_millis(300));
+    assert_eq!(with(&[("dan", 80)]), Duration::ZERO, "only watching");
+    assert_eq!(
+        first_bot_act(BotLevel::Infinite, &[("bea", 80)]),
+        first_bot_act(BotLevel::Infinite, &[]),
+        "not human"
+    );
 }

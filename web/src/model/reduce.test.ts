@@ -235,7 +235,7 @@ describe("reduce", () => {
           id: 3,
           name: "Player #4",
           online: true,
-          bot: { accuracy: "Level3", speed: "Level3" },
+          bot: { accuracy: 3.6, speed: 3.6 },
           skin: "Robot",
           spectating: false,
         },

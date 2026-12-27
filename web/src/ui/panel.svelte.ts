@@ -1,11 +1,11 @@
 import { session } from "$app/session.svelte";
 import { isSpectating, mySeat, playerName, type LobbyModel } from "$model/model";
-import type { BotLevel } from "$protocol/generated/BotLevel";
 import type { BotSkill } from "$protocol/generated/BotSkill";
 import type { HandSkin } from "$protocol/generated/HandSkin";
 import type { LobbySettings } from "$protocol/generated/LobbySettings";
 import type { RuleInfo } from "$protocol/generated/RuleInfo";
 import type { PlayerId } from "$protocol/generated/PlayerId";
+import { botLevel } from "$ui/botLevels";
 import { fromDraft, toDraft, type SettingsDraft } from "$ui/settingsDraft";
 
 /**
@@ -14,11 +14,6 @@ import { fromDraft, toDraft, type SettingsDraft } from "$ui/settingsDraft";
  * of what each tab lists, in which order, that both looks draw.
  */
 
-/** the bots' levels, easiest first (shown as 1-4 and ∞ in both looks) */
-export const BOT_LEVELS: readonly BotLevel[] = ["Level1", "Level2", "Level3", "Level4", "Infinite"];
-/** a bot's level as players see it: 1-4, or ∞ */
-export const botLevel = (level: BotLevel): string =>
-  level === "Infinite" ? "∞" : String(BOT_LEVELS.indexOf(level) + 1);
 /** the two sides of how well a bot plays */
 export const BOT_SKILLS = ["accuracy", "speed"] as const;
 /** a bot's levels are shown one by one: the host sets them apart, or this bot's differ */
@@ -72,7 +67,7 @@ class Panel {
   resetting = $state(false);
 
   /** how well the next bot plays */
-  newBot: BotSkill = $state.raw({ accuracy: "Level2", speed: "Level2" });
+  newBot: BotSkill = $state.raw({ accuracy: 2.5, speed: 2.5 });
 
   /** one level sets both again, for the next bot too (bots already set apart stay as they are) */
   setBotsApart(on: boolean): void {

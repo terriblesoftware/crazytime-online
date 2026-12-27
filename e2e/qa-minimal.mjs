@@ -76,11 +76,12 @@ await shot(page, "menu-lobby-bots");
 note((await page.evaluate(() => globalThis.__session.model.lobby.players.length)) === 5, "adding 4 bots did not give 5 players");
 // change a bot's level, pick and kick another
 await page.locator(".player .line").nth(1).click();
-await page.locator(".player").nth(1).getByRole("radio", { name: "4" }).click();
+await page.locator(".player").nth(1).locator("input[type=range]").fill("4.5");
+await page.locator(".player").nth(1).locator("input[type=range]").dispatchEvent("change");
 await page.waitForTimeout(300);
 note(
-  (await page.evaluate(() => JSON.stringify(globalThis.__session.model.lobby.players[1].bot))) === '{"accuracy":"Level4","speed":"Level4"}',
-  "a bot's level 4 did not stick",
+  (await page.evaluate(() => JSON.stringify(globalThis.__session.model.lobby.players[1].bot))) === '{"accuracy":4.5,"speed":4.5}',
+  "a bot's level 4.5 did not stick",
 );
 await page.locator(".player .line").nth(4).click();
 await page.waitForTimeout(150);

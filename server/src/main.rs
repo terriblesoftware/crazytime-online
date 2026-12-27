@@ -7,6 +7,7 @@ use axum::{
     http::header,
     response::{IntoResponse, Response},
     routing::get,
+    serve::ListenerExt,
 };
 use chrono::Utc;
 use color_eyre::eyre::eyre;
@@ -18,6 +19,7 @@ use crazytime_server::{
 };
 use serde::Deserialize;
 use std::{
+    collections::VecDeque,
     net::SocketAddr,
     path::PathBuf,
     sync::atomic::{AtomicU64, Ordering},
@@ -26,7 +28,7 @@ use std::{
 use tokio::{
     select,
     sync::mpsc::{self, UnboundedSender},
-    time::{Instant, sleep},
+    time::{Instant, MissedTickBehavior, interval, sleep},
 };
 use tower_http::cors::CorsLayer;
 
@@ -45,6 +47,8 @@ static NEXT_CONNECTION_ID: AtomicU64 = AtomicU64::new(1);
 const IDLE: Duration = Duration::from_secs(10);
 /// and counts as dropped if it does not answer within this
 const PONG_WAIT: Duration = Duration::from_secs(5);
+/// how often a connection's ping is measured
+const PING_EVERY: Duration = Duration::from_secs(5);
 /// a connection that takes longer than this to take a message is dead (its buffers are full)
 const SEND_WAIT: Duration = Duration::from_secs(5);
 /// at shutdown, the connections get this long to be told
@@ -86,6 +90,40 @@ async fn deliver(socket: &mut WebSocket, message: ws::Message) -> bool {
         tokio::time::timeout(SEND_WAIT, socket.send(message)).await,
         Ok(Ok(()))
     )
+}
+
+/// Measures how long a message takes to a client and back, with the WebSocket's own pings (a browser
+/// answers them by itself). The middle one of the latest few counts: one slow answer says little.
+#[derive(Default)]
+struct PingMeter {
+    asked: u64,
+    waiting: Option<Instant>,
+    latest: VecDeque<Duration>,
+}
+
+impl PingMeter {
+    const KEPT: usize = 5;
+
+    fn ask(&mut self, now: Instant) -> ws::Message {
+        self.asked += 1;
+        self.waiting = Some(now);
+        ws::Message::Ping(self.asked.to_be_bytes().to_vec().into())
+    }
+
+    /// the ping, if this answers the latest question
+    fn answered(&mut self, answer: &[u8], now: Instant) -> Option<Duration> {
+        if answer != self.asked.to_be_bytes() {
+            return None;
+        }
+        let asked_at = self.waiting.take()?;
+        if self.latest.len() == Self::KEPT {
+            self.latest.pop_front();
+        }
+        self.latest.push_back(now - asked_at);
+        let mut sorted: Vec<Duration> = self.latest.iter().copied().collect();
+        sorted.sort_unstable();
+        Some(sorted[sorted.len() / 2])
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -203,9 +241,16 @@ async fn main() -> color_eyre::Result<()> {
         Err(_) => std::net::IpAddr::from([0, 0, 0, 0]),
     };
     let addr = SocketAddr::new(ip, port);
+    // every message is sent at once: by default a small one waits until the one before it has arrived,
+    // so the second of two quick hits would be seen a whole ping late
     let listener = tokio::net::TcpListener::bind(addr)
         .await
-        .map_err(|error| eyre!(bind_failure(addr, &error)))?;
+        .map_err(|error| eyre!(bind_failure(addr, &error)))?
+        .tap_io(|stream| {
+            if let Err(error) = stream.set_nodelay(true) {
+                tracing::warn!(%error, "messages on a connection may be held back");
+            }
+        });
     tracing::info!(%addr, "listening");
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
@@ -328,6 +373,9 @@ async fn ws_endpoint(
         let mut keepalive = Keepalive::Idle;
         let timer = sleep(IDLE);
         tokio::pin!(timer);
+        let mut ping = PingMeter::default();
+        let mut ping_timer = interval(PING_EVERY);
+        ping_timer.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut sequence_id = 0;
         let mut rate = RateLimit::new();
 
@@ -363,6 +411,12 @@ async fn ws_endpoint(
                         break;
                     }
                 },
+                _ = ping_timer.tick() => {
+                    if !deliver(&mut socket, ping.ask(Instant::now())).await {
+                        disconnected("cannot send");
+                        break;
+                    }
+                }
                 ws_message = socket.recv() => {
                     // anything from the client shows the connection is alive
                     keepalive = Keepalive::Idle;
@@ -381,7 +435,13 @@ async fn ws_endpoint(
                             }
                         },
                         // (axum answers pings itself)
-                        Some(Ok(ws::Message::Ping(_) | ws::Message::Pong(_))) => {}
+                        Some(Ok(ws::Message::Ping(_))) => {}
+                        Some(Ok(ws::Message::Pong(answer))) => {
+                            if let Some(ping) = ping.answered(&answer, Instant::now()) {
+                                tracing::debug!(connection_id, ?ping, "ping measured");
+                                coordinator.send(LobbyCoordinatorMessage::PingMeasured { session_id, connection_id, ping }).ok();
+                            }
+                        }
                         // the client may reconnect later with the same session id and get its seat back
                         Some(Ok(ws::Message::Close(_))) | Some(Err(_)) | None => {
                             disconnected("closed");

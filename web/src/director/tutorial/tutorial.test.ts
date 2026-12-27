@@ -7,7 +7,7 @@ import { TUTORIAL_OFF, tutorialStep, type TutorialEvent, type TutorialState } fr
 import { t } from "$i18n/en";
 
 const AT = "2026-12-24T12:00:00Z";
-const SKILL = { accuracy: "Level2", speed: "Level2" } as const;
+const SKILL = { accuracy: 2.5, speed: 2.5 };
 
 /** what a player does at every step that waits for something sent */
 const ANSWERS: Partial<Record<StepId, ClientMessage>> = {

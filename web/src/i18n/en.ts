@@ -56,7 +56,7 @@ export const en = {
     hostKeys: "Host keys: pick a player in the list first",
     host: "HOST",
     you: "(you)",
-    /** a bot's level, 1 (easiest) to 4, and ∞ (flawless and instant) */
+    /** a bot's level, 1.0 (easiest) to 5.0, and ∞ (flawless and instant) */
     level: (level: string) => `LEVEL ${level}`,
     botPlays: {
       even: (level: string) => `BOT · LEVEL ${level}`,

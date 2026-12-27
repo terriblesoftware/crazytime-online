@@ -14,6 +14,8 @@
 //! - wrong hits only come from real confusion: the server lists what a confused person might hit
 //!   after each move (a misread card, mixed-up rules, an unnoticed double rule); bots never slap
 //!   the table out of nowhere, and only use the wrong hand when another rule hits that way;
+//! - the lobby adds the ping of the slowest player at the table to every reaction (not at level ∞):
+//!   a bot would otherwise see a card before it has reached the people, and hit without any delay;
 //! - each bot independently notices (or misses) an error, so reports race like real ones.
 //!
 //! Hosts can add bots unless the server runs with `CRAZYTIME_BOTS=0`.
@@ -21,7 +23,7 @@
 use std::time::Duration;
 
 use rand::{Rng, RngExt, seq::IndexedRandom};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 use ts_rs::TS;
 
 use crate::{
@@ -33,17 +35,64 @@ use crate::{
     lobby::PlayerId,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-#[ts(export)]
+/// How good a bot is at one side of playing: 1.0 (slow, or forgetful) to 5.0 (hard to beat) in steps
+/// of a tenth, and past them ∞ (as good as instant, or never wrong). On the wire a number, or
+/// "Infinite".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, TS)]
+#[ts(export, type = "number | \"Infinite\"")]
 pub enum BotLevel {
-    /// slow, or forgetful and often missing errors
+    /// 10 to 50
+    Tenths(u8),
+    Infinite,
+}
+
+impl BotLevel {
+    pub const LOWEST: Self = Self::Tenths(10);
+    pub const HIGHEST: Self = Self::Tenths(50);
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum WireLevel {
+    Number(f64),
+    Name(LevelName),
+}
+
+/// up to version 0.1.0 there were just four levels and ∞: pages from then still send them, and
+/// written games have them
+#[derive(Serialize, Deserialize)]
+enum LevelName {
     Level1,
     Level2,
     Level3,
-    /// fast, or nearly flawless
     Level4,
-    /// level ∞: as good as instant, or never wrong
     Infinite,
+}
+
+impl Serialize for BotLevel {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Tenths(tenths) => WireLevel::Number(f64::from(*tenths) / 10.0),
+            Self::Infinite => WireLevel::Name(LevelName::Infinite),
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for BotLevel {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(match WireLevel::deserialize(deserializer)? {
+            WireLevel::Number(level) if (1.0..=5.0).contains(&level) => {
+                Self::Tenths((level * 10.0).round() as u8)
+            }
+            WireLevel::Number(_) => return Err(D::Error::custom("a bot's level is from 1 to 5")),
+            WireLevel::Name(LevelName::Level1) => Self::Tenths(18),
+            WireLevel::Name(LevelName::Level2) => Self::Tenths(27),
+            WireLevel::Name(LevelName::Level3) => Self::Tenths(36),
+            WireLevel::Name(LevelName::Level4) => Self::Tenths(45),
+            WireLevel::Name(LevelName::Infinite) => Self::Infinite,
+        })
+    }
 }
 
 /// How well a bot plays: two levels that can be set apart (a slow bot that is never wrong, a quick
@@ -64,6 +113,44 @@ impl BotSkill {
             speed: level,
         }
     }
+}
+
+/// a person (or a bot like one) hesitates at most this long: within the default turn limit, also
+/// with the slowest ping a bot waits for
+const LONGEST_MS: f64 = 9000.0;
+
+/// How quick bots are at some levels (in tenths); between two of them a bot is in between.
+/// Median reaction times for a move, a hit, following others who hit, and a report (ms), and their
+/// spread. (1.8, 2.7, 3.6 and 4.5 were the levels 1 to 4 of version 0.1.0.)
+const SPEED: [(u8, [f64; 5]); 6] = [
+    (10, [3000.0, 3600.0, 1700.0, 5600.0, 0.5]),
+    (18, [2400.0, 2800.0, 1250.0, 4200.0, 0.45]),
+    (27, [1900.0, 2200.0, 950.0, 3400.0, 0.45]),
+    (36, [1300.0, 1600.0, 700.0, 2600.0, 0.38]),
+    (45, [900.0, 1150.0, 500.0, 1900.0, 0.3]),
+    (50, [650.0, 850.0, 370.0, 1400.0, 0.27]),
+];
+
+/// The same for how accurate they are: see the fields of [`BotPolicy`], from `mistake` on.
+const ACCURACY: [(u8, [f64; 6]); 6] = [
+    (10, [0.1, 0.03, 0.5, 0.4, 0.22, 0.13]),
+    (18, [0.06, 0.02, 0.35, 0.55, 0.35, 0.08]),
+    (27, [0.035, 0.012, 0.18, 0.75, 0.55, 0.03]),
+    (36, [0.015, 0.006, 0.07, 0.9, 0.8, 0.012]),
+    (45, [0.006, 0.003, 0.02, 0.97, 0.95, 0.004]),
+    (50, [0.002, 0.001, 0.007, 0.99, 0.99, 0.0015]),
+];
+
+/// the values at a level: from one level to the next they change by the same factor all the way
+fn between<const N: usize>(table: &[(u8, [f64; N])], tenths: u8) -> [f64; N] {
+    let next = table
+        .iter()
+        .position(|(level, _)| *level > tenths)
+        .unwrap_or(table.len() - 1)
+        .max(1);
+    let ((low, from), (high, to)) = (table[next - 1], table[next]);
+    let part = (f64::from(tenths) - f64::from(low)) / f64::from(high - low);
+    std::array::from_fn(|i| from[i] * (to[i] / from[i]).powf(part.clamp(0.0, 1.0)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -96,25 +183,24 @@ pub struct BotPolicy {
 impl BotPolicy {
     /// a policy from its two tables: the speed level sets the reaction times, the accuracy level
     /// the chances to slip and to notice
-    pub const fn new(skill: BotSkill) -> Self {
-        let (move_ms, hit_ms, follow_ms, report_ms, sigma) = match skill.speed {
-            // (a hesitation is at most three and a half times the median: within the default turn limit)
-            BotLevel::Level1 => (2400.0, 2800.0, 1250.0, 4200.0, 0.45),
-            BotLevel::Level2 => (1900.0, 2200.0, 950.0, 3400.0, 0.45),
-            BotLevel::Level3 => (1300.0, 1600.0, 700.0, 2600.0, 0.38),
-            BotLevel::Level4 => (900.0, 1150.0, 500.0, 1900.0, 0.3),
+    pub fn new(skill: BotSkill) -> Self {
+        let [move_ms, hit_ms, follow_ms, report_ms, sigma] = match skill.speed {
+            BotLevel::Tenths(tenths) => between(&SPEED, tenths),
             // not human: well under a tenth of a second
-            BotLevel::Infinite => (80.0, 70.0, 60.0, 90.0, 0.08),
+            BotLevel::Infinite => [80.0, 70.0, 60.0, 90.0, 0.08],
         };
-        let (mistake, pressure, rule_blindness, notice, vigilance, confusion) = match skill.accuracy
-        {
-            BotLevel::Level1 => (0.06, 0.02, 0.35, 0.55, 0.35, 0.08),
-            BotLevel::Level2 => (0.035, 0.012, 0.18, 0.75, 0.55, 0.03),
-            BotLevel::Level3 => (0.015, 0.006, 0.07, 0.9, 0.8, 0.012),
-            BotLevel::Level4 => (0.006, 0.003, 0.02, 0.97, 0.95, 0.004),
+        let [
+            mistake,
+            pressure,
+            rule_blindness,
+            notice,
+            vigilance,
+            confusion,
+        ] = match skill.accuracy {
+            BotLevel::Tenths(tenths) => between(&ACCURACY, tenths),
             // flawless: never slips, overlooks, misreads or gets confused, always notices a hit and an
             // error at its first look
-            BotLevel::Infinite => (0.0, 0.0, 0.0, 1.0, 1.0, 0.0),
+            BotLevel::Infinite => [0.0, 0.0, 0.0, 1.0, 1.0, 0.0],
         };
         Self {
             move_ms,
@@ -132,7 +218,7 @@ impl BotPolicy {
     }
 
     /// the same level for both
-    pub const fn even(level: BotLevel) -> Self {
+    pub fn even(level: BotLevel) -> Self {
         Self::new(BotSkill::even(level))
     }
 
@@ -143,7 +229,8 @@ impl BotPolicy {
         let u1: f64 = rng.random_range(f64::EPSILON..1.0);
         let u2: f64 = rng.random_range(0.0..1.0);
         let z = (-2.0 * u1.ln()).sqrt() * (std::f64::consts::TAU * u2).cos();
-        let ms = (median_ms * (self.sigma * z).exp()).clamp(median_ms * 0.35, median_ms * 3.5);
+        let ms = (median_ms * (self.sigma * z).exp())
+            .clamp(median_ms * 0.35, (median_ms * 3.5).min(LONGEST_MS));
         Duration::from_millis(ms.max(median_ms.min(120.0)) as u64)
     }
 
@@ -155,6 +242,11 @@ impl BotPolicy {
             ..*self
         };
         tight.reaction(self.follow_ms * (1.0 - 0.3 * crowd), rng)
+    }
+
+    /// level ∞ is not human, and does not pretend to be
+    pub fn like_a_person(&self) -> bool {
+        self.follow_ms >= 120.0
     }
 
     fn mistake_chance(&self, active_rules: usize) -> f64 {
@@ -462,18 +554,23 @@ mod tests {
             }
         }
         // and the people-like levels never react faster than a person can
-        let level4 = BotPolicy::even(BotLevel::Level4);
+        let level4 = BotPolicy::even(BotLevel::Tenths(45));
         assert!((0..200).all(|_| level4.reaction(level4.follow_ms, &mut rng).as_millis() >= 120));
     }
 
+    /// quick, and never wrong
     const PERFECT: BotPolicy = BotPolicy {
+        move_ms: 900.0,
+        hit_ms: 1150.0,
+        follow_ms: 500.0,
+        report_ms: 1900.0,
+        sigma: 0.3,
         mistake: 0.0,
         pressure: 0.0,
         rule_blindness: 0.0,
         notice: 1.0,
         vigilance: 1.0,
         confusion: 0.0,
-        ..BotPolicy::even(BotLevel::Level4)
     };
 
     #[test]
@@ -608,11 +705,11 @@ mod tests {
     fn accuracy_and_speed_are_set_apart() {
         let slow_and_sure = BotPolicy::new(BotSkill {
             accuracy: BotLevel::Infinite,
-            speed: BotLevel::Level1,
+            speed: BotLevel::Tenths(18),
         });
         let (sure, slow) = (
             BotPolicy::even(BotLevel::Infinite),
-            BotPolicy::even(BotLevel::Level1),
+            BotPolicy::even(BotLevel::Tenths(18)),
         );
         assert_eq!(
             slow_and_sure,
@@ -647,9 +744,49 @@ mod tests {
     fn the_slowest_bot_is_within_the_default_turn_limit() {
         let mut rng = StdRng::seed_from_u64(10);
         let limit = crate::game::LobbySettings::default().action_timeout_rate;
-        let slow = BotPolicy::even(BotLevel::Level1);
+        let slow = BotPolicy::even(BotLevel::LOWEST);
         for median in [slow.move_ms, slow.hit_ms] {
-            assert!((0..5000).all(|_| slow.reaction(median, &mut rng) < limit));
+            assert!(
+                (0..5000).all(|_| {
+                    slow.reaction(median, &mut rng) + crate::lobby::MAX_BOT_LAG < limit
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn every_tenth_is_a_little_better_than_the_one_before() {
+        let policies: Vec<BotPolicy> = (10..=50)
+            .map(|tenths| BotPolicy::even(BotLevel::Tenths(tenths)))
+            .collect();
+        for pair in policies.windows(2) {
+            let (worse, better) = (pair[0], pair[1]);
+            assert!(worse.move_ms > better.move_ms && worse.hit_ms > better.hit_ms);
+            assert!(worse.follow_ms > better.follow_ms && worse.report_ms > better.report_ms);
+            assert!(worse.mistake > better.mistake && worse.pressure > better.pressure);
+            assert!(worse.rule_blindness > better.rule_blindness);
+            assert!(worse.notice < better.notice && worse.vigilance < better.vigilance);
+            assert!(worse.confusion > better.confusion);
+        }
+    }
+
+    #[test]
+    fn levels_are_numbers_and_the_four_of_old_are_still_understood() {
+        let read = |json: &str| serde_json::from_str::<BotLevel>(json).ok();
+        for tenths in 10..=50 {
+            let level = BotLevel::Tenths(tenths);
+            assert_eq!(read(&serde_json::to_string(&level).unwrap()), Some(level));
+        }
+        assert_eq!(serde_json::to_string(&BotLevel::Tenths(36)).unwrap(), "3.6");
+        assert_eq!(
+            serde_json::to_string(&BotLevel::Infinite).unwrap(),
+            "\"Infinite\""
+        );
+        assert_eq!(read("4"), Some(BotLevel::Tenths(40)));
+        assert_eq!(read("\"Infinite\""), Some(BotLevel::Infinite));
+        assert_eq!(read("\"Level4\""), Some(BotLevel::Tenths(45)));
+        for wrong in ["0.9", "5.1", "-3", "1e99", "null", "\"Level5\""] {
+            assert_eq!(read(wrong), None, "{wrong}");
         }
     }
 
@@ -663,8 +800,8 @@ mod tests {
                 .sum::<u128>()
                 / 500
         };
-        let rookie = mean(BotLevel::Level1, &mut rng);
-        let ace = mean(BotLevel::Level4, &mut rng);
+        let rookie = mean(BotLevel::Tenths(18), &mut rng);
+        let ace = mean(BotLevel::Tenths(45), &mut rng);
         assert!(rookie > ace * 2, "rookie {rookie}ms vs ace {ace}ms");
         assert!(ace >= 150);
     }
@@ -672,7 +809,7 @@ mod tests {
     #[test]
     fn followers_are_much_quicker_than_the_first_hand() {
         let mut rng = StdRng::seed_from_u64(3);
-        let policy = BotPolicy::even(BotLevel::Level2);
+        let policy = BotPolicy::even(BotLevel::Tenths(27));
         let first = exp_hit(&[0, 1, 2, 3], HitType::Single);
         let last = exp_hit(&[3], HitType::Single);
         let mean = |expectation: &Expectation, rng: &mut StdRng| {
@@ -703,7 +840,7 @@ mod tests {
         };
         let policy = BotPolicy {
             notice: 1.0,
-            ..BotPolicy::even(BotLevel::Level1)
+            ..BotPolicy::even(BotLevel::Tenths(18))
         };
         let seen = view(1, &neighbours);
         assert_eq!(seen.crowd(), 0.0);
@@ -721,7 +858,7 @@ mod tests {
     #[test]
     fn a_waiting_bot_hurries_up_when_others_hit() {
         let mut rng = StdRng::seed_from_u64(4);
-        let policy = BotPolicy::even(BotLevel::Level1);
+        let policy = BotPolicy::even(BotLevel::Tenths(18));
         let three_down = exp_hit(&[3], HitType::Single);
         let sooner = follow_sooner(
             &view(3, &three_down),

@@ -5,7 +5,10 @@
 //! told `ConnectedElsewhere`. Events from connections that are no longer current are ignored, which
 //! removes the reconnect races entirely.
 
-use std::collections::{HashMap, hash_map::Entry};
+use std::{
+    collections::{HashMap, hash_map::Entry},
+    time::Duration,
+};
 
 use tokio::{
     select,
@@ -38,6 +41,12 @@ pub enum LobbyCoordinatorMessage {
         session_id: SessionId,
         connection_id: ConnectionId,
         message: ClientMessage,
+    },
+    /// how long a message takes to this client and back
+    PingMeasured {
+        session_id: SessionId,
+        connection_id: ConnectionId,
+        ping: Duration,
     },
     ServerShutdown,
 }
@@ -169,6 +178,13 @@ pub async fn lobby_coordinator_task(
                                 Some(code) => send_to_lobby(&lobby_senders, code, LobbyEvent::Message { session_id, message }),
                                 None => reply_error(ErrorMessage::NotInLobby),
                             },
+                        }
+                    }
+                    LobbyCoordinatorMessage::PingMeasured { session_id, connection_id, ping } => {
+                        if connections.get(&session_id).is_some_and(|current| current.id == connection_id)
+                            && let Some(code) = session_lobby.get(&session_id)
+                        {
+                            send_to_lobby(&lobby_senders, code, LobbyEvent::PingMeasured { session_id, ping });
                         }
                     }
                     LobbyCoordinatorMessage::ServerShutdown => {

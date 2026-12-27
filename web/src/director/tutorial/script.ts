@@ -148,7 +148,7 @@ const RANDOM: RuleInfo = {
   rule: { english: "from now on the player direction is reversed" },
 };
 
-const EVEN: BotSkill = { accuracy: "Level2", speed: "Level2" };
+const EVEN: BotSkill = { accuracy: 2.5, speed: 2.5 };
 const bot = (id: number, skill: BotSkill = EVEN): LobbyPlayerInfo => ({
   id,
   name: `Bot #${id}`,

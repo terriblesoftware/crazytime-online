@@ -375,7 +375,7 @@ export class Session {
 
   /** a bot of one level in everything, or with its accuracy and speed set apart */
   addBot(skill: BotLevel | BotSkill): void {
-    this.send({ AddBot: typeof skill === "string" ? { accuracy: skill, speed: skill } : skill });
+    this.send({ AddBot: typeof skill === "object" ? skill : { accuracy: skill, speed: skill } });
   }
 
   /** asks for a new name; false (and nothing sent) if the server would refuse it anyway */

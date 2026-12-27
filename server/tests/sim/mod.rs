@@ -114,6 +114,20 @@ impl Sim {
         self.handle(LobbyEvent::SessionOffline(session));
     }
 
+    pub fn ping(&mut self, name: &str, ping: std::time::Duration) {
+        let session_id = self.clients[name].session;
+        self.handle(LobbyEvent::PingMeasured { session_id, ping });
+    }
+
+    /// how long until a bot acts, if one is about to
+    pub fn pending_bot(&self) -> Option<std::time::Duration> {
+        self.pending
+            .iter()
+            .filter(|(_, _, key, _)| matches!(key, TimerKey::Bot(_)))
+            .map(|(due, ..)| (*due - self.now).to_std().unwrap_or_default())
+            .min()
+    }
+
     pub fn id(&self, name: &str) -> PlayerId {
         self.lobby
             .player_of(&self.clients[name].session)

@@ -50,7 +50,7 @@ await page.addInitScript(() => {
       if (
         !el.parentElement?.closest("svg") &&
         !el.closest(
-          ".timed, .toasts, .tab, .perf .cap, .switch .cap, .pbtn > *, .m-btn > *, .stage canvas, .one-of > *",
+          ".timed, .toasts, .tab, .perf .cap, .switch .cap, .fader .cap, .pbtn > *, .m-btn > *, .stage canvas, .one-of > *",
         )
       ) {
         const r = seen(el);
@@ -265,7 +265,7 @@ async function lobbyHalf() {
   await steady("lobby: link copied", click(/copy/i, invite), { wait: 200 });
   await steady("lobby: copied goes away", () => page.waitForTimeout(1700));
   // (in the minimal look it unfolds in the panel, over the notes below it)
-  const unfolds = minimal ? { except: ".invite, .m-note, .leave" } : {};
+  const unfolds = minimal ? { except: ".invite, .m-note, .leave, .panels p" } : {};
   await steady("lobby: the QR code", click("QR", invite), unfolds);
   await steady(
     "lobby: the QR code away",

@@ -35,6 +35,9 @@ pub type ConnectionTx = UnboundedSender<ServerMessage>;
 
 /// how long a disconnected player keeps their seat
 pub const DISCONNECT_GRACE: Duration = Duration::from_secs(15);
+/// bots wait for the ping of the slowest player at the table, but no longer than this: one bad
+/// connection does not make them sluggish for everyone
+pub const MAX_BOT_LAG: Duration = Duration::from_millis(300);
 pub const MAX_NAME_CHARS: usize = 20;
 
 /// everything game logic needs from its surroundings for one event
@@ -61,6 +64,11 @@ pub enum LobbyEvent {
     },
     /// the session's websocket dropped; it keeps its seat for `DISCONNECT_GRACE`
     SessionOffline(SessionId),
+    /// how long a message takes to this session's client and back
+    PingMeasured {
+        session_id: SessionId,
+        ping: Duration,
+    },
     Message {
         session_id: SessionId,
         message: LobbyMessage,
@@ -207,6 +215,11 @@ impl Lobby {
     }
 
     pub fn handle(&mut self, now: DateTime<Utc>, event: LobbyEvent) -> LobbyStatus {
+        // (nothing has happened at the table: the bots do not look at it again)
+        if let LobbyEvent::PingMeasured { session_id, ping } = event {
+            self.players.set_ping(&session_id, ping);
+            return LobbyStatus::Open;
+        }
         self.game.bots_playing = self.players.autopilots().next().is_some();
         self.game.recorder.opened(now);
         let status = match event {
@@ -234,6 +247,7 @@ impl Lobby {
                 self.session_offline(session_id);
                 LobbyStatus::Open
             }
+            LobbyEvent::PingMeasured { .. } => LobbyStatus::Open,
             LobbyEvent::Message {
                 session_id,
                 message,
@@ -585,15 +599,33 @@ impl Lobby {
             .autopilots()
             .filter(|(id, _)| current_match.players.contains(id))
             .collect();
+        let slowest_ping = self
+            .players
+            .pings()
+            .filter(|(id, _)| current_match.players.contains(id))
+            .map(|(_, ping)| ping.min(MAX_BOT_LAG))
+            .max()
+            .unwrap_or_default();
         for (bot, policy) in autopilots {
+            // people see a card half their ping late, and their hand arrives half a ping late
+            let lag = if policy.like_a_person() {
+                slowest_ping
+            } else {
+                Duration::ZERO
+            };
             let view = bot_view(game, &expectation, bot, fresh_move);
             if self.timers.is_active(TimerKey::Bot(bot)) {
                 // still thinking: seeing others hit makes a waiting player hurry up
                 if let Some((BotPlan::Respond, due)) = self.bot_plans.get(&bot)
                     && let Ok(remaining) = (*due - now).to_std()
-                    && let Some(sooner) =
-                        bots::follow_sooner(&view, &policy, remaining, &mut self.rng)
+                    && let Some(sooner) = bots::follow_sooner(
+                        &view,
+                        &policy,
+                        remaining.saturating_sub(lag),
+                        &mut self.rng,
+                    )
                 {
+                    let sooner = sooner + lag;
                     self.bot_plans
                         .insert(bot, (BotPlan::Follow, after(now, sooner)));
                     self.timers.set(TimerKey::Bot(bot), sooner);
@@ -601,6 +633,7 @@ impl Lobby {
                 continue;
             }
             if let Some((delay, plan)) = bots::plan(&view, &policy, &mut self.rng) {
+                let delay = delay + lag;
                 self.bot_plans.insert(bot, (plan, after(now, delay)));
                 self.timers.set(TimerKey::Bot(bot), delay);
             }
@@ -879,6 +912,8 @@ struct LobbyPlayer {
     name: String,
     skin: HandSkin,
     online: bool,
+    /// the latest measured (zero until then, and for bots)
+    ping: Duration,
     bot: Option<BotSkill>,
     /// watching: not dealt into matches (see `SetSpectating`)
     spectating: bool,
@@ -935,6 +970,7 @@ impl LobbyPlayers {
                     },
                 },
                 online: true,
+                ping: Duration::ZERO,
                 bot,
                 spectating: false,
                 autopilot: bot.map(BotPolicy::new),
@@ -1040,6 +1076,22 @@ impl LobbyPlayers {
             }
             _ => false,
         }
+    }
+
+    fn set_ping(&mut self, session: &SessionId, ping: Duration) {
+        if let Some(id) = self.by_session(session)
+            && let Some(entry) = self.players.get_mut(&id)
+        {
+            entry.ping = ping;
+        }
+    }
+
+    /// everyone who is here, with their ping
+    fn pings(&self) -> impl Iterator<Item = (PlayerId, Duration)> + '_ {
+        self.players
+            .iter()
+            .filter(|(_, entry)| entry.online)
+            .map(|(id, entry)| (*id, entry.ping))
     }
 
     fn set_autopilot(&mut self, id: &PlayerId, policy: Option<BotPolicy>) {

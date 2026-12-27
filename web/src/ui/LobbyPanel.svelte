@@ -55,6 +55,7 @@
         class:me={player.id === lobby.you}
         class:picked={picked === player.id}
         class:off={!player.online}
+        class:bot={player.bot}
         onclick={() => panel.toggle(player.id)}
         onkeydown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
@@ -78,11 +79,13 @@
         </span>
         {#if player.bot}
           {@const bot = player.bot}
-          <BotSwitch
-            skill={bot}
-            name={player.name}
-            pick={host ? (skill: BotSkill) => session.send({ SetBotSkill: [player.id, skill] }) : undefined}
-          />
+          <span class="level">
+            <BotSwitch
+              skill={bot}
+              name={player.name}
+              pick={host ? (skill: BotSkill) => session.send({ SetBotSkill: [player.id, skill] }) : undefined}
+            />
+          </span>
         {/if}
       </li>
     {/each}
@@ -232,6 +235,22 @@
     background: rgb(255 255 255 / 3%);
     cursor: pointer;
   }
+  /* a bot's level goes under its name, with room for two faders: nothing moves when they come and go */
+  .players li.bot {
+    grid-template: auto 36px / 20px 1fr;
+    gap: 1px 5px;
+  }
+  .players li.bot .hand {
+    grid-row: 1 / 3;
+  }
+  .players li.bot .level {
+    display: grid;
+    align-items: center;
+    justify-items: start;
+  }
+  :global(:root.big-text) .players li.bot {
+    grid-template-rows: auto 46px;
+  }
   .players li:hover {
     background: rgb(255 255 255 / 7%);
   }
@@ -360,6 +379,19 @@
     align-items: center;
     justify-items: center;
     height: 38px;
+  }
+  :global(:root.big-text) .addbot .level {
+    height: 46px;
+  }
+  /* (no room for it with larger words, and the key beside it says the same) */
+  :global(:root.big-text) .addbot .engrave {
+    display: none;
+  }
+  :global(:root.big-text) .addbot {
+    grid-template-columns: 1fr auto;
+  }
+  :global(:root.big-text) .addbot .apart {
+    grid-column: 1;
   }
   /* a latching key with a lamp */
   .apart {

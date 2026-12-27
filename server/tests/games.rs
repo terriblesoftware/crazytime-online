@@ -28,11 +28,11 @@ fn played(seed: u64, players: usize, rules: usize, rounds: usize) -> Vec<Round> 
     let (tx, mut rx) = mpsc::unbounded_channel();
     let mut sim = Sim::writing_games(seed, Some(tx));
     for _ in 1..players {
-        sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Level1)));
+        sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Tenths(18))));
     }
     let host = sim.id("host");
     sim.lobby
-        .set_autopilot(host, Some(BotPolicy::even(BotLevel::Level1)));
+        .set_autopilot(host, Some(BotPolicy::even(BotLevel::Tenths(18))));
     let settings = |reward| LobbySettings {
         auto_start_round: Some(Duration::from_secs(1)),
         auto_start_match: Some(Duration::from_secs(2)),
@@ -136,7 +136,7 @@ fn the_log_knows_which_rounds_make_a_match_and_who_played_it() {
     let mut sim = Sim::writing_games(1, Some(tx.clone()));
     sim.join("bea");
     sim.join("cid");
-    sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Level3)));
+    sim.host(HostMessage::AddBot(BotSkill::even(BotLevel::Tenths(36))));
     sim.send("bea", LobbyMessage::SetName("Bea".into()));
     sim.host(HostMessage::StartMatch);
     for _ in 0..2 {

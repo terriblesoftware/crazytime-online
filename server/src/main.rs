@@ -4,7 +4,7 @@ use axum::{
         FromRequestParts, Query, Request, State, WebSocketUpgrade,
         ws::{self, WebSocket},
     },
-    http::{StatusCode, header},
+    http::header,
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -14,6 +14,7 @@ use crazytime_server::{
     API_VERSION, ClientMessage, ErrorMessage, ServerMessage, ServerPacket, SessionId,
     games::{compare, files},
     session::{CoordinatorConfig, LobbyCoordinatorMessage, lobby_coordinator_task},
+    web,
 };
 use serde::Deserialize;
 use std::{
@@ -27,11 +28,7 @@ use tokio::{
     sync::mpsc::{self, UnboundedSender},
     time::{Instant, sleep},
 };
-use tower::ServiceExt;
-use tower_http::{
-    cors::CorsLayer,
-    services::{ServeDir, ServeFile},
-};
+use tower_http::cors::CorsLayer;
 
 #[derive(Clone)]
 struct AppState {
@@ -184,7 +181,7 @@ async fn main() -> color_eyre::Result<()> {
         .route("/", get(root_endpoint))
         .route("/generate_token", get(generate_token_endpoint));
     if let Some(dir) = web_dir {
-        app = app.fallback_service(ServeDir::new(dir));
+        app = app.fallback_service(web::files(dir));
     }
     let app = app.layer(CorsLayer::permissive()).with_state(state);
 
@@ -288,7 +285,7 @@ async fn generate_token_endpoint() -> impl IntoResponse {
 /// "/": a WebSocket upgrade is a game connection; a plain visit gets the web client's page (when
 /// the server serves it) or a short note
 async fn root_endpoint(State(app_state): State<AppState>, request: Request) -> Response {
-    let (mut parts, body) = request.into_parts();
+    let (mut parts, _) = request.into_parts();
     let upgrade = parts
         .headers
         .get(header::UPGRADE)
@@ -306,13 +303,7 @@ async fn root_endpoint(State(app_state): State<AppState>, request: Request) -> R
         return ws_endpoint(app_state, input, ws).await.into_response();
     }
     match &app_state.web_index {
-        Some(index) => match ServeFile::new(index)
-            .oneshot(Request::from_parts(parts, body))
-            .await
-        {
-            Ok(response) => response.into_response(),
-            Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
-        },
+        Some(index) => web::page(index).await,
         None => "Chaoz Time game server. Open the web client to play (or start this server with \
                  CRAZYTIME_WEB_DIR pointing at a built client to serve it here)."
             .into_response(),

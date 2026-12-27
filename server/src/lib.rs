@@ -27,6 +27,7 @@ pub mod lobby;
 pub mod rules;
 pub mod session;
 pub mod timers;
+pub mod web;
 pub mod wire;
 
 /// Goes up by one when a page that does not know of a change could no longer be played with: something

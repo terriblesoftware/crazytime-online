@@ -237,6 +237,7 @@ export class KeyHatch {
   readonly #fading: readonly Material[];
   readonly #front: MeshBasicMaterial;
   readonly #width: number;
+  #drawn = false;
 
   constructor(w: number, h: number, noise: HTMLImageElement) {
     this.#width = w;
@@ -453,7 +454,10 @@ export class KeyHatch {
     this.#plug.rotation.z = -pose.turn * Math.PI;
     // out of nowhere: it fades in on its way into the keyhole
     const k = this.#key;
-    k.visible = pose.insert > 0;
+    // (there in the first picture, drawn ahead behind the shut hatch: or its shaders would be thrown away with
+    // the model before this one, and built anew at the click)
+    k.visible = pose.insert > 0 || !this.#drawn;
+    this.#drawn = true;
     k.position.z = FACE + 0.4 - BLADE + (1 - pose.insert) * (BLADE + 8);
     for (const m of this.#fading) m.opacity = Math.min(1, pose.insert * 1.8);
     r.render(this.#scene, c);

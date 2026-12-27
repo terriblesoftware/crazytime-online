@@ -19,11 +19,16 @@ describe("the verdict in words", () => {
 
   it("says who should have done what when the time runs out", () => {
     const expected = { Move: { players: [1], moves: [{ CountAndLayCard: "Three" as const }] } };
-    expect(text({ Timeout: { losers: [1], expected } })).toBe(
+    expect(text({ Timeout: { losers: [1], expected, unreported: [] } })).toBe(
       "Bo takes the cards. Bo didn't play in time. Expected Bo to say 03:00 and lay a card.",
     );
-    expect(text({ Timeout: { losers: [0, 1, 2], expected: "ReportError" } })).toBe(
+    const missed = {
+      Timeout: { losers: [0, 1, 2], expected: "ReportError" as const, unreported: [wrongHit(1)] },
+    };
+    expect(text(missed)).toBe(
       "Mika, Bo and Cleo take the cards. Somebody made a mistake, but nobody reported it in time.",
     );
+    // with the mistake itself, for which nobody in particular loses
+    expect(verdictView(missed, name).errors).toEqual([{ error: wrongHit(1), loser: false }]);
   });
 });

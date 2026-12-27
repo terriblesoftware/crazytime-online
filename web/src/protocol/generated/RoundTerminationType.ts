@@ -7,4 +7,8 @@ export type RoundTerminationType = { "ErrorReported": { reporter: PlayerId, erro
 /**
  * what did not happen
  */
-expected: ExpectedAction, } } | { "PlayerWonMatch": PlayerId } | { "Voided": { player_left: PlayerId, } };
+expected: ExpectedAction, 
+/**
+ * the mistakes nobody reported, now that it is over
+ */
+unreported: Array<ActionError>, } } | { "PlayerWonMatch": PlayerId } | { "Voided": { player_left: PlayerId, } };

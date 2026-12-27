@@ -34,7 +34,8 @@ max_cards_picked_up_when_losing: MaxCardsPickedUpWhenLosing,
  */
 n_cards_per_player: number | null, 
 /**
- * how long an action should take before the player loses on timeout
+ * how long an action should take before the player loses on timeout (the first one of a round
+ * may take as long as it likes)
  */
 action_timeout_rate: number, 
 /**

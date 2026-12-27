@@ -16,7 +16,7 @@ use crate::{
         round::{ErrorReason, ExpectedAction, InputPlayerAction, RoundTerminationType},
     },
     lobby::{Ctx, LobbyBroadcaster, PlayerId},
-    rules::{ChosenRule, RuleCardUnavailable, RuleManager},
+    rules::{ChosenRule, RULES_VERSION, RuleCardUnavailable, RuleManager},
     timers::{TimerKey, Timers},
 };
 use chrono::{DateTime, Utc};
@@ -44,6 +44,9 @@ pub enum Entry {
 pub struct Round {
     /// also what a round is known by (to the nanosecond)
     pub started_at: DateTime<Utc>,
+    /// the `RULES_VERSION` it was judged by (rounds before 2 did not note it)
+    #[serde(default = "first_rules")]
+    pub rules_version: u32,
     /// in seat order, the top card last
     pub hands: Vec<(PlayerId, Vec<Card>)>,
     pub pool: Vec<Card>,
@@ -54,6 +57,10 @@ pub struct Round {
     pub rules: Vec<ChosenRule>,
     pub events: Vec<Event>,
     pub verdict: Verdict,
+}
+
+fn first_rules() -> u32 {
+    1
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -198,6 +205,7 @@ impl Recorder {
         self.rounds.push((now, Vec::new()));
         self.round = Some(Round {
             started_at: now,
+            rules_version: RULES_VERSION,
             hands: table.players.hands(),
             pool: table.card_pool.cards(),
             starter,

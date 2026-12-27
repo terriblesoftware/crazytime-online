@@ -601,7 +601,22 @@ the window waits until its edge rests (`zoom.settled`), so dragging it neither f
 both hands: the right one stays where one hand is, and the left joins it on its left; the whole corner under and beside the
 ERROR button is the button's, so reaching for it never raises the hands · D127 (user, 2026-12-26) the shredder takes any number of cards:
 each stands at a quasi-random place along the slot, a little askew, the newest in front (`$input/shredder`) · D128 (user, 2026-12-26) the first public release is 0.1.0; from then on
-every change rolled out on the server gets a new version, tagged `vX.Y.Z` by `just release` · D81 performance switches
+every change rolled out on the server gets a new version, tagged `vX.Y.Z` by `just release` · D129 (user, 2026-12-26) the minimal look has the version and the source code too, as one small quiet line: last in its
+lobby tab and in the start screen's settings; its "switch theme" is one plain button, without a picture · D130 (user, 2026-12-27) an
+invite followed while you are in another lobby asks whether to leave it; the server is asked to join first, and its refusal
+(`AlreadyInLobby` or `LobbyDoesNotExist`) tells whether there is anything to ask about · D131 (user, 2026-12-27) the first
+action of a round has no time limit: the action timeout starts with it, and nothing ticks before · D132 (user, 2026-12-27)
+a mistake nobody reported is told once the time is up (`Timeout.unreported`), in the result and in the log ·
+D133 (user, 2026-12-27) bots hit a little slower; a bot follows the hands of those who should hit, so where only some
+should, the others no longer count as hands that are down already · D134 (user, 2026-12-27) the chaos rules ("any time
+except the one they should say") turn round what all other rules together ask for, as the very last step
+(`MoveManager::allowed_moves`): with "count 01:00" any time but 01:00. Two of them don't cancel out (the German card: "außer
+*der* eigentlich geforderten Uhrzeit", one time). Whether a card is laid stays as it is, and a move without a time (the name of a
+rule) stays the only right one · D135 (user, 2026-12-27) besides the game's version two whole numbers:
+`RULES_VERSION` (2 with the chaos change; noted in every written round, 1 where it is missing) and `API_VERSION`, sent with every
+packet: a page made for another one stops and offers to reload. Additions don't raise it, since a page passes over what it does
+not know. Later, maybe: a page to look at written rounds
+as they were played (cards, active rules) with what each version of the rules thinks at every step, to judge rule changes by · D81 performance switches
 (background, animations off; per browser, animations default to prefers-reduced-motion;
 animations off also makes the background a still picture, and only removes motion: pauses keep their real length,
 so revealed cards stay up zoomed, speech bubbles, the round banner and the error splash stay as long

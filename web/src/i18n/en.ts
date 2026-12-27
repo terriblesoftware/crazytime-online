@@ -407,6 +407,13 @@ export const en = {
     card: (clock: string, time: string) => `${clock} ${time}`,
   },
   /** the flag at the end of a round in the log, and its popup */
+  /** an invite followed while you are in another lobby */
+  moveLobby: {
+    title: "Join another lobby?",
+    text: (from: string, to: string) => `You are in lobby ${from} now. To join ${to}, you have to leave it.`,
+    no: "Stay here",
+    yes: "Leave and join",
+  },
   anomaly: {
     title: "Report anomaly",
     flag: "Report anomaly in this round",
@@ -446,6 +453,7 @@ export const en = {
     layOnly: "lay a card without saying anything",
     anyOf: (n: number) => `say any one of ${n} times`,
     anyExcept: (times: string) => `say any time except ${times} (and lay a card)`,
+    anyExceptOnly: (times: string) => `say any time except ${times} without laying`,
     expectedMove: (who: string, what: string) => `${who} to ${what}`,
     expectedHit: (who: string, hand: string) => `${who} to hit with ${hand}`,
     expectedReport: "nobody to play: an earlier mistake was waiting to be reported",
@@ -485,7 +493,10 @@ export const en = {
     reconnecting: "Reconnecting…",
     lost: "Connection lost. Your seat may be gone.",
     replaced: "This game is open in another tab.",
-    retry: "RETRY",
+    retry: "Retry",
+    oldPage: "There is a new version of the game.",
+    reload: "Reload",
+    oldServer: "This server is older than this page.",
   },
   /** the first start's choice of look, and switching later (D89) */
   looks: {
@@ -515,7 +526,6 @@ export const en = {
     copyLink: "Copy invite link",
     copied: "Link copied",
     look: "Look",
-    looks: { classic: "Classic", minimal: "Minimal" },
     switchLook: "Switch theme",
     colours: "Colours",
     themes: { system: "System", dark: "Dark", light: "Light" },
@@ -526,6 +536,8 @@ export const en = {
     sfx: "Sound effects",
     server: "Server",
     keyboard: "Keyboard",
+    version: (n: string) => `Version ${n}`,
+    source: "Source code",
     apply: "Apply",
     applyN: (n: number) => `Apply ${n} change${n === 1 ? "" : "s"}`,
     undo: "Undo",
@@ -617,6 +629,7 @@ export const en = {
       noMove: "Didn't play in time",
       noHit: "Didn't hit the middle in time",
       noReport: "Somebody made a mistake, but nobody reported it in time",
+      mistake: "Mistake",
       faultyWin: "Declared a win out of turn, or with cards left",
       faultyReport: "Reported an error, but nobody had made one",
       voided: "Round voided",

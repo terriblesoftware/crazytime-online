@@ -371,7 +371,11 @@ mod tests {
             players: losers.clone(),
             moves: Vec::new(),
         };
-        RoundTerminationType::Timeout { losers, expected }
+        RoundTerminationType::Timeout {
+            losers,
+            expected,
+            unreported: Vec::new(),
+        }
     }
 
     fn reveal(state: &mut MatchState, per_player: usize) {

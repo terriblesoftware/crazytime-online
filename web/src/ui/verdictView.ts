@@ -1,4 +1,4 @@
-import { lastWrongHit, reportedErrors, type ReportedError } from "$director/presentation";
+import { lastWrongHit, mistakesOf, type ReportedError } from "$director/presentation";
 import type { RoundTerminationType } from "$protocol/generated/RoundTerminationType";
 import { tag } from "$protocol/tagged";
 import { t } from "$i18n/en";
@@ -20,7 +20,7 @@ export function verdictView(end: RoundTerminationType, name: (id: number) => str
     ids.length > 1 ? t.verdict.take(all(ids)) : t.verdict.takes(all(ids));
   switch (e.type) {
     case "ErrorReported": {
-      const errors = reportedErrors(e.value.errors);
+      const errors = mistakesOf(end);
       const loser = errors.find((item) => item.loser)?.error.player;
       const last = lastWrongHit(e.value.errors);
       const why = last && loser !== undefined ? ` ${r.lastWrongHit[last](name(loser))}` : "";
@@ -43,7 +43,7 @@ export function verdictView(end: RoundTerminationType, name: (id: number) => str
         missed === "ReportError"
           ? r.noReport
           : `${(missed === "Move" ? r.noMove : r.noHit)(all(losers))} ${r.expected(expectedWords(expected, name))}`;
-      return { title: t.verdict.Timeout, text: `${takes(losers)} ${why}`, errors: [] };
+      return { title: t.verdict.Timeout, text: `${takes(losers)} ${why}`, errors: mistakesOf(end) };
     }
     case "FaultyWinDeclaration":
       return {

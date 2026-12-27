@@ -71,6 +71,7 @@ impl RoundState {
                 move_manager: MoveManager {
                     count_interval: TimeInterval::ONEHOUR,
                     next_move: None,
+                    anything_but: false,
                 },
             },
         }
@@ -132,9 +133,10 @@ pub struct MoveManager {
     // is because it is more difficult to work with since what if a fixed move is made that reveals
     // a card and suddenly another rule effect starts being in play. that rule effect would now need
     // to handle the existing possiblity of a fixed chain being there
-    //
-    // the hashset is for supporting multiple possible valid moves
-    pub next_move: Option<HashSet<ValidInputPlayerMoveType>>,
+    pub next_move: Option<ValidInputPlayerMoveType>,
+    /// the chaos rules: any time but the one all other rules together ask for. Only noted here and
+    /// done last (`allowed_moves`), so two of them don't cancel out: both mean the same one time
+    pub anything_but: bool,
 }
 impl MoveManager {
     /// assumes nothing is in the queue and goes only based on current count and count interval
@@ -156,6 +158,42 @@ impl MoveManager {
         }
     }
 
+    /// the move that rules have fixed, or else plain counting's
+    fn ordinary_move<'a>(
+        &self,
+        previous_moves: impl Iterator<Item = &'a ValidInputPlayerMoveType>,
+    ) -> ValidInputPlayerMoveType {
+        self.next_move.unwrap_or_else(|| {
+            let time = self.get_next_expected_time(previous_moves);
+            ValidInputPlayerMoveType::CountAndLayCard(time.into())
+        })
+    }
+
+    /// every move that is right now (sorted, never empty)
+    /// the provided iterator must be reversed, in order from latest to earliest move
+    pub fn allowed_moves<'a>(
+        &self,
+        previous_moves: impl Iterator<Item = &'a ValidInputPlayerMoveType>,
+    ) -> Vec<ValidInputPlayerMoveType> {
+        use ValidInputPlayerMoveType::{Count, CountAndLayCard};
+        let any_but = |expected: Time, say: fn(ValidCount) -> ValidInputPlayerMoveType| {
+            Time::ALL
+                .into_iter()
+                .filter(|time| *time != expected)
+                .map(|time| say(time.into()))
+                .collect()
+        };
+        // what is turned round is the time: whether a card is laid with it stays as it is, and so
+        // does a move without a time (the name of a rule, or a card without a word)
+        match self.ordinary_move(previous_moves) {
+            CountAndLayCard(ValidCount::Time(time)) if self.anything_but => {
+                any_but(time, CountAndLayCard)
+            }
+            Count(ValidCount::Time(time)) if self.anything_but => any_but(time, Count),
+            ordinary => vec![ordinary],
+        }
+    }
+
     /// returns Some if the move was correct, and None if incorrect
     /// the provided iterator must be reversed, in order from latest to earliest move
     pub fn process<'a>(
@@ -163,33 +201,14 @@ impl MoveManager {
         previous_moves: impl Iterator<Item = &'a ValidInputPlayerMoveType>,
         player_move: InputPlayerMove,
     ) -> Option<ValidInputPlayerMoveType> {
-        let Ok(player_move) = ValidInputPlayerMoveType::try_from(player_move) else {
-            return None;
-        };
-        if let Some(allowed_moves) = &self.next_move {
-            return allowed_moves.contains(&player_move).then_some(player_move);
-        }
-
-        let expected_time = self.get_next_expected_time(previous_moves);
-        match player_move {
-            ValidInputPlayerMoveType::CountAndLayCard(count) => {
-                if let ValidCount::Time(time) = count
-                    && time == expected_time
-                {
-                    Some(player_move)
-                } else {
-                    None
-                }
-            }
-            _ => None,
-        }
+        let player_move = ValidInputPlayerMoveType::try_from(player_move).ok()?;
+        self.allowed_moves(previous_moves)
+            .contains(&player_move)
+            .then_some(player_move)
     }
 
     pub fn set_next_move(&mut self, valid_move: ValidInputPlayerMoveType) {
-        self.set_next_moves(HashSet::from([valid_move]));
-    }
-    pub fn set_next_moves(&mut self, valid_moves: HashSet<ValidInputPlayerMoveType>) {
-        self.next_move = Some(valid_moves);
+        self.next_move = Some(valid_move);
     }
 }
 
@@ -344,7 +363,9 @@ impl From<Expectation> for ExpectedAction {
                 players,
                 moves: moves.into_iter().map(InputPlayerMove::from).collect(),
             },
-            Expectation::Hit { players, hit_type } => ExpectedAction::Hit { players, hit_type },
+            Expectation::Hit {
+                players, hit_type, ..
+            } => ExpectedAction::Hit { players, hit_type },
             Expectation::Report => ExpectedAction::ReportError,
         }
     }
@@ -479,6 +500,8 @@ pub enum RoundTerminationType {
         losers: Vec<PlayerId>,
         /// what did not happen
         expected: ExpectedAction,
+        /// the mistakes nobody reported, now that it is over
+        unreported: Vec<ActionError>,
     },
     PlayerWonMatch(PlayerId),
     /// a match player left mid-round: nobody loses, the leaver's cards go to the pool and everyone
@@ -676,6 +699,7 @@ impl ActionChain {
                         // a wrong one, the right player's own move is still judged by it
                         turn_manager.next_player = None;
                         move_manager.next_move = None;
+                        move_manager.anything_but = false;
                         previous_moves.push(ValidInputPlayerMove {
                             player: player_id,
                             r#type: valid_move_type,
@@ -1115,10 +1139,11 @@ pub enum Expectation {
         /// what plain counting (ignoring any special rule) would say
         natural: ValidInputPlayerMoveType,
     },
-    /// every player in `players` (sorted) still has to hit with `hit_type`
+    /// every player in `players` (sorted) still has to hit with `hit_type`; `done` have hit already
     Hit {
         players: Vec<PlayerId>,
         hit_type: HitType,
+        done: usize,
     },
     /// an error has been made and someone should report it
     Report,
@@ -1143,11 +1168,8 @@ impl ActionChain {
                         previous_moves.iter().rev().map(|prev| &prev.r#type),
                     ),
                 ));
-                let mut moves: Vec<ValidInputPlayerMoveType> = match &move_manager.next_move {
-                    Some(allowed) => allowed.iter().copied().collect(),
-                    None => vec![natural],
-                };
-                moves.sort();
+                let moves = move_manager
+                    .allowed_moves(previous_moves.iter().rev().map(|prev| &prev.r#type));
                 Expectation::Move {
                     players,
                     moves,
@@ -1155,13 +1177,16 @@ impl ActionChain {
                 }
             }
             ActionChain::Hit {
-                players, hit_type, ..
+                players,
+                hit_type,
+                done,
             } => {
                 let mut players: Vec<PlayerId> = players.iter().copied().collect();
                 players.sort();
                 Expectation::Hit {
                     players,
                     hit_type: *hit_type,
+                    done: done.len(),
                 }
             }
             ActionChain::ReportError { .. } => Expectation::Report,

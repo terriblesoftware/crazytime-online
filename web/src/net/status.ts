@@ -11,7 +11,15 @@ export type ConnectionStatus =
   /** dropped for longer than the server's grace period; still retrying, slowly */
   | { readonly kind: "lost"; readonly attempt: number }
   /** this session was opened in another tab */
-  | { readonly kind: "replaced" };
+  | { readonly kind: "replaced" }
+  /** page and server do not speak the same API; which of them is the older one */
+  | { readonly kind: "outdated"; readonly older: "page" | "server" };
+
+/** the older one if a server's API is not this page's (none told: a server from before it was) */
+export function outdated(server: number | undefined, page: number): "page" | "server" | null {
+  if (server === page) return null;
+  return server !== undefined && server > page ? "page" : "server";
+}
 
 /** The server keeps a disconnected seat this long (server/src/lobby.rs DISCONNECT_GRACE). */
 export const GRACE_MS = 15_000;

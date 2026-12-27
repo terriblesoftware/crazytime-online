@@ -134,7 +134,12 @@ pub async fn lobby_coordinator_task(
                             Route::Ping => { tx.send(ServerMessage::Pong).ok(); }
                             Route::Join(code) => {
                                 match session_lobby.entry(session_id) {
-                                    Entry::Occupied(_) => reply_error(ErrorMessage::AlreadyInLobby),
+                                    // (says which: a client asks before it offers to leave this one for that one)
+                                    Entry::Occupied(_) => reply_error(if lobby_senders.contains_key(&code) {
+                                        ErrorMessage::AlreadyInLobby
+                                    } else {
+                                        ErrorMessage::LobbyDoesNotExist
+                                    }),
                                     Entry::Vacant(slot) => match lobby_senders.get(&code) {
                                         // (a lobby that is just closing no longer takes messages)
                                         Some(sender) if sender.send(LobbyEvent::SessionConnected { session_id, connection_tx: tx.clone() }).is_ok() => {

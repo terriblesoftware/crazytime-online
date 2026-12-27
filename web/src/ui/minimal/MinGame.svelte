@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { session } from "$app/session.svelte";
   import { tableHeight } from "$ui/minimal/tableFit";
   import MinAnomalyDialog from "$ui/minimal/MinAnomalyDialog.svelte";
+  import MinAsk from "$ui/minimal/MinAsk.svelte";
   import MinSpectateDialog from "$ui/minimal/MinSpectateDialog.svelte";
   import { anomaly, spectate } from "$ui/panel.svelte";
   import { isHost, isSpectating, type LobbyModel } from "$model/model";
@@ -181,7 +183,16 @@
   <!-- the popups: over the game view only (on wide screens the stage; the rules column and the
        menu beside it stay visible and usable), over everything on a phone -->
   {#if hatch.open && host}<MinRuleMaker rules={game.rules.length} />{/if}
-  {#if spectate.asking}<MinSpectateDialog />{/if}
+  {#if session.invitedElsewhere}
+    <MinAsk
+      title={t.moveLobby.title}
+      text={t.moveLobby.text(lobby.code, session.invitedElsewhere)}
+      no={t.moveLobby.no}
+      yes={t.moveLobby.yes}
+      cancel={() => session.declineInvite()}
+      confirm={() => session.acceptInvite()}
+    />
+  {:else if spectate.asking}<MinSpectateDialog />{/if}
   {#if anomaly.asking}<MinAnomalyDialog />{/if}
 
   {#if play.reveals[0] && !play.winnerFirst}

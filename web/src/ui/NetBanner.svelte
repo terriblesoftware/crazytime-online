@@ -7,11 +7,30 @@
 
 {#if status.kind === "reconnecting"}
   <div class="banner pix" role="status"><span class="dot"></span>{t.net.reconnecting}</div>
+{:else if status.kind === "outdated" && status.older === "server"}
+  <div class="banner pix" role="status">{t.net.oldServer}</div>
+{:else if status.kind === "outdated"}
+  <div class="blocker">
+    <div class="box pix">
+      <p>{t.net.oldPage}</p>
+      <button
+        class={session.settings.look === "minimal" ? "m-btn primary" : "pbtn primary"}
+        onclick={() => location.reload()}
+      >
+        {t.net.reload}
+      </button>
+    </div>
+  </div>
 {:else if status.kind === "replaced" || (status.kind === "lost" && session.model.lobby)}
   <div class="blocker">
     <div class="box pix">
       <p>{status.kind === "lost" ? t.net.lost : t.net.replaced}</p>
-      <button class="pbtn primary" onclick={() => location.reload()}>{t.net.retry}</button>
+      <button
+        class={session.settings.look === "minimal" ? "m-btn primary" : "pbtn primary"}
+        onclick={() => location.reload()}
+      >
+        {t.net.retry}
+      </button>
     </div>
   </div>
 {/if}
@@ -58,5 +77,8 @@
   }
   p {
     margin: 0;
+  }
+  .pbtn {
+    text-transform: uppercase;
   }
 </style>

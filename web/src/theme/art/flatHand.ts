@@ -1,6 +1,6 @@
 import type { HandSkin } from "$protocol/generated/HandSkin";
 import { type FlatWear, type Side, flatWear } from "$theme/art/accessories";
-import { DEFAULT_SKIN, SKIN_TONES } from "$theme/art/hands";
+import { DEFAULT_SKIN, SKIN_TONES, knownSkin } from "$theme/art/hands";
 
 /**
  * The minimal look's hand (D89): one flat filled silhouette, fingers parted by thin slits and the
@@ -34,7 +34,8 @@ const BARE = { back: null, palm: null } as const;
 
 const ROBOT: FlatColours = { skin: "#9aa9a8", arm: "#7d8c8c", palm: "#c4d2d0", wear: BARE };
 
-export function flatColours(skin: HandSkin = DEFAULT_SKIN): FlatColours {
+export function flatColours(worn: HandSkin = DEFAULT_SKIN): FlatColours {
+  const skin = knownSkin(worn);
   if (skin === "Robot") return ROBOT;
   const tone = SKIN_TONES[skin.Human.tone] ?? SKIN_TONES[1];
   return {

@@ -1,10 +1,9 @@
 <script lang="ts">
   import { THEMES, session } from "$app/session.svelte";
-  import { LOOK_PREVIEW_URL } from "$theme/art/brand";
   import { lookChooser } from "$ui/lookChooser.svelte";
   import type { LobbyModel } from "$model/model";
   import { t } from "$i18n/en";
-  import Icon from "$ui/minimal/Icon.svelte";
+  import MinAbout from "$ui/minimal/MinAbout.svelte";
 
   /**
    * This device's settings (the Device tab, and the start screen's settings sheet): the volumes,
@@ -65,11 +64,6 @@
 
   <h3 class="m-label">{M.look}</h3>
   <div class="m-box">
-    <button class="m-row look" aria-label={M.switchLook} onclick={() => lookChooser.ask()}>
-      <img src={LOOK_PREVIEW_URL.minimal} alt="" />
-      <span class="grow">{M.looks.minimal}</span>
-      <span class="change">{M.switchLook}<Icon name="chevron" size={18} stroke={2.4} /></span>
-    </button>
     <label class="m-row">
       <span>{M.animations}</span>
       <input
@@ -84,6 +78,7 @@
       />
     </label>
   </div>
+  <button class="m-btn" onclick={() => lookChooser.ask()}>{M.switchLook}</button>
 
   <h3 class="m-label">{M.server}</h3>
   {#if lobby}
@@ -111,6 +106,7 @@
         <dd>{what}</dd>{/each}
     </dl>
   </div>
+  {#if !lobby}<MinAbout />{/if}
 </div>
 
 <style>
@@ -195,10 +191,6 @@
     outline: 2px solid var(--m-text);
     outline-offset: 2px;
   }
-  .look:focus-visible {
-    outline: 2px solid var(--m-accent);
-    outline-offset: -2px;
-  }
   .slider input::-webkit-slider-thumb {
     appearance: none;
     width: 4px;
@@ -268,36 +260,6 @@
     margin-bottom: 12px;
     border-radius: 2px;
     background: #1f1740;
-  }
-  .look {
-    width: 100%;
-    padding: 8px 14px 8px 8px;
-    border: 0;
-    background: none;
-    color: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-  .look img {
-    width: 72px;
-    aspect-ratio: 1.5;
-    object-fit: cover;
-    border-radius: 11px;
-  }
-  .grow {
-    flex: 1;
-    font-weight: 700;
-  }
-  .change {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-weight: 700;
-    font-size: 15px;
-    color: var(--m-accent);
-  }
-  .change :global(svg) {
-    rotate: -90deg;
   }
   .address {
     min-width: 0;

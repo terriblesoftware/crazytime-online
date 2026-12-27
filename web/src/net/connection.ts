@@ -1,9 +1,10 @@
+import { API_VERSION } from "$protocol/generated/apiVersion";
 import type { ClientMessage } from "$protocol/generated/ClientMessage";
 import type { ServerMessage } from "$protocol/generated/ServerMessage";
 import type { ServerPacket } from "$protocol/generated/ServerPacket";
 import { checkLine, type Line } from "$net/liveness";
 import { ClockOffset, SequenceTracker } from "$net/sequence";
-import { isToken, nextRetry, type ConnectionStatus } from "$net/status";
+import { isToken, nextRetry, outdated, type ConnectionStatus } from "$net/status";
 
 export type { ConnectionStatus } from "$net/status";
 
@@ -155,6 +156,8 @@ export class Connection {
       }, CHECK_MS);
       this.#droppedAt = null;
       this.#setStatus({ kind: "open" });
+      // (the answer tells the server's API)
+      this.#check(true);
       for (const message of this.#outbox.splice(0)) socket.send(JSON.stringify(message));
     });
     socket.addEventListener("message", (event: MessageEvent<unknown>) => {
@@ -189,7 +192,7 @@ export class Connection {
   /** the connection is gone: come back, unless the session moved to another tab */
   #dropped(): void {
     this.#letGo();
-    if (this.#stopped || this.#status.kind === "replaced") return;
+    if (this.#stopped || this.#status.kind === "replaced" || this.#status.kind === "outdated") return;
     this.#droppedAt ??= Date.now();
     this.#scheduleRetry();
   }
@@ -200,6 +203,12 @@ export class Connection {
     try {
       packet = JSON.parse(data) as ServerPacket;
     } catch {
+      return;
+    }
+    const older = outdated(packet.api_version, API_VERSION);
+    if (older) {
+      this.#setStatus({ kind: "outdated", older });
+      this.#letGo();
       return;
     }
     this.#clock.add(Date.parse(packet.server_time), Date.now());

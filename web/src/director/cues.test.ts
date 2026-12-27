@@ -68,5 +68,7 @@ describe("cuesFor", () => {
   it("has no cues for bookkeeping messages", () => {
     expect(cuesFor(initialModel, "ServerClosed", initialModel)).toEqual([]);
     expect(cues(initialModel, { HostChanged: 1 })).toEqual([]);
+    // (nor for what a newer server says and this page does not know)
+    expect(cues(initialModel, "Fireworks" as unknown as ServerMessage)).toEqual([]);
   });
 });

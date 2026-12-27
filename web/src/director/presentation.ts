@@ -1,5 +1,6 @@
 import type { ActionError } from "$protocol/generated/ActionError";
 import { tag } from "$protocol/tagged";
+import type { RoundTerminationType } from "$protocol/generated/RoundTerminationType";
 import type { PlayerId } from "$protocol/generated/PlayerId";
 import { formatCount } from "$protocol/counts";
 import type { Cue } from "$director/cues";
@@ -63,6 +64,15 @@ export interface ReportedError {
 export function reportedErrors(errors: readonly ActionError[]): ReportedError[] {
   const loser = errors.at(-1)?.player;
   return errors.map((error) => ({ error, loser: error.player === loser }));
+}
+
+/** the mistakes made in a round that is over: the reported ones, or those nobody reported in time */
+export function mistakesOf(end: RoundTerminationType): ReportedError[] {
+  const e = tag(end);
+  if (e.type === "ErrorReported") return reportedErrors(e.value.errors);
+  // (then everyone loses: nobody for their mistake)
+  if (e.type === "Timeout") return e.value.unreported.map((error) => ({ error, loser: false }));
+  return [];
 }
 
 /**

@@ -1,7 +1,7 @@
 import { TEXTURE_CANVAS } from "$theme/art/canvas";
 import type { HandAccessory } from "$protocol/generated/HandAccessory";
 import type { HandSkin } from "$protocol/generated/HandSkin";
-import { type WornPixel, dress } from "$theme/art/accessories";
+import { ACCESSORIES, type WornPixel, dress } from "$theme/art/accessories";
 import { BACK, PALM, ROBOT_BACK, ROBOT_PALM } from "$theme/art/handSprites";
 
 /**
@@ -69,8 +69,17 @@ export const HAND_H = SPRITE_H + ARM_ROWS;
 /** the fingertip row, where a hit lands */
 export const HAND_TIP_Y = 1;
 
+/** the skin as far as this page can draw it: a newer server may have others */
+export function knownSkin(skin: HandSkin): HandSkin {
+  if (skin === "Robot") return skin;
+  const human = (skin as Partial<Exclude<HandSkin, string>>).Human;
+  if (!human) return DEFAULT_SKIN;
+  return ACCESSORIES.includes(human.accessory) ? skin : { Human: { ...human, accessory: null } };
+}
+
 /** a stable key for caching drawn skins */
-export function skinKey(skin: HandSkin): string {
+export function skinKey(worn: HandSkin): string {
+  const skin = knownSkin(worn);
   if (skin === "Robot") return "robot";
   const { tone, accessory } = skin.Human;
   return `t${tone}${accessory ?? ""}`;
@@ -137,7 +146,8 @@ function humanPixels(palm: boolean, tone: Tone, accessory: HandAccessory | null)
 }
 
 /** every pixel of the sprite */
-export function handPixels(kind: HandKind, skin: HandSkin = DEFAULT_SKIN): Pixel[] {
+export function handPixels(kind: HandKind, worn: HandSkin = DEFAULT_SKIN): Pixel[] {
+  const skin = knownSkin(worn);
   const palm = kind === "palm";
   const tone = skin === "Robot" ? undefined : (SKIN_TONES[skin.Human.tone] ?? SKIN_TONES[1]);
   const out = skin === "Robot" || !tone ? robotPixels(palm) : humanPixels(palm, tone, skin.Human.accessory);

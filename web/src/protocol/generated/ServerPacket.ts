@@ -2,8 +2,8 @@
 import type { ServerMessage } from "./ServerMessage";
 
 /**
- * every server -> client websocket frame. `sequence_id` increases by one per frame on a connection;
- * a gap means a lost frame and the client should refetch the lobby snapshot. `server_time` lets
- * clients estimate their clock offset for countdowns and the tick-tack feedback.
+ * every server -> client websocket frame. `api_version` is the server's `API_VERSION`;
+ * `sequence_id` increases by one per frame on a connection; a gap means a lost frame and the client
+ * should refetch the lobby snapshot. `server_time` lets clients estimate their clock offset for countdowns and the tick-tack feedback.
  */
-export type ServerPacket = { sequence_id: number, server_time: string, message: ServerMessage, };
+export type ServerPacket = { api_version: number, sequence_id: number, server_time: string, message: ServerMessage, };

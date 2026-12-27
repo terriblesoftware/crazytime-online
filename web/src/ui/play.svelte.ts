@@ -248,7 +248,8 @@ class Play {
     const game = this.lobby?.game;
     const round = game?.match?.round;
     const timeout = game?.settings.action_timeout_rate ?? 0;
-    const since = round ? activityAt(round) : null;
+    // (the first move of a round takes as long as it likes)
+    const since = round && round.actions.length > 0 ? activityAt(round) : null;
     let next = 0;
     if (since !== null && timeout > 0) {
       const remaining = timeout - (now - since);

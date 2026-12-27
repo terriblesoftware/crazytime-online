@@ -14,11 +14,11 @@ The game is two parts: the **server** (one small program, everything in memory) 
 client** (static files). The simplest setup is one process: the server serves the client too, so
 there is a single address to open and share, `http://<host>:1212`. Pick whichever way suits you:
 
-| You have…                                   | See                                           |
-| ------------------------------------------- | --------------------------------------------- |
-| Nix (any Linux or macOS), and want to try it | [Nix, no installation](#nix-no-installation)  |
-| no Nix                                      | [Without Nix](#without-nix)                   |
-| NixOS, and want it as a service             | [NixOS service](#nixos-service)               |
+| You have…                                    | See                                          |
+| -------------------------------------------- | -------------------------------------------- |
+| Nix (any Linux or macOS), and want to try it | [Nix, no installation](#nix-no-installation) |
+| no Nix                                       | [Without Nix](#without-nix)                  |
+| NixOS, and want it as a service              | [NixOS service](#nixos-service)              |
 
 Players open the address in a browser; the host shares the lobby's invite link, and
 can add computer players in the Lobby tab.
@@ -182,14 +182,14 @@ setup). Players can also change the address in the client's settings before join
 
 The server reads environment variables (the NixOS module sets them from its options):
 
-| Variable              | Default   | Meaning                                                            |
-| --------------------- | --------- | ------------------------------------------------------------------ |
-| `CRAZYTIME_ADDRESS`   | `0.0.0.0` | Address to listen on (`127.0.0.1` behind a reverse proxy).         |
-| `CRAZYTIME_PORT`      | `1212`    | Port for the game (HTTP and WebSockets).                           |
-| `CRAZYTIME_WEB_DIR`   | unset     | A built client (`web/dist`) to serve on the same address.          |
-| `CRAZYTIME_BOTS`      | `1`       | `0` stops hosts from adding computer players.                      |
-| `CRAZYTIME_GAMES_DIR` | see below | Where the rounds played are written down; `off` for nowhere.       |
-| `RUST_LOG`            | unset     | Log filter, e.g. `info` or `debug`.                                |
+| Variable              | Default   | Meaning                                                      |
+| --------------------- | --------- | ------------------------------------------------------------ |
+| `CRAZYTIME_ADDRESS`   | `0.0.0.0` | Address to listen on (`127.0.0.1` behind a reverse proxy).   |
+| `CRAZYTIME_PORT`      | `1212`    | Port for the game (HTTP and WebSockets).                     |
+| `CRAZYTIME_WEB_DIR`   | unset     | A built client (`web/dist`) to serve on the same address.    |
+| `CRAZYTIME_BOTS`      | `1`       | `0` stops hosts from adding computer players.                |
+| `CRAZYTIME_GAMES_DIR` | see below | Where the rounds played are written down; `off` for nowhere. |
+| `RUST_LOG`            | unset     | Log filter, e.g. `info` or `debug`.                          |
 
 Lobbies are in memory: one ends when its last player leaves, and a restart ends all games.
 If the port is taken (another server, or a second copy of this one), the server says so on start
@@ -243,6 +243,20 @@ anything fails, nothing is changed. A server can be held at a version:
 `github:terriblesoftware/crazytime-online/v0.1.1`.
 
 Raise the last number for fixes and small changes, the middle one for new features and changed rules.
+
+### Versions
+
+Three numbers, each with one job:
+
+| Number                                  | Goes up when                                                    | Used for                                |
+| --------------------------------------- | --------------------------------------------------------------- | --------------------------------------- |
+| game version, `0.1.0`                   | anything is rolled out (`just release`)                         | what players see                        |
+| `RULES_VERSION` (`server/src/rules.rs`) | any round is judged differently (`just replay` tells)           | noted in every written round            |
+| `API_VERSION` (`server/src/lib.rs`)     | a page from before the change could not be played with any more | telling an open page that it is too old |
+
+Raise the last two by one, in the same commit as the change (then `just gen` for the API). Additions a page
+can do without, like a new skin or message, leave the API number as it is: a page passes over what it does
+not know.
 
 ### Updating the Nix build
 

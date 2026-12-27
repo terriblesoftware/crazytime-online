@@ -244,11 +244,12 @@ fn cards(hands: &[(PlayerId, usize)]) -> String {
 /// a round for a person to read, up to the action it is about
 fn story(place: &str, round: &Round, verdict: &Verdict, until: Option<usize>) -> String {
     let mut text = format!(
-        "  {place}, {}\n",
+        "  {place}, {}, rules {}\n",
         round
             .started_at
             .with_timezone(&chrono::Local)
-            .format("%Y-%m-%d %H:%M")
+            .format("%Y-%m-%d %H:%M"),
+        round.rules_version
     );
     for rule in &round.rules {
         writeln!(text, "    rule: {} -> {}", rule.criteria, rule.rule).ok();

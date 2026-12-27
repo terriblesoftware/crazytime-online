@@ -154,3 +154,33 @@ async fn joining_a_lobby_that_is_just_closing_is_always_answered() {
         ));
     }
 }
+
+/// what a client goes by when it follows an invite while it is in a lobby
+#[tokio::test]
+async fn joining_from_another_lobby_tells_whether_that_one_is_there() {
+    let mut server = Server::start();
+    let mut host = server.connect(SessionId::new());
+    server.send(&host, ClientMessage::HostLobby);
+    let code = host.lobby().await;
+    let mut other = server.connect(SessionId::new());
+    server.send(&other, ClientMessage::HostLobby);
+    let own = other.lobby().await;
+
+    server.send(&other, join(&code));
+    assert!(matches!(
+        other.next().await,
+        ServerMessage::Error(ErrorMessage::AlreadyInLobby)
+    ));
+    server.send(&host, ClientMessage::LeaveLobby);
+    loop {
+        server.send(&other, join(&code));
+        match other.next().await {
+            ServerMessage::Error(ErrorMessage::AlreadyInLobby) => tokio::task::yield_now().await,
+            ServerMessage::Error(ErrorMessage::LobbyDoesNotExist) => break,
+            wrong => panic!("{wrong:?}"),
+        }
+    }
+    // either way it is still in its own
+    server.send(&other, ClientMessage::FetchLobbyInfo);
+    assert_eq!(other.lobby().await, own);
+}

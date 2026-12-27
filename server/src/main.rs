@@ -11,7 +11,7 @@ use axum::{
 use chrono::Utc;
 use color_eyre::eyre::eyre;
 use crazytime_server::{
-    ClientMessage, ErrorMessage, ServerMessage, ServerPacket, SessionId,
+    API_VERSION, ClientMessage, ErrorMessage, ServerMessage, ServerPacket, SessionId,
     games::{compare, files},
     session::{CoordinatorConfig, LobbyCoordinatorMessage, lobby_coordinator_task},
 };
@@ -403,7 +403,7 @@ async fn ws_endpoint(
                 }
                 server_message = connection_rx.recv() => {
                     let Some(message) = server_message else { break };
-                    let packet = ServerPacket { sequence_id, server_time: Utc::now(), message: &message };
+                    let packet = ServerPacket { api_version: API_VERSION, sequence_id, server_time: Utc::now(), message: &message };
                     sequence_id += 1;
                     let delivered = match serde_json::to_string(&packet) {
                         Ok(json) => deliver(&mut socket, ws::Message::Text(json.into())).await,

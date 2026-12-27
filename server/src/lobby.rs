@@ -650,7 +650,6 @@ fn bot_view<'a>(
         expectation,
         hand_is_empty: players.is_none_or(|players| players.hand_len(&bot) == 0),
         active_rules: game.rule_manager.n_active_rules(),
-        seated: players.map_or(0, |players| players.n_players()),
         tempting: game.tempting_hits(),
         fresh_move,
         misbeliefs: game.misbeliefs(),

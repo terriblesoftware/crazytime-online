@@ -27,6 +27,7 @@
   import FlatHand from "$ui/minimal/FlatHand.svelte";
   import HandDisc from "$ui/minimal/HandDisc.svelte";
   import Icon, { type IconName } from "$ui/minimal/Icon.svelte";
+  import MinAbout from "$ui/minimal/MinAbout.svelte";
   import MinInvite from "$ui/minimal/MinInvite.svelte";
   import MinClientSettings from "$ui/minimal/MinClientSettings.svelte";
   import MinRename from "$ui/minimal/MinRename.svelte";
@@ -295,6 +296,7 @@
       </ul>
       <div class="m-box invite"><MinInvite code={lobby.code} /></div>
       <p class="m-note">{t.sidebar.hostNote}</p>
+      <MinAbout />
     {:else if tab === "settings"}
       <MinSetup {lobby} />
     {:else}
@@ -378,6 +380,10 @@
     scrollbar-gutter: stable;
     scrollbar-width: thin;
     scrollbar-color: var(--m-line) transparent;
+  }
+  /* it scrolls: nothing in it is squeezed to fit */
+  .body > :global(*) {
+    flex-shrink: 0;
   }
   h2 {
     flex: none;

@@ -68,7 +68,8 @@ pub struct LobbySettings {
     /// deals the whole deck.
     pub n_cards_per_player: Option<usize>,
 
-    /// how long an action should take before the player loses on timeout
+    /// how long an action should take before the player loses on timeout (the first one of a round
+    /// may take as long as it likes)
     #[serde(with = "crate::wire::duration_ms")]
     #[ts(type = "number")]
     pub action_timeout_rate: std::time::Duration,
@@ -313,9 +314,8 @@ impl GameState {
         );
         let round = RoundState::new(starter, ctx.now);
         ctx.out.broadcast(ServerMessage::RoundStarted(round.info()));
+        // (nobody is timed yet: the clock starts with the first action)
         current_match.current_round = Some(round);
-        ctx.timers
-            .set(TimerKey::ActionTimeout, self.settings.action_timeout_rate);
         Ok(())
     }
 
@@ -405,9 +405,17 @@ impl GameState {
                     Expectation::Report => current_match.players.get_player_vec().clone(),
                 };
                 let expected = expected.into();
+                let unreported = round.action_chain.errors().to_vec();
                 self.recorder
                     .event(ctx.now, What::TimeUp, &self.settings, &self.rule_manager);
-                self.finish_round(ctx, RoundTerminationType::Timeout { losers, expected });
+                self.finish_round(
+                    ctx,
+                    RoundTerminationType::Timeout {
+                        losers,
+                        expected,
+                        unreported,
+                    },
+                );
             }
             TimerKey::AutoStartRound => {
                 if let Some(current_match) = self.current_match.as_mut() {

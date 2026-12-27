@@ -86,8 +86,8 @@ export function expectedWords(expected: ExpectedAction, name: (id: number) => st
           }),
         );
         const banned = ALL_TIMES.filter((time) => !allowed.has(time));
-        what =
-          banned.length > 0 && banned.length <= 3 ? T.anyExcept(banned.join(", ")) : T.anyOf(moves.length);
+        const except = moves.every((m) => tag(m).type === "Count") ? T.anyExceptOnly : T.anyExcept;
+        what = banned.length > 0 && banned.length <= 3 ? except(banned.join(", ")) : T.anyOf(moves.length);
       }
       return T.expectedMove(who(e.value.players, T.or), what);
     }

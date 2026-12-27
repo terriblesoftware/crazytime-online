@@ -110,7 +110,7 @@ describe("reduce", () => {
       say(0),
       say(1),
       say(2),
-      { RoundEnded: { Timeout: { losers: [0, 2], expected: "ReportError" } } },
+      { RoundEnded: { Timeout: { losers: [0, 2], expected: "ReportError", unreported: [] } } },
       { PlayerPickedUpRevealedCards: { player_id: 0, n_cards: 2 } },
       { PlayerPickedUpRevealedCards: { player_id: 2, n_cards: 1 } },
     );
@@ -280,5 +280,14 @@ describe("a lobby that is gone", () => {
     const gone = reduce(seated, { Error: "NotInLobby" });
     expect(gone.lobby).toBeNull();
     expect(gone.leftReason).toBe("Disconnected");
+  });
+});
+
+describe("a newer server", () => {
+  it("may say things this page does not know, and nothing is lost", () => {
+    const seated = run({ ConnectedToLobby: snapshot() });
+    for (const news of ["Fireworks", { PlayerWaved: { player_id: 1 } }]) {
+      expect(reduce(seated, news as unknown as ServerMessage)).toBe(seated);
+    }
   });
 });

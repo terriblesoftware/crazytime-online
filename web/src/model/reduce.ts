@@ -153,6 +153,10 @@ export function reduce(model: Model, message: ServerMessage): Model {
       return match(model, (m) => endRound(m, msg.value));
     case "ActionPerformed":
       return match(model, (m) => applyAction(m, msg.value));
+
+    // something a newer server says that this page can do without
+    default:
+      return model;
   }
 }
 

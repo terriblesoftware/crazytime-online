@@ -98,11 +98,11 @@ impl BotPolicy {
     /// the chances to slip and to notice
     pub const fn new(skill: BotSkill) -> Self {
         let (move_ms, hit_ms, follow_ms, report_ms, sigma) = match skill.speed {
-            // (a hesitation is at most four times the median: within the default turn limit)
-            BotLevel::Level1 => (2400.0, 2300.0, 900.0, 4200.0, 0.45),
-            BotLevel::Level2 => (1900.0, 1800.0, 700.0, 3400.0, 0.45),
-            BotLevel::Level3 => (1300.0, 1300.0, 520.0, 2600.0, 0.38),
-            BotLevel::Level4 => (900.0, 950.0, 400.0, 1900.0, 0.3),
+            // (a hesitation is at most three and a half times the median: within the default turn limit)
+            BotLevel::Level1 => (2400.0, 2800.0, 1250.0, 4200.0, 0.45),
+            BotLevel::Level2 => (1900.0, 2200.0, 950.0, 3400.0, 0.45),
+            BotLevel::Level3 => (1300.0, 1600.0, 700.0, 2600.0, 0.38),
+            BotLevel::Level4 => (900.0, 1150.0, 500.0, 1900.0, 0.3),
             // not human: well under a tenth of a second
             BotLevel::Infinite => (80.0, 70.0, 60.0, 90.0, 0.08),
         };
@@ -143,13 +143,13 @@ impl BotPolicy {
         let u1: f64 = rng.random_range(f64::EPSILON..1.0);
         let u2: f64 = rng.random_range(0.0..1.0);
         let z = (-2.0 * u1.ln()).sqrt() * (std::f64::consts::TAU * u2).cos();
-        let ms = (median_ms * (self.sigma * z).exp()).clamp(median_ms * 0.35, median_ms * 4.0);
+        let ms = (median_ms * (self.sigma * z).exp()).clamp(median_ms * 0.35, median_ms * 3.5);
         Duration::from_millis(ms.max(median_ms.min(120.0)) as u64)
     }
 
     /// following the crowd: quick, tight, and quicker the more hands are already down
-    fn follow(&self, hitters: usize, seated: usize, rng: &mut impl Rng) -> Duration {
-        let crowd = hitters as f64 / seated.max(1) as f64;
+    fn follow(&self, view: &BotView, rng: &mut impl Rng) -> Duration {
+        let crowd = view.crowd();
         let tight = Self {
             sigma: self.sigma * 0.6,
             ..*self
@@ -197,8 +197,6 @@ pub struct BotView<'a> {
     pub expectation: &'a Expectation,
     pub hand_is_empty: bool,
     pub active_rules: usize,
-    /// players in the match
-    pub seated: usize,
     /// hits a confused player might make after the latest move, and why
     /// (see `RoundState::tempting_hits`)
     pub tempting: &'a [(HitType, MisbeliefKind)],
@@ -213,11 +211,14 @@ pub struct BotView<'a> {
 }
 
 impl BotView<'_> {
-    /// how many players already hit, when a hit is due
-    pub fn hitters(&self) -> usize {
+    /// how much of the hitting is done, when a hit is due: 0 = nobody has hit yet .. 1 = everyone who
+    /// should (which may be only some of the table)
+    pub fn crowd(&self) -> f64 {
         match self.expectation {
-            Expectation::Hit { players, .. } => self.seated.saturating_sub(players.len()),
-            _ => 0,
+            Expectation::Hit { players, done, .. } => {
+                *done as f64 / (done + players.len()).max(1) as f64
+            }
+            _ => 0.0,
         }
     }
 }
@@ -238,18 +239,15 @@ pub fn plan(view: &BotView, policy: &BotPolicy, rng: &mut impl Rng) -> Option<(D
         }
         Expectation::Move { .. } => confused(view, policy, rng),
         Expectation::Hit { .. } if !concerns(view) => None,
-        Expectation::Hit { .. } => match view.hitters() {
-            // nobody has hit yet: only a bot that spots it goes first
-            0 => {
-                if rng.random_bool(policy.notice) {
-                    Some((policy.reaction(policy.hit_ms, rng), BotPlan::Respond))
-                } else {
-                    // didn't see it: if it is the bot's turn as far as it knows, it plays on
-                    play_on(view, policy, rng)
-                }
-            }
-            hitters => Some((policy.follow(hitters, view.seated, rng), BotPlan::Follow)),
-        },
+        Expectation::Hit { .. } if view.crowd() > 0.0 => {
+            Some((policy.follow(view, rng), BotPlan::Follow))
+        }
+        // nobody has hit yet: only a bot that spots it goes first
+        Expectation::Hit { .. } if rng.random_bool(policy.notice) => {
+            Some((policy.reaction(policy.hit_ms, rng), BotPlan::Respond))
+        }
+        // didn't see it: if it is the bot's turn as far as it knows, it plays on
+        Expectation::Hit { .. } => play_on(view, policy, rng),
         // whoever just made the mistake believes it was right, and does not report it
         Expectation::Report if view.last_actor == Some(view.bot) => None,
         Expectation::Report => Some((policy.reaction(policy.report_ms, rng), BotPlan::Respond)),
@@ -315,11 +313,10 @@ pub fn follow_sooner(
     if !matches!(view.expectation, Expectation::Hit { .. }) || !concerns(view) {
         return None;
     }
-    let hitters = view.hitters();
-    if hitters == 0 {
+    if view.crowd() == 0.0 {
         return None;
     }
-    let follow = policy.follow(hitters, view.seated, rng);
+    let follow = policy.follow(view, rng);
     (follow < remaining).then_some(follow)
 }
 
@@ -421,10 +418,12 @@ mod tests {
         }
     }
 
+    /// a hit all four at the table should make
     fn exp_hit(pending: &[usize], hit_type: HitType) -> Expectation {
         Expectation::Hit {
             players: pending.iter().copied().map(PlayerId::from).collect(),
             hit_type,
+            done: 4 - pending.len(),
         }
     }
 
@@ -434,7 +433,6 @@ mod tests {
             expectation,
             hand_is_empty: false,
             active_rules: 2,
-            seated: 4,
             tempting: &[],
             fresh_move: true,
             misbeliefs: &[],
@@ -692,6 +690,32 @@ mod tests {
         let first = mean(&first, &mut rng);
         let last = mean(&last, &mut rng);
         assert!(last * 2 < first, "first {first}ms, last follower {last}ms");
+    }
+
+    /// only some of the table should hit: the others not hitting are no hands to follow
+    #[test]
+    fn two_that_should_hit_do_not_follow_anyone() {
+        let mut rng = StdRng::seed_from_u64(12);
+        let neighbours = Expectation::Hit {
+            players: [1, 3].map(PlayerId::from).to_vec(),
+            hit_type: HitType::Single,
+            done: 0,
+        };
+        let policy = BotPolicy {
+            notice: 1.0,
+            ..BotPolicy::even(BotLevel::Level1)
+        };
+        let seen = view(1, &neighbours);
+        assert_eq!(seen.crowd(), 0.0);
+        let mut total = 0;
+        for _ in 0..400 {
+            let (delay, plan) = plan(&seen, &policy, &mut rng).unwrap();
+            assert_eq!(plan, BotPlan::Respond);
+            total += delay.as_millis();
+        }
+        assert!(total / 400 > 2500, "{} ms", total / 400);
+        let wait = Duration::from_secs(9);
+        assert!(follow_sooner(&seen, &policy, wait, &mut rng).is_none());
     }
 
     #[test]

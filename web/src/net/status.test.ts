@@ -1,4 +1,4 @@
-import { GRACE_MS, isToken, nextRetry, type ConnectionStatus } from "$net/status";
+import { GRACE_MS, isToken, nextRetry, outdated, type ConnectionStatus } from "$net/status";
 
 describe("reconnecting", () => {
   it("backs off from a quarter second up to two while the seat is held", () => {
@@ -28,5 +28,15 @@ describe("session tokens", () => {
     expect(isToken("")).toBe(false);
     expect(isToken("A".repeat(44))).toBe(false);
     expect(isToken(`${"A".repeat(42)}=`)).toBe(false);
+  });
+});
+
+describe("the API of page and server", () => {
+  it("tells which of them is the older one", () => {
+    expect(outdated(3, 3)).toBeNull();
+    expect(outdated(4, 3)).toBe("page");
+    expect(outdated(2, 3)).toBe("server");
+    // from before the server told
+    expect(outdated(undefined, 1)).toBe("server");
   });
 });

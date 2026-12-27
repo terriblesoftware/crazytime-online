@@ -10,7 +10,7 @@ import { Connection, type ConnectionStatus } from "$net/connection";
 import { activityAt, fallbackName, initialModel, playerName, type Model } from "$model/model";
 import { reduce } from "$model/reduce";
 import { cuesFor, type Cue } from "$director/cues";
-import { reportedErrors, type ReportedError } from "$director/presentation";
+import { mistakesOf, type ReportedError } from "$director/presentation";
 import { AudioEngine, type Sfx } from "$audio/audio";
 import { checkLobbyCode } from "$lib/lobbyCode";
 import { cleanEndpoint } from "$lib/endpoint";
@@ -175,6 +175,10 @@ export class Session {
   /** the lobby an invite link asked for, until it is joined */
   #pendingInvite: string | null = $state.raw(null);
   #holdInvite = false;
+  /** an invite to another lobby than the one you are in: the server is asked whether it is there */
+  #askedAfter: string | null = null;
+  /** it is: do you want to leave this one for it? */
+  invitedElsewhere: string | null = $state.raw(null);
   /** the tutorial (ui/tutorial) stands in for the server: it is told what is sent */
   #script: ((message: ClientMessage) => void) | null = $state.raw(null);
   /** what the server says while the tutorial's lobby is made a real one */
@@ -191,7 +195,8 @@ export class Session {
       const next = checkLobbyCode(location.hash.replace(/^#/, ""));
       if (!next.ok) return;
       if (this.scripted || this.#holdInvite) this.#pendingInvite = next.code;
-      else if (!this.model.lobby && this.status.kind === "open") this.join(next.code);
+      else if (this.model.lobby) this.#askAfter(next.code);
+      else if (this.status.kind === "open") this.join(next.code);
     });
     // the network is back, or the page is looked at again (perhaps after a sleep): is the line alive?
     addEventListener("online", () => this.#connection?.wake());
@@ -410,7 +415,44 @@ export class Session {
     }, 400);
   }
 
+  /**
+   * An invite to another lobby while you are in one: asks the server to join it, which it refuses, but
+   * how tells whether that lobby is there. Only then is leaving this one worth a question.
+   */
+  #askAfter(code: string): void {
+    this.invitedElsewhere = null;
+    if (code === this.model.lobby?.code) return;
+    this.#askedAfter = code;
+    this.send({ JoinLobby: code });
+  }
+  /** its answer; true if that is all there is to it */
+  #answeredAfter(message: ServerMessage): boolean {
+    const msg = tag(message);
+    if (this.#askedAfter === null || msg.type !== "Error") return false;
+    const there = msg.value === "AlreadyInLobby";
+    if (!there && msg.value !== "LobbyDoesNotExist") return false;
+    if (there) this.invitedElsewhere = this.#askedAfter;
+    else this.#ownAddress();
+    this.#askedAfter = null;
+    return there;
+  }
+  /** the page's address is the invite to the lobby you are in */
+  #ownAddress(): void {
+    const code = this.model.lobby?.code;
+    if (code && location.hash !== `#${code}`) history.replaceState(null, "", `#${code}`);
+  }
+  /** leaves this lobby for the one you were invited to */
+  acceptInvite(): void {
+    if (this.invitedElsewhere === null) return;
+    this.send("LeaveLobby");
+  }
+  declineInvite(): void {
+    this.invitedElsewhere = null;
+    this.#ownAddress();
+  }
+
   #receive(message: ServerMessage): void {
+    if (this.#answeredAfter(message)) return;
     const prev = this.model;
     const next = reduce(prev, message);
     this.model = next;
@@ -428,6 +470,13 @@ export class Session {
       history.replaceState(null, "", location.pathname);
       this.audio.stopMusic();
       this.log = [];
+      this.#askedAfter = null;
+      // out of this lobby, however it came: on to the one you were asked about
+      if (this.invitedElsewhere !== null) {
+        this.#pendingInvite = this.invitedElsewhere;
+        this.invitedElsewhere = null;
+        this.#followInvite();
+      }
     }
     const lobby = next.lobby ?? prev.lobby;
     const round = next.lobby?.game.match?.round;
@@ -438,9 +487,10 @@ export class Session {
         this.audio.startMusic();
         // the tutorial's lobby has no code, and an invite link stays for after it
         if (this.scripted) break;
+        // came by an invite, but still seated in another lobby (a new tab, a reload)
+        if (this.#pendingInvite !== null && !this.#holdInvite) this.#askAfter(this.#pendingInvite);
         this.#pendingInvite = null;
-        if (location.hash !== `#${msg.value.lobby_code}`)
-          history.replaceState(null, "", `#${msg.value.lobby_code}`);
+        this.#ownAddress();
         // restore a remembered name in place of the default one
         const me = msg.value.players.find((p) => p.id === msg.value.you);
         const wanted = this.settings.name;
@@ -488,10 +538,8 @@ export class Session {
           "round",
           lobby?.takesReports ? { round: prev.lobby?.game.match?.round?.key } : {},
         );
-        // every reported mistake stays in the log with its explanation
-        if (end.type === "ErrorReported") {
-          for (const trace of reportedErrors(end.value.errors)) this.#addLog(null, "", "error", { trace });
-        }
+        // every mistake stays in the log with its explanation, also those nobody reported
+        for (const trace of mistakesOf(msg.value)) this.#addLog(null, "", "error", { trace });
         break;
       }
       case "MatchEnded":

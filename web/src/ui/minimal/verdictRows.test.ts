@@ -88,23 +88,41 @@ describe("the result panel", () => {
 
   it("says who should have done what when the time runs out", () => {
     const move = { Move: { players: [1], moves: [{ CountAndLayCard: "Three" as const }] } };
-    const one = verdictRows({ Timeout: { losers: [1], expected: move } }, name);
+    const one = verdictRows({ Timeout: { losers: [1], expected: move, unreported: [] } }, name);
     expect(one.title).toBe("Bo takes the cards");
     expect(one.rows.map((row) => row.text)).toEqual([
       "Didn't play in time",
       "Bo to say 03:00 and lay a card",
     ]);
     const hit = { Hit: { players: [0, 2], hit_type: "Single" as const } };
-    const two = verdictRows({ Timeout: { losers: [0, 2], expected: hit } }, name);
+    const two = verdictRows({ Timeout: { losers: [0, 2], expected: hit, unreported: [] } }, name);
     expect(two.title).toBe("Mika and Cleo take the cards");
     expect(two.rows.map((row) => row.text)).toEqual([
       "Didn't hit the middle in time",
       "Mika and Cleo to hit with one hand",
     ]);
-    const all = verdictRows({ Timeout: { losers: [0, 1, 2], expected: "ReportError" } }, name);
-    expect(all.rows.map((row) => row.text)).toEqual([
-      "Somebody made a mistake, but nobody reported it in time",
+  });
+
+  it("tells what the mistake was that nobody reported, the first of them", () => {
+    const first = error(1, "InvalidMove", {
+      action: { Move: { Count: "Two" } },
+      action_number: 3,
+      expected: { Move: { players: [1], moves: [{ CountAndLayCard: "Three" }] } },
+      causes: [],
+    });
+    const unreported = [first, error(2, "MoveAfterError")];
+    const view = verdictRows({ Timeout: { losers: [0, 1, 2], expected: "ReportError", unreported } }, name);
+    expect(view.title).toBe("Mika, Bo and Cleo take the cards");
+    expect(view.rows).toEqual([
+      { label: "Reason", text: "Somebody made a mistake, but nobody reported it in time" },
+      {
+        label: "Mistake",
+        text: "Bo said or played the wrong thing",
+        note: "Said 02:00 without laying a card",
+      },
+      { label: "Expected", text: "Bo to say 03:00 and lay a card" },
     ]);
+    expect(view.others).toBe(1);
   });
 
   it("covers the other endings", () => {

@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { session } from "$app/session.svelte";
   import { isHost, type LobbyModel } from "$model/model";
   import Rules from "$ui/Rules.svelte";
   import Sidebar from "$ui/Sidebar.svelte";
   import Square from "$ui/Square.svelte";
   import AnomalyDialog from "$ui/AnomalyDialog.svelte";
+  import InviteDialog from "$ui/InviteDialog.svelte";
   import SpectateDialog from "$ui/SpectateDialog.svelte";
   import { reading } from "$ui/reading.svelte";
   import { RULES_MAX, SIDE_MAX, sideLayout } from "$ui/sideLayout";
@@ -49,7 +51,8 @@
   </main>
   <Sidebar {lobby} />
 </div>
-{#if spectate.asking}<SpectateDialog />{/if}
+{#if session.invitedElsewhere}<InviteDialog from={lobby.code} to={session.invitedElsewhere} />
+{:else if spectate.asking}<SpectateDialog />{/if}
 {#if anomaly.asking}<AnomalyDialog />{/if}
 
 <style>

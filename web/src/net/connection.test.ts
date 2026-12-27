@@ -1,4 +1,5 @@
 import { Connection } from "$net/connection";
+import { API_VERSION } from "$protocol/generated/apiVersion";
 import type { ConnectionStatus } from "$net/status";
 
 const TOKEN = "a".repeat(43);
@@ -20,8 +21,8 @@ class FakeSocket extends EventTarget {
     this.readyState = FakeSocket.OPEN;
     this.dispatchEvent(new Event("open"));
   }
-  receive(sequence_id: number, message: unknown): void {
-    const packet = { sequence_id, server_time: "2026-01-01T00:00:00Z", message };
+  receive(sequence_id: number, message: unknown, api_version: number | undefined = API_VERSION): void {
+    const packet = { api_version, sequence_id, server_time: "2026-01-01T00:00:00Z", message };
     this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(packet) }));
   }
   close(): void {
@@ -63,7 +64,8 @@ describe("connection", () => {
     const [socket] = FakeSocket.all;
     expect(socket?.url).toBe(`ws://server:1212/?session_id=${TOKEN}`);
     socket?.open();
-    expect(socket?.sent).toEqual(['"HostLobby"']);
+    // (first it asks for an answer, which tells the server's API)
+    expect(socket?.sent).toEqual(['"Ping"', '"HostLobby"']);
   });
 
   it("opens nothing when stopped while the token is on its way", async () => {
@@ -178,5 +180,21 @@ describe("connection", () => {
     await vi.advanceTimersByTimeAsync(20_000);
     expect(FakeSocket.all).toHaveLength(1);
     expect(statuses.at(-1)?.kind).toBe("replaced");
+  });
+
+  it.each([
+    ["page", API_VERSION + 1],
+    ["server", API_VERSION - 1],
+  ] as const)("stops when the %s is the older one, and says so", async (older, api) => {
+    const { statuses, messages } = connect();
+    await settle();
+    const [socket] = FakeSocket.all;
+    socket?.open();
+    // (what it says could mean something else)
+    socket?.receive(0, "ServerClosed", api);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(statuses.at(-1)).toEqual({ kind: "outdated", older });
+    expect(messages).toEqual([]);
+    expect(FakeSocket.all).toHaveLength(1);
   });
 });

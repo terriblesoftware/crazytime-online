@@ -1,6 +1,6 @@
 import type { HandAccessory } from "$protocol/generated/HandAccessory";
 import type { HandSkin } from "$protocol/generated/HandSkin";
-import { HAND_H, HAND_W, handPixels } from "$theme/art/hands";
+import { HAND_H, HAND_W, handPixels, knownSkin } from "$theme/art/hands";
 
 /**
  * The right hand turned over by its forearm, from its back (0) to its palm (1): a small solid hand,
@@ -312,7 +312,8 @@ function sideOf(
   };
 }
 
-export function handModel(skin: HandSkin): HandModel {
+export function handModel(worn: HandSkin): HandModel {
+  const skin = knownSkin(worn);
   const colours: Rgba[] = [];
   const known = new Map<string, number>();
   const uses: number[] = [];

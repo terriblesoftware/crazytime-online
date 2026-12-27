@@ -18,6 +18,12 @@ use crate::{
 use rand::{Rng, SeedableRng, seq::SliceRandom};
 use serde::{Deserialize, Serialize};
 
+/// Goes up by one with every change that judges any round differently (`just replay` tells); noted in
+/// every round written down.
+/// - 1: the first
+/// - 2: the chaos rules turn round what all other rules together ask for, not plain counting
+pub const RULES_VERSION: u32 = 2;
+
 pub type CriteriaFn = Box<dyn Fn(&GameContext) -> bool + Send>;
 
 pub struct Criteria {
@@ -261,16 +267,9 @@ fn say(moves: &mut ActionChainMoves, time: Time) {
         )));
 }
 
-/// any time but the one counting expects (and lay a card)
-fn anything_but_counted(moves: &mut ActionChainMoves, _: &GameContext) {
-    let expected = counted_next(moves);
-    moves.move_manager.set_next_moves(
-        Time::ALL
-            .into_iter()
-            .filter(|time| *time != expected)
-            .map(|time| ValidInputPlayerMoveType::CountAndLayCard(ValidCount::Time(time)))
-            .collect(),
-    );
+/// any time but the one they are supposed to say, whatever rule that comes from
+fn anything_but_expected(moves: &mut ActionChainMoves, _: &GameContext) {
+    moves.move_manager.anything_but = true;
 }
 
 /// the last time someone said, shifted by `interval`
@@ -506,7 +505,7 @@ impl RuleManager {
             ),
             Rule::new(
                 "next player should say any valid time except the time they're supposed to count",
-                RuleEffect::on_moves(anything_but_counted),
+                RuleEffect::on_moves(anything_but_expected),
             ),
             Rule::new(
                 "the players left and right of the current player should hit in the middle. the latest player loses the round",
@@ -520,7 +519,7 @@ impl RuleManager {
             ),
             Rule::new(
                 "from now on all players should say any valid time except the time they're supposed to count",
-                RuleEffect::on_moves_for(RuleEffectDuration::RestOfRound, anything_but_counted),
+                RuleEffect::on_moves_for(RuleEffectDuration::RestOfRound, anything_but_expected),
             ),
         ];
 
@@ -786,6 +785,118 @@ mod tests {
         std::fs::write(path, source).unwrap();
         assert!(texts.len() > 30);
     }
+
+    const CHAOS: &str =
+        "next player should say any valid time except the time they're supposed to count";
+    const LASTING_CHAOS: &str = "from now on all players should say any valid time except the time they're supposed to count";
+
+    /// what is allowed after 4 o'clock was said, once these effects have run (in this order)
+    fn allowed_after_four(effects: &[&str]) -> Vec<ValidInputPlayerMoveType> {
+        use crate::game::round::{ActionChain, RoundState, ValidInputPlayerMove};
+        let manager = RuleManager::new(&mut rand::rngs::StdRng::seed_from_u64(0));
+        let players: Vec<PlayerId> = (0..3).map(PlayerId::from).collect();
+        let ctx = GameContext {
+            players: &players,
+            n_cards_in_pool: 0,
+            previous_match_winner: None,
+            previous_moves: &Vec::new(),
+            revealed_card_stacks: &Default::default(),
+        };
+        let mut chain = RoundState::new(players[0], chrono::Utc::now()).action_chain;
+        if let ActionChain::Moves { previous_moves, .. } = &mut chain {
+            previous_moves.push(ValidInputPlayerMove {
+                player: players[0],
+                r#type: ValidInputPlayerMoveType::CountAndLayCard(Time::Four.into()),
+            });
+        }
+        for text in effects {
+            let ActionChain::Moves {
+                previous_moves,
+                turn_manager,
+                move_manager,
+            } = chain
+            else {
+                unreachable!()
+            };
+            let rule = manager
+                .rule_pool
+                .iter()
+                .find(|rule| rule.description.english == *text)
+                .unwrap();
+            chain = (*rule.effect.handler)(
+                ActionChainMoves {
+                    previous_moves,
+                    turn_manager,
+                    move_manager,
+                },
+                &ctx,
+            );
+        }
+        let ActionChain::Moves {
+            previous_moves,
+            move_manager,
+            ..
+        } = chain
+        else {
+            unreachable!()
+        };
+        move_manager.allowed_moves(previous_moves.iter().rev().map(|m| &m.r#type))
+    }
+
+    fn all_but(
+        time: Time,
+        say: fn(ValidCount) -> ValidInputPlayerMoveType,
+    ) -> Vec<ValidInputPlayerMoveType> {
+        let others = Time::ALL.into_iter().filter(|other| *other != time);
+        others.map(|other| say(other.into())).collect()
+    }
+
+    #[test]
+    fn chaos_turns_round_the_time_that_all_rules_together_ask_for() {
+        use ValidInputPlayerMoveType::{Count, CountAndLayCard};
+        for chaos in [CHAOS, LASTING_CHAOS] {
+            let with = |rule| {
+                let allowed = allowed_after_four(&[rule, chaos]);
+                assert_eq!(
+                    allowed,
+                    allowed_after_four(&[chaos, rule]),
+                    "in either order"
+                );
+                allowed
+            };
+            assert_eq!(
+                allowed_after_four(&[chaos]),
+                all_but(Time::Five, CountAndLayCard)
+            );
+            assert_eq!(
+                with("next player should count 01:00"),
+                all_but(Time::One, CountAndLayCard)
+            );
+            assert_eq!(
+                with("next player should say what they were supposed to say plus 30 minutes"),
+                all_but(Time::FiveThirty, CountAndLayCard)
+            );
+            // still without a card
+            assert_eq!(
+                with("next player should not reveal a card"),
+                all_but(Time::Five, Count)
+            );
+            // there is no time in it to turn round
+            assert_eq!(
+                with("next player should say the name of this rule"),
+                [CountAndLayCard(ValidCount::NameOfThisRule)]
+            );
+        }
+    }
+
+    #[test]
+    fn two_chaos_rules_do_not_cancel_out() {
+        assert_eq!(
+            allowed_after_four(&[CHAOS, LASTING_CHAOS]),
+            all_but(Time::Five, ValidInputPlayerMoveType::CountAndLayCard)
+        );
+    }
+
     /// nobody mixes up the base rules with another rule, either way round
     #[test]
     fn base_rules_are_never_mixed_up() {

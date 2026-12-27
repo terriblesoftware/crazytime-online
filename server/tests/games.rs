@@ -166,8 +166,10 @@ fn a_changed_judgement_is_shown_until_it_is_accepted() {
     let shown = folder.run(&[]);
     let kind = "a player lays a card: was right, now a mistake (InvalidMove)";
     assert!(shown.contains(kind), "{shown}");
-    let id = &shown[shown.find('[').unwrap() + 1..][..5];
-    folder.run(&["accept", id]);
+    // (a call without a card may be among them: a kind of its own)
+    for id in shown.lines().filter_map(|line| line.strip_prefix('[')) {
+        folder.run(&["accept", &id[..5]]);
+    }
     assert!(folder.run(&[]).contains(" 0 different"));
 }
 
@@ -209,7 +211,10 @@ fn the_kept_rounds_are_judged_as_before() {
     assert!(!games.entries.is_empty());
     assert_eq!(games.unreadable, Vec::<String>::new());
     let shown = compare::run(&folder, &[]).unwrap();
-    assert!(shown.contains(" 0 different"), "{shown}");
+    assert!(
+        shown.contains(" 0 different"),
+        "meant to be? Then raise RULES_VERSION (README, \"Versions\")\n{shown}"
+    );
     assert!(!shown.contains("does not exist anymore"), "{shown}");
 }
 

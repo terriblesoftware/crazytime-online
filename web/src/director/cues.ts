@@ -115,5 +115,8 @@ export function cuesFor(prev: Model, message: ServerMessage, next: Model): Cue[]
     case "MatchNotStarted":
     case "RoundScheduled":
       return [];
+    // something this page does not know
+    default:
+      return [];
   }
 }

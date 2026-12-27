@@ -6,7 +6,10 @@ use crazytime_server::{
     game::{
         LobbySettings,
         r#match::MatchTerminationType,
-        round::{ExpectedAction, InputPlayerAction, RoundTerminationType},
+        round::{
+            Count, ErrorReason, ExpectedAction, InputPlayerAction, InputPlayerMove,
+            RoundTerminationType,
+        },
     },
     lobby::{HostMessage, LeftLobbyReason, LobbyMessage, LobbyStatus, PlayerId},
     rules::ChosenRule,
@@ -199,9 +202,33 @@ fn disconnected_players_keep_their_seat_for_the_grace_period() {
 fn timeout_makes_the_expected_player_lose() {
     let mut sim = three_players();
     start_round(&mut sim);
+    // the first move takes as long as it likes
+    assert!(!sim.has_timer(TimerKey::ActionTimeout));
+    // (only one of them starts: whoever it is does what is right)
+    let starter = sim
+        .log("host")
+        .iter()
+        .find_map(|m| match m {
+            ServerMessage::RoundStarted(round) => Some(round.starting_player),
+            _ => None,
+        })
+        .unwrap();
+    let name = ["host", "bea", "cid"]
+        .into_iter()
+        .find(|name| sim.id(name) == starter)
+        .unwrap();
+    sim.act(
+        name,
+        InputPlayerAction::Move(InputPlayerMove::CountAndLayCard(Count::One)),
+    );
     assert!(sim.fire(TimerKey::ActionTimeout));
     let ended = sim.log("host").iter().find_map(|m| match m {
-        ServerMessage::RoundEnded(RoundTerminationType::Timeout { losers, expected }) => {
+        ServerMessage::RoundEnded(RoundTerminationType::Timeout {
+            losers,
+            expected,
+            unreported,
+        }) => {
+            assert!(unreported.is_empty());
             Some((losers.clone(), expected.clone()))
         }
         _ => None,
@@ -226,7 +253,17 @@ fn unreported_error_times_out_for_everyone() {
         ServerMessage::RoundEnded(RoundTerminationType::Timeout {
             losers,
             expected: ExpectedAction::ReportError,
-        }) => Some(losers.len()),
+            unreported,
+        }) => {
+            // and now everyone hears what the mistake was
+            let [mistake] = unreported.as_slice() else {
+                panic!("{unreported:?}")
+            };
+            assert_eq!(mistake.player, sim.id("bea"));
+            assert_eq!(mistake.reason, ErrorReason::InvalidHit);
+            assert!(mistake.context.is_some());
+            Some(losers.len())
+        }
         _ => None,
     });
     assert_eq!(losers, Some(3));

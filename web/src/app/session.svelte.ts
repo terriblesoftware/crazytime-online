@@ -1,3 +1,4 @@
+import { SvelteMap } from "svelte/reactivity";
 import type { BotLevel } from "$protocol/generated/BotLevel";
 import type { BotSkill } from "$protocol/generated/BotSkill";
 import type { ClientMessage } from "$protocol/generated/ClientMessage";
@@ -219,6 +220,7 @@ export class Session {
       status: (status) => {
         this.status = status;
         if (status.kind === "open") this.#afterOpen();
+        else this.#botEdits.clear();
       },
     });
     this.#connection = connection;
@@ -381,6 +383,22 @@ export class Session {
     this.send({ AddBot: typeof skill === "object" ? skill : { accuracy: skill, speed: skill } });
   }
 
+  // Only the sliders preview an edit. The lobby model still follows the server.
+  // Each SetBotSkill gets one ordered reply, even for rapid edits back to the same level.
+  #botEdits = new SvelteMap<number, { skill: BotSkill; outstanding: number }>();
+
+  botSkill(player: number, confirmed: BotSkill): BotSkill {
+    return this.#botEdits.get(player)?.skill ?? confirmed;
+  }
+
+  setBotSkill(player: number, skill: BotSkill): void {
+    if (!this.scripted && this.status.kind === "open") {
+      const outstanding = (this.#botEdits.get(player)?.outstanding ?? 0) + 1;
+      this.#botEdits.set(player, { skill, outstanding });
+    }
+    this.send({ SetBotSkill: [player, skill] });
+  }
+
   /** asks for a new name; false (and nothing sent) if the server would refuse it anyway */
   rename(name: string): boolean {
     const clean = cleanName(name);
@@ -487,6 +505,7 @@ export class Session {
     const name = (id: number) => (lobby ? playerName(lobby, id) : fallbackName(id));
     switch (msg.type) {
       case "ConnectedToLobby": {
+        this.#botEdits.clear();
         // the table is there from the start: music plays as soon as you sit down
         this.audio.startMusic();
         // the tutorial's lobby has no code, and an invite link stays for after it
@@ -557,12 +576,25 @@ export class Session {
       case "PlayerJoined":
         this.audio.play("chime");
         break;
+      case "BotSkillChanged": {
+        const id = msg.value.player_id;
+        const edit = this.#botEdits.get(id);
+        if (edit && --edit.outstanding === 0) this.#botEdits.delete(id);
+        break;
+      }
+      case "PlayerLeft":
+        this.#botEdits.delete(msg.value.player_id);
+        break;
       case "Error":
+        this.#botEdits.clear();
         // a join or host that was refused: a lobby entered later is not the one asked for
         this.arriving = false;
         this.sfx("deny");
         break;
+      case "HostChanged":
       case "LeftLobby":
+        this.#botEdits.clear();
+        break;
       case "Pong":
       case "ServerClosed":
       case "ServerRestarting":
@@ -570,10 +602,7 @@ export class Session {
       case "PlayerRenamed":
       case "PlayerOffline":
       case "PlayerBackOnline":
-      case "PlayerLeft":
-      case "HostChanged":
       case "PlayerSkinChanged":
-      case "BotSkillChanged":
       case "ActiveGameSettingsUpdated":
       case "RuleAdded":
       case "RuleRemoved":

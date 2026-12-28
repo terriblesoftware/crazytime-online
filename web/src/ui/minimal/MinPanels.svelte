@@ -62,7 +62,7 @@
   /** sets how well a bot plays; the next new bot is as good as the last one you set */
   function setBot(player: number, skill: BotSkill) {
     panel.newBot = skill;
-    session.send({ SetBotSkill: [player, skill] });
+    session.setBotSkill(player, skill);
   }
   const watching = $derived(isSpectating(lobby));
 
@@ -227,7 +227,7 @@
             {:else if on && host}
               <div class="more">
                 {#if player.bot}
-                  {@const bot = player.bot}
+                  {@const bot = session.botSkill(player.id, player.bot)}
                   {#if showApart(bot)}
                     {#each BOT_SKILLS as side (side)}
                       <div class="level">

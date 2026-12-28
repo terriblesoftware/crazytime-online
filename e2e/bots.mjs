@@ -9,6 +9,17 @@ const URL_WEB = process.env.URL_WEB ?? "http://localhost:5173/";
 const fail = [];
 const check = (ok, what) => ok || fail.push(what);
 const { browser, page, problems } = await launch({ width: 1600, height: 1000 });
+// Hold skill changes on the wire so a fast local server cannot hide a snap back on release.
+const pending = [];
+let hold = false;
+await page.routeWebSocket("**", (socket) => {
+  const server = socket.connectToServer();
+  socket.onMessage((data) => {
+    if (hold && typeof data === "string" && data.includes('"SetBotSkill"'))
+      pending.push(() => server.send(data));
+    else server.send(data);
+  });
+});
 await page.goto(URL_WEB);
 await page.waitForTimeout(1200);
 const settings = (s) =>
@@ -51,7 +62,34 @@ check(
   (await row.locator("[role=slider]").count()) === 1,
   "classic: more than one switch before advanced",
 );
-await row.locator("[role=slider]").focus();
+const fader = row.locator("[role=slider]");
+const track = await row.locator(".slot").boundingBox();
+const at = (level) => track.x + track.width * ((level - 0.5) / 6);
+const y = track.y + track.height / 2;
+hold = true;
+await page.mouse.click(at(4), y);
+check(
+  (await fader.getAttribute("aria-valuenow")) === "4",
+  "click snapped back",
+);
+await page.mouse.move(at(4), y);
+await page.mouse.down();
+await page.mouse.move(at(2), y, { steps: 5 });
+await page.mouse.up();
+check((await fader.getAttribute("aria-valuenow")) === "2", "drag snapped back");
+hold = false;
+check(pending.length === 2, "lost a quick edit");
+pending.shift()?.();
+await is("classic: first reply", ["4 4"]);
+check(
+  (await fader.getAttribute("aria-valuenow")) === "2",
+  "older reply moved the slider",
+);
+pending.shift()?.();
+await is("classic: second reply", ["2 2"]);
+await fader.focus();
+await page.keyboard.press("ArrowRight");
+await is("classic: keyboard step", ["2.5 2.5"]);
 await page.keyboard.press("ArrowRight");
 await is("classic: one switch sets both", ["3 3"]);
 await page.screenshot({ path: `${out}/classic-1.png` });
@@ -123,7 +161,14 @@ const slide = async (i, to) => {
   await range(i).fill(String(to));
   await range(i).dispatchEvent("change");
 };
+hold = true;
 await slide(0, 4.5);
+check(
+  (await range(0).getAttribute("aria-valuetext")) === "4.5",
+  "minimal: slider snapped back",
+);
+hold = false;
+pending.shift()?.();
 await is("minimal: one level sets both", ["Infinite 1", "2.5 3", "4.5 4.5"]);
 await page.screenshot({ path: `${out}/minimal-1.png` });
 await last.getByRole("checkbox").check();

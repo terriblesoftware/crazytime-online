@@ -78,12 +78,12 @@
           {/if}
         </span>
         {#if player.bot}
-          {@const bot = player.bot}
+          {@const bot = session.botSkill(player.id, player.bot)}
           <span class="level">
             <BotSwitch
               skill={bot}
               name={player.name}
-              pick={host ? (skill: BotSkill) => session.send({ SetBotSkill: [player.id, skill] }) : undefined}
+              pick={host ? (skill: BotSkill) => session.setBotSkill(player.id, skill) : undefined}
             />
           </span>
         {/if}

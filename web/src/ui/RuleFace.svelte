@@ -58,6 +58,7 @@
   let { text, side }: { text: string; side: RuleSide } = $props();
 
   const wording = $derived(ruleWording(text, side));
+  const printedLines = $derived(wording.words.some((piece) => piece.text.includes("\n")));
   // (a wall of text has all the room there is already)
   const big = $derived(reading.bigText && !wording.fine);
   const panel = $derived.by(() => {
@@ -180,7 +181,7 @@
     style:width="{(panel.right - panel.left) * 100}%"
     style:height="{(panel.bottom - panel.top) * 100}%"
   >
-    <span class="inner" bind:this={inner}><RuleText {wording} /></span>
+    <span class="inner" class:printedLines bind:this={inner}><RuleText {wording} /></span>
   </span>
 </span>
 
@@ -209,6 +210,13 @@
     border-radius: 2.2cqw;
     background: #f3efe9;
     box-shadow: 0 0.4cqw 1.2cqw rgb(0 0 0 / 35%);
+  }
+  /* Fit the longest authored line to the panel without adding extra breaks. */
+  .printedLines {
+    min-width: 0;
+  }
+  .printedLines :global(.words) {
+    white-space: pre;
   }
   .inner {
     display: block;

@@ -331,7 +331,7 @@ export const en = {
         text: "The next player says *the last time called*.",
       },
       "next player should count the highest/latest time seen on the currently visible revealed cards": {
-        text: "The next player says *the latest time revealed*.",
+        text: "The next player says *the latest time* visible on everyone's discard piles.",
       },
       "next player should say the name of this rule": {
         text: "The next player says *the name of this rule* (and no time).",

@@ -3,6 +3,7 @@
   import { session } from "$app/session.svelte";
   import { t } from "$i18n/en";
   import { KeyHatch } from "$space/keyHatch";
+  import grain from "$theme/grain.webp";
   import { hatch } from "$ui/hatch/hatch.svelte";
   import Piles from "$ui/hatch/Piles.svelte";
   import { zoom } from "$ui/zoom.svelte";
@@ -100,7 +101,7 @@
     let made: KeyHatch | null = null;
     let left = false;
     const noise = new Image();
-    noise.src = getComputedStyle(plate).getPropertyValue("--noise").trim().slice(5, -2);
+    noise.src = grain;
     const settled = new Promise((resolve) => setTimeout(resolve, resized ? 250 : 0));
     resized = true;
     void Promise.all([noise.decode(), settled]).then(() => {

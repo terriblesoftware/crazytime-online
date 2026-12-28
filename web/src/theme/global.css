@@ -59,8 +59,12 @@
 
   --step: 3px;
 
-  /* fine grain for physical surfaces (blend with overlay/soft-light) */
-  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  /*
+   * fine grain for physical surfaces (blend with overlay/soft-light); one layer of a `background`. A picture,
+   * though an SVG filter could draw it (feTurbulence: fractalNoise 0.85, 3 octaves, grey with 0.55 of the noise as
+   * alpha): Firefox works that out again for every size, a third of a second while the hatch comes closer
+   */
+  --noise: url("./grain.webp") 0 0 / 160px 160px;
 }
 
 /* Easier to read (the client tab's switches, ui/ReadingSwitches): the page-wide part. What is one
